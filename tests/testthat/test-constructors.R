@@ -4544,6 +4544,14 @@ test_that("as_survey_nonprob() calibration is NULL when not supplied", {
   expect_null(d@calibration)
 })
 
+test_that("as_survey_nonprob() stores its unevaluated call in @call", {
+  df <- data.frame(y = 1:20, w = rep(1, 20))
+  d <- as_survey_nonprob(df, weights = w)
+  expect_true(is.call(d@call))
+  expect_identical(d@call[[1L]], quote(as_survey_nonprob))
+  expect_identical(d@call$weights, quote(w))
+})
+
 test_that("as_survey_nonprob() extracts haven variable labels", {
   df <- data.frame(y = 1:50, w = rep(1, 50))
   attr(df$y, "label") <- "Outcome variable"
@@ -5198,8 +5206,12 @@ test_that("as_survey_nonprob() rejects calibration$R mismatch with repweights co
 
 test_that("JK1 with calibration having only R field: no error", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   expect_no_error(
     as_survey_nonprob(
@@ -5214,8 +5226,12 @@ test_that("JK1 with calibration having only R field: no error", {
 
 test_that("JK1 with calibration$bootstrap = FALSE: no error (field is type-gated)", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   expect_no_error(
     as_survey_nonprob(
@@ -5230,8 +5246,12 @@ test_that("JK1 with calibration$bootstrap = FALSE: no error (field is type-gated
 
 test_that("JK1 with calibration$bootstrap = TRUE: no error", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   expect_no_error(
     as_survey_nonprob(
@@ -5246,8 +5266,12 @@ test_that("JK1 with calibration$bootstrap = TRUE: no error", {
 
 test_that("surveycore_error_provenance_not_bootstrap still fires for bootstrap + calibration$bootstrap = FALSE", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   expect_error(
     as_survey_nonprob(
@@ -5273,8 +5297,11 @@ test_that("surveycore_error_provenance_not_bootstrap still fires for bootstrap +
 
 test_that("surveycore_error_provenance_R_mismatch fires for JK1 with mismatched calibration$R", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5)
   )
   expect_error(
     as_survey_nonprob(
@@ -5300,8 +5327,12 @@ test_that("surveycore_error_provenance_R_mismatch fires for JK1 with mismatched 
 
 test_that("calibration = list() with type = 'bootstrap' raises surveycore_error_provenance_not_bootstrap", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   expect_error(
     as_survey_nonprob(
@@ -5327,8 +5358,12 @@ test_that("calibration = list() with type = 'bootstrap' raises surveycore_error_
 
 test_that("calibration = list() with type = 'JK1' accepted", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   expect_no_error(
     as_survey_nonprob(
@@ -5351,8 +5386,12 @@ test_that("two-row data constructs valid JK1 object (minimum sample size)", {
 
 test_that("JK1 with one zero-valued rscale entry accepted", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   expect_no_error(
     as_survey_nonprob(
@@ -5367,8 +5406,11 @@ test_that("JK1 with one zero-valued rscale entry accepted", {
 
 test_that("'jackknife' alias not stored: design@variables$type == 'JK1'", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5)
   )
   d <- as_survey_nonprob(
     df,
@@ -5382,11 +5424,13 @@ test_that("'jackknife' alias not stored: design@variables$type == 'JK1'", {
 test_that("JK1 scale exact value for R = 10: 9/10 exactly", {
   df <- as.data.frame(
     setNames(
-      c(list(x = 1:10, wt = rep(1, 10)),
+      c(
+        list(x = 1:10, wt = rep(1, 10)),
         setNames(
           lapply(seq_len(10), function(i) rep(1, 10)),
           paste0("r", seq_len(10))
-        )),
+        )
+      ),
       c("x", "wt", paste0("r", seq_len(10)))
     )
   )
@@ -5401,8 +5445,12 @@ test_that("JK1 scale exact value for R = 10: 9/10 exactly", {
 
 test_that("JK2 default scale = 1 exactly", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   d <- as_survey_nonprob(
     df,
@@ -5431,8 +5479,12 @@ test_that("repweights = NULL ignores type = 'BRR': all rep vars NULL in variable
 
 test_that("jackknife alias with explicit non-uniform rscales normalizes to JK1", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   d <- as_survey_nonprob(
     df,
@@ -5447,8 +5499,12 @@ test_that("jackknife alias with explicit non-uniform rscales normalizes to JK1",
 
 test_that("surveycore_error_rscales_length fires for wrong-length rscales with JK1", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   expect_error(
     as_survey_nonprob(
@@ -5474,8 +5530,12 @@ test_that("surveycore_error_rscales_length fires for wrong-length rscales with J
 
 test_that("surveycore_error_rscales_na fires for NA in rscales with JK1", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   expect_error(
     as_survey_nonprob(
@@ -5501,8 +5561,12 @@ test_that("surveycore_error_rscales_na fires for NA in rscales with JK1", {
 
 test_that("surveycore_error_reference_sample_nonprob fires for non-taylor reference_sample with JK1", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   expect_error(
     as_survey_nonprob(
@@ -5760,7 +5824,11 @@ test_that("make_survey_data() with n_ssu produces ssu and fpc2 columns", {
 
 test_that("make_survey_data() with n_ssu and n_unit produces unit and fpc3", {
   df <- make_survey_data(
-    n = 100, n_psu = 10, n_ssu = 5, n_unit = 3, seed = 1
+    n = 100,
+    n_psu = 10,
+    n_ssu = 5,
+    n_unit = 3,
+    seed = 1
   )
 
   # unit column exists and is character
@@ -5808,114 +5876,179 @@ test_that("make_survey_data() with no n_ssu/n_unit is identical to original", {
 
 test_that("as_survey_nonprob() rejects type = 'BRR' with surveycore_error_type_unsupported_for_nonprob", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5)
-  )
-  expect_error(
-    as_survey_nonprob(df, weights = wt, repweights = c(r1, r2, r3), type = "BRR"),
-    class = "surveycore_error_type_unsupported_for_nonprob"
-  )
-  expect_snapshot(
-    error = TRUE,
-    as_survey_nonprob(df, weights = wt, repweights = c(r1, r2, r3), type = "BRR")
-  )
-})
-
-test_that("as_survey_nonprob() rejects type = 'Fay' with surveycore_error_type_unsupported_for_nonprob", {
-  df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5)
-  )
-  expect_error(
-    as_survey_nonprob(df, weights = wt, repweights = c(r1, r2, r3), type = "Fay"),
-    class = "surveycore_error_type_unsupported_for_nonprob"
-  )
-  expect_snapshot(
-    error = TRUE,
-    as_survey_nonprob(df, weights = wt, repweights = c(r1, r2, r3), type = "Fay")
-  )
-})
-
-test_that("as_survey_nonprob() rejects type = 'bootstrap2' with surveycore_error_type_unsupported_for_nonprob", {
-  df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5)
   )
   expect_error(
     as_survey_nonprob(
-      df, weights = wt, repweights = c(r1, r2, r3), type = "bootstrap2"
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3),
+      type = "BRR"
     ),
     class = "surveycore_error_type_unsupported_for_nonprob"
   )
   expect_snapshot(
     error = TRUE,
     as_survey_nonprob(
-      df, weights = wt, repweights = c(r1, r2, r3), type = "bootstrap2"
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3),
+      type = "BRR"
+    )
+  )
+})
+
+test_that("as_survey_nonprob() rejects type = 'Fay' with surveycore_error_type_unsupported_for_nonprob", {
+  df <- data.frame(
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5)
+  )
+  expect_error(
+    as_survey_nonprob(
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3),
+      type = "Fay"
+    ),
+    class = "surveycore_error_type_unsupported_for_nonprob"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_nonprob(
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3),
+      type = "Fay"
+    )
+  )
+})
+
+test_that("as_survey_nonprob() rejects type = 'bootstrap2' with surveycore_error_type_unsupported_for_nonprob", {
+  df <- data.frame(
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5)
+  )
+  expect_error(
+    as_survey_nonprob(
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3),
+      type = "bootstrap2"
+    ),
+    class = "surveycore_error_type_unsupported_for_nonprob"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_nonprob(
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3),
+      type = "bootstrap2"
     )
   )
 })
 
 test_that("as_survey_nonprob() rejects type = c('JK1', 'JK2') (vector) with surveycore_error_type_unsupported_for_nonprob", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5)
   )
   expect_error(
     as_survey_nonprob(
-      df, weights = wt, repweights = c(r1, r2, r3), type = c("JK1", "JK2")
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3),
+      type = c("JK1", "JK2")
     ),
     class = "surveycore_error_type_unsupported_for_nonprob"
   )
   expect_snapshot(
     error = TRUE,
     as_survey_nonprob(
-      df, weights = wt, repweights = c(r1, r2, r3), type = c("JK1", "JK2")
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3),
+      type = c("JK1", "JK2")
     )
   )
 })
 
 test_that("as_survey_nonprob() rejects type = NA_character_ with surveycore_error_type_unsupported_for_nonprob", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5)
   )
   expect_error(
     as_survey_nonprob(
-      df, weights = wt, repweights = c(r1, r2, r3), type = NA_character_
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3),
+      type = NA_character_
     ),
     class = "surveycore_error_type_unsupported_for_nonprob"
   )
   expect_snapshot(
     error = TRUE,
     as_survey_nonprob(
-      df, weights = wt, repweights = c(r1, r2, r3), type = NA_character_
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3),
+      type = NA_character_
     )
   )
 })
 
 test_that("as_survey_nonprob() rejects type = 'jk1' (lowercase) with surveycore_error_type_unsupported_for_nonprob", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5)
   )
   expect_error(
     as_survey_nonprob(
-      df, weights = wt, repweights = c(r1, r2, r3), type = "jk1"
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3),
+      type = "jk1"
     ),
     class = "surveycore_error_type_unsupported_for_nonprob"
   )
   expect_snapshot(
     error = TRUE,
     as_survey_nonprob(
-      df, weights = wt, repweights = c(r1, r2, r3), type = "jk1"
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3),
+      type = "jk1"
     )
   )
 })
 
 test_that("as_survey_nonprob() rejects type = 1 (numeric) with surveycore_error_type_unsupported_for_nonprob", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5)
   )
   # class= only — no snapshot needed for edge-case numeric input
   expect_error(
@@ -5952,8 +6085,10 @@ test_that("surveycore_error_repweights_single message says 'Replicate variance' 
 
 test_that("surveycore_error_stratified_jk_rscales_unset fires for JK2 with rscales = NULL", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5)
   )
   expect_error(
     as_survey_nonprob(df, weights = wt, repweights = c(r1, r2), type = "JK2"),
@@ -5967,8 +6102,10 @@ test_that("surveycore_error_stratified_jk_rscales_unset fires for JK2 with rscal
 
 test_that("surveycore_error_stratified_jk_rscales_unset fires for JKn with rscales = NULL", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5)
   )
   expect_error(
     as_survey_nonprob(df, weights = wt, repweights = c(r1, r2), type = "JKn"),
@@ -5984,28 +6121,41 @@ test_that("surveycore_error_stratified_jk_rscales_unset fires for JKn with rscal
 
 test_that("surveycore_error_scale_negative fires for negative scale with JK1", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   expect_error(
     as_survey_nonprob(
-      df, weights = wt, repweights = c(r1, r2, r3, r4),
-      type = "JK1", scale = -0.5
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3, r4),
+      type = "JK1",
+      scale = -0.5
     ),
     class = "surveycore_error_scale_negative"
   )
   expect_snapshot(
     error = TRUE,
     as_survey_nonprob(
-      df, weights = wt, repweights = c(r1, r2, r3, r4),
-      type = "JK1", scale = -0.5
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3, r4),
+      type = "JK1",
+      scale = -0.5
     )
   )
   # Also test very small negative value
   expect_error(
     as_survey_nonprob(
-      df, weights = wt, repweights = c(r1, r2, r3, r4),
-      type = "JK1", scale = -1e-10
+      df,
+      weights = wt,
+      repweights = c(r1, r2, r3, r4),
+      type = "JK1",
+      scale = -1e-10
     ),
     class = "surveycore_error_scale_negative"
   )
@@ -6015,11 +6165,18 @@ test_that("surveycore_error_scale_negative fires for negative scale with JK1", {
 
 test_that("JK1 type stored and scale defaults to (R-1)/R", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   d <- as_survey_nonprob(
-    df, weights = wt, repweights = c(r1, r2, r3, r4), type = "JK1"
+    df,
+    weights = wt,
+    repweights = c(r1, r2, r3, r4),
+    type = "JK1"
   )
   expect_identical(d@variables$type, "JK1")
   expect_equal(d@variables$scale, 3 / 4)
@@ -6028,11 +6185,17 @@ test_that("JK1 type stored and scale defaults to (R-1)/R", {
 
 test_that("jackknife alias normalizes to JK1", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5)
   )
   d <- as_survey_nonprob(
-    df, weights = wt, repweights = c(r1, r2, r3), type = "jackknife"
+    df,
+    weights = wt,
+    repweights = c(r1, r2, r3),
+    type = "jackknife"
   )
   expect_identical(d@variables$type, "JK1")
   expect_equal(d@variables$scale, 2 / 3)
@@ -6040,12 +6203,17 @@ test_that("jackknife alias normalizes to JK1", {
 
 test_that("JK2 with explicit rscales: scale defaults to 1", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5)
   )
   d <- as_survey_nonprob(
-    df, weights = wt, repweights = c(r1, r2),
-    type = "JK2", rscales = c(0.5, 0.5)
+    df,
+    weights = wt,
+    repweights = c(r1, r2),
+    type = "JK2",
+    rscales = c(0.5, 0.5)
   )
   expect_identical(d@variables$type, "JK2")
   expect_equal(d@variables$scale, 1)
@@ -6054,12 +6222,18 @@ test_that("JK2 with explicit rscales: scale defaults to 1", {
 
 test_that("JKn with explicit rscales: type stored and scale defaults to 1", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5)
   )
   d <- as_survey_nonprob(
-    df, weights = wt, repweights = c(r1, r2, r3),
-    type = "JKn", rscales = c(0.5, 0.5, 0.5)
+    df,
+    weights = wt,
+    repweights = c(r1, r2, r3),
+    type = "JKn",
+    rscales = c(0.5, 0.5, 0.5)
   )
   expect_identical(d@variables$type, "JKn")
   expect_equal(d@variables$scale, 1)
@@ -6067,12 +6241,19 @@ test_that("JKn with explicit rscales: type stored and scale defaults to 1", {
 
 test_that("Bootstrap unchanged: scale = 1/R, rscales = rep(1, R)", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5),
-    r4 = rep(1, 5), r5 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5),
+    r5 = rep(1, 5)
   )
   d <- as_survey_nonprob(
-    df, weights = wt, repweights = c(r1, r2, r3, r4, r5), type = "bootstrap"
+    df,
+    weights = wt,
+    repweights = c(r1, r2, r3, r4, r5),
+    type = "bootstrap"
   )
   expect_equal(d@variables$scale, 1 / 5)
   expect_equal(d@variables$rscales, rep(1, 5))
@@ -6080,24 +6261,38 @@ test_that("Bootstrap unchanged: scale = 1/R, rscales = rep(1, R)", {
 
 test_that("Explicit scale overrides default for JK1", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   d <- as_survey_nonprob(
-    df, weights = wt, repweights = c(r1, r2, r3, r4),
-    type = "JK1", scale = 0.5
+    df,
+    weights = wt,
+    repweights = c(r1, r2, r3, r4),
+    type = "JK1",
+    scale = 0.5
   )
   expect_equal(d@variables$scale, 0.5)
 })
 
 test_that("scale = 0 is accepted for JK1", {
   df <- data.frame(
-    x = 1:5, wt = rep(1, 5),
-    r1 = rep(1, 5), r2 = rep(1, 5), r3 = rep(1, 5), r4 = rep(1, 5)
+    x = 1:5,
+    wt = rep(1, 5),
+    r1 = rep(1, 5),
+    r2 = rep(1, 5),
+    r3 = rep(1, 5),
+    r4 = rep(1, 5)
   )
   d <- as_survey_nonprob(
-    df, weights = wt, repweights = c(r1, r2, r3, r4),
-    type = "JK1", scale = 0
+    df,
+    weights = wt,
+    repweights = c(r1, r2, r3, r4),
+    type = "JK1",
+    scale = 0
   )
   expect_equal(d@variables$scale, 0)
 })
