@@ -28,7 +28,7 @@ After `pipeline-implement` has advanced the request to PLAN_READY.
 PLAN_READY
    │
    ▼
-baseline check (tests + R CMD check on current develop)
+baseline check (tests + full covr on current develop)
    │
    ▼
 for each PR, one at a time, in dependency order:
@@ -67,14 +67,17 @@ all PRs DONE → pipeline-ship returns
 Before any PR starts:
 
 ```bash
-Rscript -e 'devtools::test()'
-Rscript -e 'devtools::check()'
-Rscript -e 'covr::package_coverage()'
+bash .claude/scripts/run-gates.sh {workspace-run-dir}/logs-baseline --baseline
 ```
 
-If tests or check fail, HOLD with classification `dirty-baseline`. Do not begin.
+This runs the test suite once and full covr once. Its summary gives the
+passing count, the WARN count and the package coverage %. It does not run
+R CMD check: CI ran R CMD check on `develop` when the last PR merged.
 
-Cache the baseline results (tests passing count, coverage %) for Before/After comparison in each audit.
+If the tests fail, HOLD with classification `dirty-baseline`. Do not begin.
+
+Cache the baseline results (passing count, WARN count, coverage %) for
+Before/After comparison in each audit.
 
 ## Step 1 — Dependency ordering
 

@@ -81,7 +81,10 @@ Dispatch `planner` with simplified prompt:
 **In the same turn as the planner dispatch**, start the baseline capture in
 the background (the tree is still clean — builder has not run):
 `bash .claude/scripts/run-gates.sh {workspace-run-dir}/logs-baseline --baseline`
-with `run_in_background: true`. Its summary is the tester's Before column.
+with `run_in_background: true`. This runs the test suite once and full covr
+once, and does not run R CMD check (CI ran it on `develop` at the last
+merge). Its summary gives the passing count, the WARN count and the package
+coverage %, and is the tester's Before column.
 Do not wait for it here; collect the result before dispatching the tester.
 
 On return, verify `request.md` has all four sections. Append `PLANNED` to `status.md`.
