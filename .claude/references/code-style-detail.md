@@ -107,7 +107,7 @@ Enforced by `lintr::pipe_consistency_linter("native")`.
 ### Property access accessors
 
 ```r
-# Accessor functions (defined in 07-utils.R, exported)
+# Accessor functions (defined in R/utils.R, exported)
 survey_data     <- function(x) x@data
 survey_metadata <- function(x) x@metadata
 
@@ -318,7 +318,7 @@ summary.survey_taylor <- function(object, ...) { ... }    # never dispatched
   ...
 }
 
-# In R/07-utils.R — used by constructors AND update_design()
+# In R/utils.R — used by constructors AND update_design()
 .get_design_vars_flat <- function(design) {
   c(
     design@variables$ids,
@@ -330,7 +330,7 @@ summary.survey_taylor <- function(object, ...) { ... }    # never dispatched
 ```
 
 When a single-use inline helper grows a second call site, promote it to
-`07-utils.R` in the same PR that adds the second call.
+`R/utils.R` in the same PR that adds the second call.
 
 ---
 
