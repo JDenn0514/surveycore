@@ -19,7 +19,7 @@
 | Setter return values | `invisible(x)` |
 | Getter return values | Visible (no `invisible()`) |
 | Argument order | `x`/`data` first → required NSE → required scalar → optional NSE → optional scalar → `...` → named-only control args |
-| Internal helper placement | Inline if used in 1 file; `07-utils.R` if used in 2+ files |
+| Internal helper placement | Inline if used in 1 file; `R/utils.R` if used in 2+ files |
 | Dispatch rule | `S7::method()` for extending existing generics; plain function + `S7::S7_inherits()` for surveycore-owned generics |
 | Error structure | `"x"` + `"i"` + optional `"v"` bullets; `class=` on every `cli_abort()` |
 | Warning classes | `class=` on every `cli_warn()` too |
@@ -131,7 +131,7 @@ name. Use a plain function with explicit `S7::S7_inherits()` type checking
 instead.
 
 Internal helpers: not exported, `.`-prefixed. Defined at the top of the one
-file that uses them; promoted to `R/07-utils.R` in the same PR that adds a
+file that uses them; promoted to `R/utils.R` in the same PR that adds a
 second call site.
 
 ---
