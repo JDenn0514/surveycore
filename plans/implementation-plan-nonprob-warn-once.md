@@ -1,7 +1,8 @@
 # Implementation plan — nonprob-warn-once
 
 **Issue**: #388
-**Spec**: `spec.md` v0.3 (SPEC_READY), with erratum E-1
+**Status**: PLAN_READY (2026-12-05)
+**Spec**: `spec.md` v0.3 (SPEC_READY), with errata E-1 and E-3
 **Test-spec**: `test-spec.md` v0.3, with erratum E-1
 **PR count**: 5, shipped in order 1 to 5. No two PRs run at the same time.
 **Branch base**: every branch cuts from `develop` and targets `develop`.

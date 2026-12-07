@@ -1,6 +1,6 @@
 # Spec — nonprob-warn-once
 
-**Status**: DRAFT, spec-review passes 1 and 2 resolved
+**Status**: SPEC_READY (2026-12-04), spec-review passes 1 and 2 resolved; errata E-1 and E-3
 **Version**: 0.3 (0.1 was the per-call draft; 0.2 applies decision U2, once per session; 0.3 applies spec-review pass 2)
 **Target version**: 1.2.1.9000
 **PR range**: PR 1 (one PR; the implementation plan confirms)
