@@ -10,6 +10,7 @@ file covers only what is specific to surveycore.
 |----------|--------|
 | Invariant checks | `test_invariants(design)` once per constructor per test FILE — not per block |
 | Both input modes | A behavioural row runs in both modes only when the mode changes what it asserts |
+| SRS-fallback warning | Once per session; call local_nonprob_srs_armed() before asserting it or its absence |
 | Oracle tests against `survey` | Never hand `survey` a number surveycore computed; assert the SE. Rules 2 and 3 and the per-type table apply to `svrepdesign()` only |
 | Layer 1 errors (S7 validators) | `class=` only — no snapshot |
 | Layer 3 errors (constructors) | Dual: `expect_error(class=)` + `expect_snapshot(error=TRUE)` |
@@ -161,6 +162,27 @@ nothing enforces. At 1.3% of the suite the guard is worth more than the
 saving, so the rows stay.
 
 Measured 2026-08-27 on `develop` at `e7493f0`.
+
+## The SRS-fallback warning is once per session
+
+`surveycore_warning_nonprob_srs_fallback` is raised once per R session
+(#388). `tests/testthat/setup-nonprob-srs.R` marks it as raised for the
+whole test run. When the suite runs through a test runner
+(`devtools::test()`, `testthat::test_local()`, `testthat::test_file()`,
+`R CMD check`), a block that does not ask for the warning never sees it, and
+test order cannot decide which block does. A block run on its own,
+interactively or after `devtools::load_all()`, does not source setup files,
+so there the first qualifying call still raises the warning.
+
+A block that asserts the warning, or asserts that a call does not raise it,
+calls `local_nonprob_srs_armed()` before its first counted call. The helper re-arms the warning for
+the rest of the block and restores the old state when the block ends. A
+helper function that loops over several calls arms before each call, because
+the first call that raises the warning uses it up.
+
+A block that forgets the call fails on every run, in every order: its
+`expect_warning()` sees nothing. A count-0 block that forgets it passes
+without testing anything, so arm those too.
 
 ## The oracle rule — never hand `survey` a number surveycore computed
 

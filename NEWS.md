@@ -38,6 +38,18 @@
   intervals now use `conf_level`. Results from those calls that set a
   `conf_level` other than 0.95 change. (#377)
 
+* `surveycore_warning_nonprob_srs_fallback` is now raised once per R
+  session. On a `survey_nonprob` design with no replicate weights, one
+  analysis call could raise it many times: once per cell in most functions,
+  and once per inner call when one function ran another, such as
+  `get_pairwise()` running `get_t_test()`. Now the first call that uses the
+  SRS approximation raises it, and later calls in the same session raise
+  nothing, also on a different design. `print()` on a design still shows
+  which variance method it uses. The warning gains one line that says it is
+  shown once per session. To silence it, wrap the call in
+  `suppressWarnings(classes = "surveycore_warning_nonprob_srs_fallback")`;
+  a silenced copy counts as the session's one copy. (#388)
+
 # surveycore 1.2.1
 
 ## Bug fixes
