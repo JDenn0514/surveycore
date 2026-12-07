@@ -5,8 +5,10 @@ Hard-gated per-request state machine. Each request has a run directory under `.s
 ## States
 
 ```
-NEW → COMPREHENDED → SPEC_READY → PLAN_READY → DONE
+NEW → COMPREHENDED → SPEC_READY → DONE
 ```
+
+`pipeline-spec` ends at SPEC_READY: the spec, its PR map included, is reviewed and frozen. SPEC_READY is the hand-off to `pipeline-ship`.
 
 Simplified workflow uses a shorter chain:
 
@@ -16,7 +18,11 @@ NEW → PLANNED → DONE
 
 (See `.claude/skills/pipeline-simplified/SKILL.md`.)
 
-Per-PR progress between PLAN_READY and DONE is recorded in the per-PR artifacts (`implementation.md`, `audit.md`, `review.md`, `shipper.md`) and the plan checkboxes — not as pipeline states.
+Per-PR progress between SPEC_READY and DONE is recorded in the per-PR artifacts (`implementation.md`, `review.md`, the gate logs) and the §PR map checkboxes in `spec.md`, not as pipeline states.
+
+### Runs started before the slim pipeline
+
+A run whose `status.md` ends in `PLAN_READY` reads as SPEC_READY. Its `spec.md`, `test-spec.md` and `implementation-plan.md` together stand in for the one `spec.md`, and the plan's PR map is the §PR map. Older archives also hold `audit.md` and `shipper.md`; see `artifact-schemas.md` §Retired artifacts.
 
 ## Transitions and preconditions
 
@@ -26,17 +32,16 @@ Every transition must satisfy ALL preconditions. A skill that attempts to advanc
 
 | From | To | Preconditions |
 |---|---|---|
-| NEW | COMPREHENDED | `request.md` exists. If request is methods-heavy (see planner.md), `comprehension.md` exists and is non-empty. For non-methods requests, this state is auto-entered with no artifact. |
-| COMPREHENDED | SPEC_READY | `spec.md` exists. `test-spec.md` exists. `spec-review.md` verdict = PASS. If methods-heavy: `methods-review.md` verdict = PASS. |
-| SPEC_READY | PLAN_READY | `implementation-plan.md` exists with a PR map. `plan-review.md` verdict = PASS. |
-| PLAN_READY | DONE | For every PR in the plan: `implementation.md` exists, `audit.md` verdict = PASS, `review.md` verdict = PASS, PR merged to `develop`, plan checkbox `[x]` marked. All worktrees cleaned up. |
+| NEW | COMPREHENDED | `request.md` exists. If the request is methods-heavy (see `planner.md`), `comprehension.md` exists and is non-empty. For a request with no methods, this state is entered automatically with no artifact. |
+| COMPREHENDED | SPEC_READY | `spec.md` exists with §Test scenarios, §Not tested and §PR map. `spec-review.md` verdict = PASS. If methods-heavy: `methods-review.md` verdict = PASS. |
+| SPEC_READY | DONE | For every PR in §PR map: `implementation.md` exists, `review.md` verdict = PASS, the PR is merged to `develop`, and its checkbox is `[x]`. All worktrees are removed. |
 
 ### Simplified workflow
 
 | From | To | Preconditions |
 |---|---|---|
-| NEW | PLANNED | `request.md` exists with acceptance criteria. `impact.md` exists (scope ≤3 files, no algorithmic change). |
-| PLANNED | DONE | `implementation.md` exists. `audit.md` verdict = PASS (tester is the quality gate; no separate reviewer). PR merged to `develop`. |
+| NEW | PLANNED | `request.md` exists with acceptance criteria. `impact.md` exists and routes the change to the simplified workflow. |
+| PLANNED | DONE | `implementation.md` exists. `review.md` verdict = PASS (the reviewer is the quality gate). The PR is merged to `develop`. |
 
 ## Rules
 

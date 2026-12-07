@@ -28,7 +28,7 @@ Every `.md` artifact in the workspace follows a fixed schema. Orchestrating skil
 - New dependencies: {list or "none"}
 - CRAN-relevant: {yes/no — DESCRIPTION change, export change, new vignette}
 
-## Smallness test (criteria: pipeline-simplified/SKILL.md §Smallness criteria)
+## Smallness test (criteria: pipeline-simplified/SKILL.md)
 - Result: eligible-simplified | full-required
 - Rationale: {one sentence}
 ```
@@ -56,12 +56,15 @@ Every `.md` artifact in the workspace follows a fixed schema. Orchestrating skil
 
 ## `spec.md`
 
+One document per request. The builder and the reviewer of every PR read all
+of it. Cross-references inside it are allowed. A count and the prose that
+governs it live in the same section.
+
 ```
 # Spec — {slug}
 
 **Status**: DRAFT | METHODS_REVIEWED | SPEC_READY
 **Target version**: X.Y.Z.9000
-**PR range**: PR n–m
 
 ## Scope
 ### In
@@ -86,161 +89,134 @@ For each function:
 ## Quality gates
 - {invariants that must hold}
 
+## Test scenarios
+### Reference oracle
+- {package/function/version}
+### Datasets
+- {dataset → purpose}
+### `fn_name`
+| Row | Scenario | Data | Assertion | Tolerance |
+|---|---|---|---|---|
+| {section.n} | {happy path, error class, edge case, invariant} | {dataset} | {what the block asserts} | {value or —} |
+### Tolerances
+- Point estimates: 1e-10
+- SE / variance: 1e-8
+- CI bounds: 1e-6
+- Deviations, each with its reason: {list}
+
+## Not tested
+| Case | Reason | Line a broken version would change |
+|---|---|---|
+| {case} | {why no scenario is needed} | {file:line} |
+
+## PR map
+{entries per §PR map below}
+
 ## Pipeline tier
 recommended | optional — {justification}
 ```
 
-No test cases. No tolerances. No references to test-spec.md.
+Row ids (`{section.n}`) are stable: the PR map, `implementation.md` and
+`review.md` cite rows by id.
 
-## `test-spec.md`
+The per-PR gates are those of `.claude/scripts/run-gates.sh`. The spec does
+not list them.
 
-```
-# Test-spec — {slug}
-
-## Reference oracle
-- {package/function/version}
-
-## Datasets
-- {dataset → purpose}
-
-## Per-function test plan
-### `fn_name`
-- **Happy path**: {scenario, dataset, oracle call, tolerance}
-- **Error paths**: one row per named error class
-- **Edge cases**: one row per edge case from spec
-- **Invariants**: `test_invariants(design)` once per constructor per file
-- **Input modes**: name a mode per row only where the mode changes the answer
-
-## Tolerances
-- Point estimates: 1e-10
-- SE / variance: 1e-8
-- CI bounds: 1e-6
-- Deviations (with justification): {list}
-
-## Profile gates
-- [ ] devtools::document() clean
-- [ ] devtools::test() all pass
-- [ ] devtools::run_examples() all pass
-- [ ] R CMD check --as-cran (0 err, 0 warn, notes reviewed)
-- [ ] pkgdown::build_site() clean
-- [ ] covr::package_coverage() ≥ 95% (target 98%)
-- [ ] CRAN cookbook scan clean (see r-package-profile.md)
-```
-
-No implementation hints. No file paths from `R/`.
-
-## `implementation-plan.md`
+### PR map
 
 ```
-# Implementation plan — {slug}
-
 ## PR map
 - [ ] PR 1: feature/{branch-slug} — {one-line goal}
-  - **Budget** — {n} test-spec rows | {n} criteria (see §PR budget)
+  - **Size** — {n} scenario rows | {n} new test_that() blocks | ~{n} hand-written lines (see §PR budget)
+  - **Covers** — contracts: {fn names}; rows: {row ids}
   - **Tasks** — TDD sub-steps explicit
     1. Write failing test for {behavior}
     2. Implement {function}
     3. Verify test passes
-    ...
   - **Acceptance criteria** — observable outcomes before merge
-  - **Files touched** — exact write surface
+  - **Files touched** — exact write surface, `changelog/{type}-{slug}.md` included
+  - **Depends on** — {earlier PR numbers, or "none"}
   - **Pipeline tier**: recommended | optional
 - [ ] PR 2: ...
 ```
 
+Rules for the map:
+
+- Each PR's tests pass on merge without a later PR's code.
+- Every function contract and every §Test scenarios row belongs to exactly
+  one PR.
+- Files touched lists every file the PR changes: source, tests, `man/`,
+  `NAMESPACE`, the `changelog/` entry. `NEWS.md` is never in it; the user
+  writes `NEWS.md` from the `changelog/` entries at the merge to `main`
+  (nonprob-warn-once U5).
+- Two PRs that share a file state which one comes first.
+- A PR of one task and one row merges into its neighbour.
+- PRs ship one at a time, in map order.
+
 ### PR budget
 
-Every PR entry states both figures, and both hold:
+The budget is advisory. It never forces a split.
 
-| Figure | Bound | How to count |
-|---|---|---|
-| Test-spec rows covered | 12 | The rows in `test-spec.md` this PR's acceptance criteria satisfy. Cite each by section and row. |
-| Acceptance criteria | 8 | One per criterion the entry lists. |
+| Measure | How to count |
+|---|---|
+| New `test_that()` blocks | The blocks the PR adds. |
+| Hand-written lines | The planner's estimate of added lines in `R/` and `tests/`, excluding `tests/testthat/_snaps/`. |
+| Scenario rows | The §Test scenarios rows the PR covers. Kept for the ledger only. |
 
-A PR past either bound is **over-budget**, and splits before the plan reaches
-PLAN_READY.
+Target: one PR per unit that one person can review, up to about 700
+hand-written lines. The planner may keep a larger unit whole and records the
+reason in `decisions.md`.
 
-Both figures are recomputable from the artifacts — row count by cross-reference
-to `test-spec.md`, criteria by counting the entry. Neither is an estimate.
-
-Where the bound comes from: on the haven-labelled arc the row count ranks PR
-size with Spearman rho 0.964 against hand-written additions.
-
-| PR | Rows | Hand-written additions |
-|---|---|---|
-| #189 | 3 | 97 |
-| #193 | 9 | 230 |
-| #196 | 10 | 274 |
-| #194 | 29 | 353 |
-| #191 | 13 | 743 |
-| #201 | 29 | 868 |
-| #190 | 32 | 1236 |
-
-The bound sits at 12 because the gap between the small PRs and the large ones
-falls between 10 and 13 rows. Additions per row range from 12 to 57, so the row
-count orders PR size reliably and predicts it only loosely.
-
-Three measures are not budget figures. File count does not discriminate size:
-PR #201 (868 additions) and PR #221 (124 additions) each touch the identical
-four hand-written files. An estimated line count ran 2.5x to 6x under the real diff
-across five trial plans. A task count tracks how coarsely the tasks are
-written, not how large the PR is.
+Estimated line counts have run 2.5x to 6x under the real diff (five trial
+plans). The ledger records the real additions, so read an estimate as a
+lower bound. Why the budget is advisory: the old bound of 12 rows forced
+splits, and on replicate-oracle-tests the row count ranked PRs backwards
+(#284: 10 rows, 48 lines; #285: 3 rows, 84 lines). Source:
+`archive/slim-pipeline/proposal-slim-pipeline.md`.
 
 ### PR budget calibration ledger
 
-`plans/pr-budget-calibration.md` holds one row per merged PR. pipeline-ship
-appends to it at Step 3, after the merge, when the real diff is knowable.
+`plans/pr-budget-calibration.md` holds one row per merged PR. The leader in
+`pipeline-ship` adds the row after the merge, when the real diff is known.
 
 ```
-| Merged | PR | Rows | Additions | Adds/row | Tester BLOCKs | Reviewer BLOCKs | Follow-up fixes |
-|---|---|---|---|---|---|---|---|
-| 2026-09-08 | #241 | 9 | 232 | 25.8 | 0 | 1 | — |
+| Merged | PR | Rows | Blocks | Additions | Adds/row | Tester BLOCKs | Reviewer BLOCKs | Follow-up fixes |
+|---|---|---|---|---|---|---|---|---|
+| 2026-09-08 | #241 | 9 | — | 232 | 25.8 | 0 | 1 | — |
 ```
 
-The two BLOCK counts come from this run's own counters — Step 2c for the tester,
-Step 2e for the reviewer. `Follow-up fixes` cannot be known at merge time, so it
-starts as `—`.
+- **Rows**: the scenario rows the PR covered.
+- **Blocks**: the new `test_that()` blocks in the PR. Rows written before
+  the slim pipeline read `—`. The first leader to add a row after this
+  change adds the column and fills `—` for the older rows.
+- **Tester BLOCKs**: `n/a` for slim-pipeline PRs.
+- **Reviewer BLOCKs**: the run's own count for the PR.
+- **Follow-up fixes**: not known at merge time, so it starts as `—`.
 
-Additions count the hand-written surface only, with the same exclusions as the
-budget table above. Read them from the merge commit:
+Read Additions and Blocks from the merge commit:
 
 ```bash
 git diff --numstat "{merge_sha}^1" "{merge_sha}" -- R tests \
   ':(exclude)tests/testthat/_snaps' | awk '{a += $1} END {print a+0}'
+git diff "{merge_sha}^1" "{merge_sha}" -- tests | grep -cE '^\+test_that\('
 ```
 
-The bound of 12 rests on seven PRs from one feature. Once the ledger holds 20
-rows, re-derive it: sort the rows by additions, find the row count where the
-small and large PRs separate, and set the bound there. Write the new figure and the
-date into the budget table above, replacing the haven-labelled calibration.
+The second command counts calls that start a line. A comment or a title that
+names `test_that(` does not start a line, so it does not count.
 
-Backfill `Follow-up fixes` first. For each ledger PR, count the later merged PRs
-that name it:
+To backfill `Follow-up fixes`, list the later merged PRs that name the ledger
+PR:
 
 ```bash
 gh pr list --state merged --limit 100 --json number,title,body --jq '.[] | select((.title + .body) | test("#241")) | .number'
 ```
 
-The search also catches bookkeeping mentions: #204 and #227 both name #194
-while only archiving plans. Count a follow-up fix only when the later PR
-changed behaviour the ledger PR shipped.
+Count a follow-up fix only when the later PR changed behaviour the ledger PR
+shipped. A PR that only archives plans names earlier PRs too (#204 and #227
+name #194).
 
-### What the BLOCK columns are for
-
-They test the premise the budget rests on: that a PR inside the bound draws
-fewer BLOCKs and fewer follow-up fixes than one past it.
-
-Size and rework do correlate on surveycore PRs drafted before any bound existed
-— across 38 merged PRs, Spearman rho 0.575 between additions and commit count,
-and 93% of the PRs over 400 additions needed a second commit against 35% of
-those under it. That is correlation on PRs nobody sized deliberately, and commit
-count is a proxy for rework rather than a defect count.
-
-Two effects pull in opposite directions as the PR count rises. Each PR gets
-smaller, so a reviewer holds less at once. But splitting finer makes cross-PR
-coupling more likely — the failure in issue #165, where PR 3 shipped a helper
-vocabulary that PR 6 needed and could not repair, because the file sat outside
-PR 6's write surface. The ledger decides which effect wins here.
+The ledger shows which size measure, rows or blocks, predicts additions and
+rework, and whether a larger PR draws more BLOCKs and follow-up fixes.
 
 ## `implementation.md` (per PR)
 
@@ -257,49 +233,26 @@ PR 6's write surface. The ledger decides which effect wins here.
 - [x] {task 1}
 - [x] {task 2}
 
+## Break-it check
+- Line changed: {file:line} — {before} → {after}
+- Tests run: {files}
+- Turned red: {count} expectations in {count} blocks — {block titles}
+- Reverted: yes
+- Result: {red | all green — raised as HOLD}
+
+## Errata
+- {E-a}: {where the build departs from spec.md} — cause: {why}
+  (or "none")
+
 ## Signals raised
 - {HOLD references, if any}
-
-## Notes for tester
-(Optional — neutral observations, NOT implementation details)
 ```
 
-Builder does NOT write about test results here. Builder's local unit tests run; if they fail, builder iterates. Tester's audit is separate.
+The break-it check runs on every PR. A check that leaves every test green is
+recorded as such and raised as a HOLD to the leader.
 
-## `audit.md` (per PR)
-
-```
-# Audit — PR {n} — {slug}
-
-**Verdict**: PASS | BLOCK
-**Date**: {YYYY-MM-DD HH:MM}
-
-## Per-Test Result Table
-| Test | Got | Expected | Tolerance | Pass |
-|---|---|---|---|---|
-| {name} | {value} | {value} | {value} | ✓ / ✗ |
-
-## Before/After Comparison
-| Metric | Before PR | After PR | Δ |
-|---|---|---|---|
-| tests passing | {n} | {m} | +{diff} |
-| coverage | {%} | {%} | {±%} |
-| R CMD check notes | {n} | {m} | {diff} |
-
-## Profile gates
-| Gate | Result | Notes |
-|---|---|---|
-| devtools::test() | PASS/FAIL | {summary} |
-| R CMD check --as-cran | PASS/FAIL | {errors, warnings, notes} |
-| pkgdown | PASS/FAIL | {errored pages} |
-| covr | {%} | {drop vs baseline} |
-| CRAN cookbook scan | PASS/FAIL | {violations} |
-
-Tree: {git tree hash at gate time — `git rev-parse 'HEAD^{tree}'`}
-
-## BLOCKs (if any)
-(See signals.md BLOCK schema)
-```
+The builder runs the targeted and fast test runs it needs. It does not run
+`R CMD check` or `run-gates.sh`; the leader's gate run is the gate record.
 
 ## `review.md` (per PR)
 
@@ -309,15 +262,30 @@ Tree: {git tree hash at gate time — `git rev-parse 'HEAD^{tree}'`}
 **Verdict**: PASS | BLOCK | STOP
 **Date**: {YYYY-MM-DD HH:MM}
 
-## Convergence checks
-- Spec coverage: {implementation covers all items in spec.md §Function contracts — y/n}
-- Test coverage of spec: {test-spec.md covers all items in spec.md — y/n}
-- Tolerance integrity: {tester used tolerances from test-spec — y/n}
-- Scope discipline: {implementation.md write surface matches plan — y/n}
-- Regression safety: {audit shows no tests outside PR scope changed state — y/n}
+## Gate results read
+- Summary: {path of the leader's gate summary}
+- Logs: {log directory}
+- R CMD check Status line: {as the leader read it}
+- Test warnings: {n} against baseline {n}
 
-## Cross-consistency notes
-{narrative where implementation and audit disagree, if any}
+## Convergence checks
+- Spec coverage: {the PR covers its §PR map contracts and rows — y/n}
+- Test coverage of spec: {every covered row has a block that asserts it — y/n}
+- Tolerance integrity: {tests use the §Test scenarios tolerances — y/n}
+- Scope discipline: {the write surface matches Files touched — y/n}
+- Regression safety: {the gate summary shows no test outside scope changed state — y/n}
+- NEWS.md check: {NEWS.md untouched, release note in the changelog/ entry — y/n}
+
+## Break-it check
+- Builder's check: {red | all green}
+- Line changed: {file:line} — {before} → {after} (a point the builder did not pick)
+- Turned red: {count} expectations in {count} blocks — {block titles}
+- Reverted: yes
+- Gap: {none | caught by planned block {title} in PR {m} | open — the leader asks the user}
+
+## Errata
+- {R-n}: {fact later PRs need, or a spec error} — cause: {why}
+  (or "none")
 
 ## Decision
 {1–3 sentences: why PASS, BLOCK, or STOP}
@@ -326,30 +294,10 @@ Tree: {git tree hash at gate time — `git rev-parse 'HEAD^{tree}'`}
 (See signals.md STOP schema)
 ```
 
-## `shipper.md` (per PR)
-
-```
-# Ship — PR {n} — {slug}
-
-**Branch**: feature/{slug}
-**PR URL**: {url}
-**Merged**: {YYYY-MM-DD HH:MM}
-**Merge commit**: {sha}
-
-## Timeline
-- {HH:MM} branch created
-- {HH:MM} pushed
-- {HH:MM} PR opened
-- {HH:MM} CI green
-- {HH:MM} merged
-
-## CI gates
-- {check name}: PASS
-
-## Post-merge
-- [x] Plan checkbox marked
-- [x] Branch deleted (local + remote)
-```
+A break-it check, the builder's or the reviewer's, that leaves every test
+green is a BLOCK. Two exceptions: the reviewer names a planned block in a
+later PR that catches it, or the user accepts the gap. The reviewer cannot
+accept a gap; it writes the gap under Gap, and the leader asks the user.
 
 ## `status.md`
 
@@ -365,10 +313,17 @@ Example:
 2026-04-21T14:32:11Z  NEW
 2026-04-21T14:38:00Z  COMPREHENDED  (no methods — auto)
 2026-04-21T15:10:22Z  SPEC_READY    (spec-review PASS)
-2026-04-21T15:45:03Z  PLAN_READY    (plan-review PASS)
 2026-04-21T17:55:00Z  DONE          (PR 1, PR 2 merged)
 ```
 
 ## `decisions.md`
 
 Append-only log of HOLD and STOP signals and their resolutions. See `signals.md` for body schemas.
+
+## Retired artifacts
+
+The slim pipeline no longer produces `test-spec.md`,
+`implementation-plan.md`, `plan-review.md`, `audit.md` or `shipper.md`.
+Archives written before it contain them. Their schemas are in the git
+history of this file, and the reasons for the change are in
+`archive/slim-pipeline/proposal-slim-pipeline.md`.

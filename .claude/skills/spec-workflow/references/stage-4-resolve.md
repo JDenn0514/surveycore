@@ -220,4 +220,4 @@ or a rule file. If the answer was predetermined, there is no decision to log.
 
    > "Code review resolved. {N} issues resolved ({X} blocking, {Y} required,
    > {Z} suggestions). Spec at version [X.Y] is approved. Start
-   > `/implementation-workflow` in a new session to build the implementation plan."
+   > `pipeline-ship` to build the PRs in its §PR map."

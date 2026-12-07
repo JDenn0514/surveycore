@@ -102,4 +102,4 @@ DOI/URL: {or [NOT FOUND]}
 - Write `comprehension.md` — that is the planner's job after synthesis
 - Read other papers — one document only per extractor instance
 - Speculate about what other papers say — only report what this one says
-- Draft any part of `spec.md` or `test-spec.md`
+- Draft any part of `spec.md`

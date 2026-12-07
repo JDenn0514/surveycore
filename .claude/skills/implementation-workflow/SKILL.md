@@ -1,9 +1,10 @@
 ---
 name: implementation-workflow
 description: >
-  Legacy interactive implementation-plan workflow, superseded by
-  pipeline-implement. Three stages: draft plan, adversarial review,
-  resolve + decisions log.
+  Retired legacy implementation-plan workflow. The slim pipeline has no
+  separate plan: the PR map is a section of spec.md, written and reviewed
+  in pipeline-spec. Kept as history. Three stages: draft plan,
+  adversarial review, resolve + decisions log.
 disable-model-invocation: true
 ---
 

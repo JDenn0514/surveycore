@@ -275,7 +275,7 @@ advance.
 Tell the user:
 
 > "comprehension.md is written and adversarially verified. Next: Stage 1 will
-> use it to draft both spec.md and test-spec.md. The Literature Lens in Stage
+> use it to draft spec.md and its test scenarios. The Literature Lens in Stage
 > 2 will cross-check the spec's formulas against this comprehension document."
 
 Do NOT draft the spec in the same session as Stage 0 unless the user explicitly

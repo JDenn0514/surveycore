@@ -2,21 +2,19 @@
 
 Three named signals govern all inter-agent and agent-to-user communication during pipeline execution. Every pause, block, or halt in the pipeline MUST use one of these. No ad-hoc `AskUserQuestion` calls.
 
-Planning-stage reviews (methods review, spec review, plan review) do NOT use these signals as verdicts — they use the review verdicts defined at the bottom of this file.
+Planning-stage reviews (methods review, spec review) do NOT use these signals as verdicts — they use the review verdicts defined at the bottom of this file.
 
 ## HOLD
 
-**Emitted by:** any agent (planner, builder, tester, reviewer, shipper)
+**Emitted by:** the planner, the builder, or the leader. The reviewer emits no HOLD.
 **Means:** I cannot proceed without a decision from the user.
 **Outcome:** pipeline pauses at current state. User resolves. Pipeline resumes.
 
 ### Valid triggers
 
 - **planner**: methodology ambiguity; user must choose between two defensible designs
-- **builder**: spec is silent on a behavioral decision the implementation forces
-- **tester**: test-spec is silent on how to handle an unanticipated numerical result (e.g., reference package errored)
-- **reviewer**: cross-artifact inconsistency that may reflect a genuine choice, not a bug
-- **shipper**: CI failure whose cause is unclear (flake vs real); user approval needed to retry or halt
+- **builder**: spec is silent on a behavioral decision the implementation forces; or its break-it check leaves every test green
+- **leader**: CI failure whose cause is unclear (flake vs real); user approval needed to retry or halt. Also a break-it gap that the reviewer wrote for the user to accept.
 
 ### Required body
 
@@ -34,35 +32,19 @@ Write to `decisions.md` AND return to leader:
 
 ## BLOCK
 
-**Emitted by:** tester (in `audit.md`) or reviewer (in `review.md`)
-**Means:** Code does not satisfy the test-spec (tester), or a convergence check failed (reviewer).
-**Outcome:** builder is re-dispatched for this PR with the BLOCK body only (NOT audit.md, NOT test-spec.md — isolation preserved; see pipeline-isolation.md rule 4). A reviewer BLOCK may instead route to pipeline-spec when the defect is in the spec.
+**Emitted by:** reviewer only (in `review.md`)
+**Means:** The PR does not satisfy `spec.md`, or a convergence check failed.
+**Outcome:** the leader sends the BLOCK back to the same builder via SendMessage. A BLOCK that traces to the spec routes to pipeline-spec instead.
 
 **Cycle limit (authoritative):** 3 BLOCKs per PR. BLOCKs 1 and 2 trigger re-dispatch; the 3rd escalates to HOLD with classification `repeated-block`. Other documents point here — do not restate the number elsewhere.
 
-### Valid triggers (tester)
+### Valid triggers
 
-- A numerical test failed outside tolerance
-- A named error class test failed (wrong class thrown, or no error thrown)
-- `R CMD check --as-cran` has ERROR or WARNING
-- `pkgdown::build_site()` errored
-- Coverage dropped below 95%
+The trigger list is in `.claude/agents/reviewer.md` Steps 1 to 7. One trigger applies to the builder's check as well as the reviewer's: a break-it check that leaves every test green is a BLOCK. Its two exceptions are in `artifact-schemas.md` §`review.md`.
 
 ### Required body
 
-Tester writes `audit.md` with verdict=BLOCK and:
-
-```
-## BLOCK — {YYYY-MM-DD HH:MM}
-
-**Failing scenario**: {name from test-spec, or profile command}
-**Observed**: {value, class, message}
-**Expected**: {value, class, tolerance}
-**Classification**: numerical-miss | contract-miss | profile-fail | coverage-drop
-**What builder must fix**: One sentence
-```
-
-Tester does NOT tell builder *how* to fix. Tester does NOT suggest code. Tester reports what failed against what was specified.
+The reviewer writes `review.md` with verdict=BLOCK per `artifact-schemas.md` §`review.md`. Its §Decision names the agent to re-dispatch, builder or planner, and why.
 
 ### Escalation
 
@@ -76,12 +58,12 @@ On the 3rd BLOCK for the same PR (see cycle limit above), the orchestrating skil
 
 ### Valid triggers
 
-- Tester relaxed a tolerance below what `test-spec.md` specified (Tolerance Integrity violation)
-- Tester skipped a required test (e.g., `skip_if_not_installed()` on a non-optional gate)
+- A test in the PR uses a tolerance looser than `spec.md` §Test scenarios fixes (Tolerance Integrity violation)
+- A test in the PR skips a required check (e.g., `skip_if_not_installed()` on a non-optional gate)
 - Builder implemented behavior not in the spec (scope creep introducing behavioral change)
-- Builder implemented spec but audit shows a regression in a test NOT in scope for this PR
+- The gate summary shows a regression in a test NOT in scope for this PR
 - Coverage dropped below 95% AND the uncovered lines are in new code
-- Profile gate failed in a way that audit labeled as non-blocking (reviewer disagrees)
+- A profile gate failed and the gate summary labels it non-blocking (reviewer disagrees)
 
 ### Required body
 
@@ -96,7 +78,7 @@ Reviewer writes `review.md` with verdict=STOP and:
 **What must happen before resume**: Exact fix, as a list
 ```
 
-Shipper refuses to run when the latest review.md verdict is STOP. Period.
+The leader ships a PR only when its latest `review.md` verdict is PASS.
 
 ## Resume protocol
 
@@ -115,7 +97,7 @@ The skill then advances the pipeline from the recorded state.
 
 ## Review verdicts (planning stages)
 
-Methods reviews, spec reviews, and plan reviews aggregate their lens findings into one of three verdicts. These are verdicts on a document, not pipeline signals — the words BLOCK and HOLD are reserved for the signals above.
+Methods reviews and spec reviews aggregate their lens findings into one of three verdicts. These are verdicts on a document, not pipeline signals — the words BLOCK and HOLD are reserved for the signals above.
 
 | Verdict | Condition | Routing |
 |---|---|---|

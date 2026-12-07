@@ -1,291 +1,287 @@
 ---
 name: pipeline-ship
 description: >
-  Executes a PLAN_READY implementation plan PR by PR, one PR at a time,
-  through builder, tester, reviewer and shipper. Use when the user says "ship
-  the plan", "execute the plan", "run the PRs", or after pipeline-implement
-  has reached PLAN_READY.
+  Ships a SPEC_READY spec.md PR by PR, one PR at a time: builder, leader
+  gates, reviewer, then the leader opens and merges each PR with
+  commit-and-pr. Use when the user says "ship the spec", "ship the plan",
+  "execute the plan" or "run the PRs", or after pipeline-spec reaches
+  SPEC_READY.
 ---
 
 # Skill: pipeline-ship
 
-Drive a request from PLAN_READY → DONE by executing each PR in `implementation-plan.md` through the pipelined agent sequence: builder → tester → reviewer → shipper.
-
-## When to use
-
-After `pipeline-implement` has advanced the request to PLAN_READY.
+Take a request from SPEC_READY to DONE. Each PR in `spec.md` §PR map runs
+one cycle: builder → leader gates → reviewer → leader ships. You are the
+leader: you run the gates, you ship, and you talk to the user.
 
 ## Preconditions
 
-- Current state = PLAN_READY
-- `implementation-plan.md` exists with a PR map
-- Working tree is clean
-- `develop` branch is up-to-date with origin
+- `status.md` says SPEC_READY. A run whose `status.md` says PLAN_READY reads
+  as SPEC_READY.
+- `spec.md` in the run directory has a §PR map.
+- The working tree is clean.
+- Local `develop` is up to date with `origin/develop`.
 
-## High-level flow
+## Flow
 
 ```
-PLAN_READY
+SPEC_READY
    │
    ▼
-baseline check (tests + full covr on current develop)
+Step 0 baseline (tests + full covr on develop)
    │
    ▼
 for each PR, one at a time, in dependency order:
    │
-   ├─ builder (worktree) → implementation.md
-   │     │
-   │     ▼
-   │   merge-back to main checkout
-   │     │
-   │     ▼
-   ├─ tester (merged checkout) → audit.md
-   │     │
-   │     ├─ verdict=BLOCK → re-dispatch builder → HOLD on 3rd BLOCK
-   │     └─ verdict=PASS → continue
+   ├─ 2a builder → code, tests, changelog entry, implementation.md
+   ├─ 2b leader runs the gates in the foreground, reads the Status line
+   ├─ 2c reviewer → review.md (PASS / BLOCK / STOP)
+   ├─ 2d leader ships with commit-and-pr; the user confirms the merge
+   └─ Step 3 post-merge test run + ledger row → next PR
    │
-   ├─ reviewer (all artifacts) → review.md
-   │     │
-   │     ├─ verdict=BLOCK → re-dispatch builder or pipeline-spec
-   │     ├─ verdict=STOP → HOLD pipeline; user override required
-   │     └─ verdict=PASS → pre-PR gate ↓
-   │
-   ├─ pre-PR gate (devtools::check + pkgdown::check_pkgdown)
-   │     │
-   │     ├─ fails → HOLD pre-pr-check-failure; fix → re-run gate
-   │     └─ passes → continue
-   │
-   ├─ shipper → PR, CI, merge → plan[x]
-   │
-   └─ post-PR verification → next PR
-
-all PRs DONE → pipeline-ship returns
+   ▼
+Step 4 DONE → Step 5 archive
 ```
 
-## Step 0 — Baseline check
+## Step 0 — Baseline
 
-Before any PR starts:
+Before any PR starts, run in the foreground:
 
 ```bash
-bash .claude/scripts/run-gates.sh {workspace-run-dir}/logs-baseline --baseline
+bash .claude/scripts/run-gates.sh {run-dir}/logs-baseline --baseline
 ```
 
-This runs the test suite once and full covr once. Its summary gives the
+It runs the test suite once and full covr once. Its summary gives the
 passing count, the WARN count and the package coverage %. It does not run
-R CMD check: CI ran R CMD check on `develop` when the last PR merged.
+`R CMD check`: CI ran it on `develop` at the last merge.
 
-If the tests fail, HOLD with classification `dirty-baseline`. Do not begin.
+- A test fails → HOLD `dirty-baseline`. Do not begin.
+- Otherwise record the three figures. Every PR's gate run compares against
+  them.
 
-Cache the baseline results (passing count, WARN count, coverage %) for
-Before/After comparison in each audit.
+Done when the three figures are recorded in `decisions.md`.
 
-## Step 1 — Dependency ordering
+## Step 1 — Dependency order
 
-Parse `implementation-plan.md` PR map. For each PR, extract the Files touched write surface.
+Read `spec.md` §PR map. For each PR, note the files it touches. Put the PRs
+in one order:
 
-Put the PRs in one order:
+- PR A comes before PR B when B builds on A's output (the entry's
+  "Depends on" line).
+- PR A comes before PR B when their files overlap. Overlap fixes the order;
+  it never lets both run at once.
+- Otherwise keep the map's own PR numbers.
 
-- PR A comes before PR B when B builds on A's output.
-- PR A comes before PR B when their write surfaces overlap. Overlap fixes the
-  order — it never lets both run at once.
-- Otherwise keep the plan's own PR numbers.
+Done when you have one ordered list.
 
-Output: one ordered list of PRs.
+### One PR at a time
 
-Each PR runs its whole cycle — builder, tester, reviewer, pre-PR gate,
-shipper, merge, post-PR verification — before the next PR's builder starts.
+Each PR runs its whole cycle, through merge and the post-merge run, before
+the next PR's builder starts. Two PRs in flight double the BLOCK cycles you
+hold at once, and that is where a finding gets attached to the wrong PR
+(issue #165). Disjoint file lists do not prove two PRs are independent: in
+dataset-level-metadata, PR 6 needed a helper vocabulary that PR 3 shipped in a
+file outside PR 6's list.
 
-### Why one PR at a time
-
-Two builders at once cost the same tokens as two in sequence, because the work
-is identical. The cost appears when a PR needs a fix. Every one of the first three PRs in
-the `dataset-level-metadata` run took at least one fix cycle, four BLOCKs in
-all. With two PRs live, that is two BLOCK cycles, two re-audits, and two
-reviewer passes to hold in this session's context at the same time — and that
-is where a finding gets attached to the wrong PR (issue #165).
-
-Disjoint write surfaces are a weaker guarantee than they look. In the same run,
-PR 3 shipped a `make_dataset_design()` state vocabulary that PR 6 needed and
-could not repair, because `helper-test-data.R` sat outside PR 6's write
-surface. A file-level overlap test cannot see that coupling. The reviewer,
-reading spec and test-spec together, caught it.
-
-One PR at a time also cannot break an ordering constraint, so the default
-carries no correctness risk.
-
-### Parallel dispatch on request
-
-Dispatch two builders at once when the user asks for it in this run, and say
-the cost first: each extra PR in flight adds a BLOCK cycle, a re-audit and a
-reviewer pass to carry at the same time, and a dependency found mid-flight can
-still force the PR to wait after its builder tokens are spent.
+Run two builders at once only when the user asks for it in this run. Say the
+cost first: each extra PR in flight adds a BLOCK cycle and a reviewer pass to
+hold at the same time, and a dependency found mid-flight can still make a PR
+wait after its builder tokens are spent.
 
 ## Step 2 — Per-PR cycle
 
-Take the first PR in the order. Run 2a to 2f for that PR and merge it. Then
-take the next PR.
+Take the first PR in the order. Run 2a to 2d and Step 3 for it. Then take the
+next PR.
 
-### 2a. Dispatch the builder
+### 2a. Builder
 
-Tell the user: "Dispatching the builder for PR {N} ({slug}). It runs in an isolated worktree — expect 10–25 min."
+Create the PR's branch from `origin/develop`, with the name the PR map gives.
 
-Dispatch one `builder` agent with `isolation: "worktree"`:
+Decide the isolation. Use `isolation: "worktree"` for a risky PR, for
+example one that changes estimator or variance code. Run any other PR in the
+main checkout on its branch. A worktree opens on a stale `main` commit, so a
+worktree dispatch states the base sha and tree hash and tells the builder to
+`git reset --hard` to the base when they differ.
 
-> PR: {number} — {slug}
-> Spec: {path to workspace spec.md}
-> Write surface: {exact files from plan}
-> Tasks: {tasks from plan}
-> Acceptance criteria: {from plan}
-> Read: .claude/agents/builder.md, r-package-profile.md (rules auto-load — do not re-read .claude/rules/)
-> DO NOT read test-spec.md. DO NOT read any other PR's implementation.md.
+Tell the user: "Dispatching the builder for PR {N} ({slug})."
 
-The builder returns `implementation.md` with the PR's write surface changes merged back via the worktree protocol.
+Dispatch one `builder` agent (`model: "opus"`):
 
-### 2b. Merge back and dispatch the tester
+> PR: {N} — {slug}. Branch: {branch}. Base: {sha}, tree {tree}.
+> Spec: {run-dir}/spec.md. Read all of it; your PR is §PR map entry {N}.
+> Decisions: {run-dir}/decisions.md.
+> Comprehension: {run-dir}/comprehension.md (if present).
+> Earlier PRs: §Errata of each earlier {run-dir}/prs/pr-*/implementation.md
+> and review.md.
+> Write implementation.md to {run-dir}/prs/pr-{N}-{slug}/implementation.md.
+> Read: .claude/agents/builder.md, and r-package-profile.md §Builder
+> compliance rules. Project rules auto-load.
 
-Tell the user: "The builder returned for PR {N}. Merging back and dispatching the tester."
+Wait for the builder's report.
 
-After the builder returns:
+- **HOLD for a green break-it check.** The builder changed a line and no test
+  turned red. Send the builder back to add a test that turns red. Two
+  exceptions: you name a planned block in a later PR that catches the change,
+  or the user accepts the gap. Record either exception in `decisions.md`.
+- **Any other HOLD.** Resolve it with the user per `signals.md`, then resume
+  the builder.
 
-1. Verify the worktree merged back cleanly (no conflicts)
-2. Verify the `implementation.md` write surface matches the plan
-3. Remove the builder's worktree: `git worktree remove --force <worktree-path>` then `git worktree prune`
+In worktree mode, merge the worktree back. Then copy `implementation.md` out
+of the worktree: the run directory is gitignored, so the merge does not carry
+it. Then remove the worktree (`git worktree remove --force <path>` and
+`git worktree prune`).
 
-Then dispatch one `tester` agent (not in a worktree; the tester reads the merged checkout):
+Done when the PR's changes and `implementation.md` are in the main checkout,
+and no worktree is left.
 
-> PR: {number} — {slug}
-> Test-spec: {path to workspace test-spec.md}
-> Baseline results: {from step 0}
-> Read: .claude/agents/tester.md, r-package-profile.md
-> DO NOT read spec.md. DO NOT read implementation.md.
+### 2b. Leader runs the gates
 
-The tester returns `audit.md` with verdict PASS or BLOCK.
-
-### 2c. BLOCK handling
-
-If the audit returns BLOCK:
-
-1. Increment BLOCK counter for that PR
-2. If counter < 3: send the BLOCK body (NOT the full audit.md, NOT
-   test-spec.md, per signals.md) to the SAME builder agent via SendMessage —
-   it keeps its context and warm cache. The message MUST state: "Your
-   worktree was merged back and removed. Work in the main checkout at
-   {path}; run `git status` there before editing." Dispatch a fresh builder
-   only if the original agent is no longer available (e.g., session
-   restart), passing the BLOCK body in the dispatch prompt.
-3. If counter = 3: emit HOLD classification `repeated-block`; pause the pipeline for user decision (limit defined in signals.md §BLOCK)
-
-### 2d. Dispatch the reviewer (after the audit passes)
-
-Tell the user: "The tester returned for PR {N} ({slug}). Dispatching the reviewer — expect 5–10 min."
-
-With audit verdict=PASS, dispatch one `reviewer`:
-
-> PR: {number} — {slug}
-> All artifacts: spec.md, test-spec.md, implementation.md, audit.md, comprehension.md (if present)
-> Read: .claude/agents/reviewer.md, plus signals.md, artifact-schemas.md, and r-package-profile.md from pipeline-shared/references
-
-The reviewer returns `review.md` with verdict PASS / BLOCK / STOP.
-
-### 2e. Review verdict handling
-
-Tell the user: "Reviewer returned for PR {N} ({slug}) — verdict: {PASS/BLOCK/STOP}."
-
-- **PASS** → proceed to pre-PR gate (2e.5)
-- **BLOCK** → re-dispatch the target the reviewer identified: builder (code fix) or pipeline-spec (spec defect). Increment the BLOCK counter; same limit as 2c.
-- **STOP** → pipeline halts. Write HOLD to `decisions.md`. User must resolve before resume.
-
-### 2e.5. Pre-PR gate
-
-Skip check first: read `Tree:` from this PR's `audit.md` and compare to
-`git rev-parse 'HEAD^{tree}'` on the feature branch. If they match, the
-tester already ran these gates on this exact tree — skip the rerun and
-proceed to the shipper (log "pre-PR gate: SKIPPED — tree unchanged since
-audit"). If they differ (or `audit.md` has no `Tree:` line), run the gate
-as below.
-
-Before dispatching the shipper, run on the feature branch:
+Run the gate script yourself, in the foreground. Background R processes on
+this machine die to a memory watchdog.
 
 ```bash
-Rscript -e 'devtools::check()'
-Rscript -e 'pkgdown::check_pkgdown()'
+logs={run-dir}/prs/pr-{N}-{slug}/logs
+mkdir -p "$logs"
+bash .claude/scripts/run-gates.sh "$logs" 2>&1 | tee "$logs/gate-summary.txt"
 ```
 
-If either fails → HOLD with classification `pre-pr-check-failure`. Diagnose
-and fix (re-dispatch builder if a code change is needed; fix `_pkgdown.yml`
-directly if it is a reference-index issue). Re-run the gate after the fix.
-Do not dispatch the shipper until both commands exit clean.
+Use a Bash `timeout` of 600000. If the harness moves a long run to the
+background, wait for it with a foreground until-loop on the summary file.
+Start no second run while one is live: two runs share the `.Rcheck`
+directory and corrupt each other's logs.
 
-### 2f. Dispatch the shipper
+Then read the results:
 
-With review verdict=PASS, dispatch one `shipper`:
+1. **Summary.** Every gate PASS, or the named log of each FAIL.
+2. **The `R CMD check` Status line.** Open
+   `logs/gate-5-check.log` and find the `Status:` line yourself. When the
+   check dies, the script still prints PASS with "Status line missing".
+   No Status line means the check did not run. Re-run gate 5 alone:
+   `R CMD build .`, then
+   `R CMD check --as-cran --no-manual --no-tests <tarball>`. When it dies
+   again, launch it detached with PowerShell `Start-Process` and wait in a
+   foreground until-loop for the `Status:` line.
+3. **Warnings.** Compare the gate 2 WARN count with the Step 0 baseline.
 
-> PR: {number} — {slug}
-> Review: {path to workspace review.md}
-> Plan: {path to workspace implementation-plan.md}
-> Read: .claude/agents/shipper.md
+Route the result:
 
-The shipper opens the PR, monitors CI, merges, and marks `[x]` in the plan.
+- A gate fails, the Status line shows an ERROR or WARNING, a NOTE is outside
+  the pre-approved list in `r-package-profile.md`, or the WARN count is above
+  the baseline → send the failure to the builder (2a). Re-run the gates after
+  the fix.
+- All clean → 2c.
 
-## Step 3 — Post-PR verification
+Done when you have read a `Status:` line with 0 ERRORs and 0 WARNINGs, and
+the WARN count is not above the baseline.
 
-After the shipper returns:
+### 2c. Reviewer
 
-1. `git checkout develop && git pull`
-2. Re-run `devtools::test()` on the updated develop
-3. If any test fails that was passing in the baseline → HOLD with classification `post-merge-regression`
-4. Append a row for this PR to `plans/pr-budget-calibration.md`, per
-   artifact-schemas.md §PR budget calibration ledger — merge date, PR number,
-   the rows the plan stated, the additions the merge carried, and this PR's
-   tester and reviewer BLOCK counts from the counters in Steps 2c and 2e. The
-   merge sha is in this PR's `shipper.md`. Leave `Follow-up fixes` as `—`.
-5. Tell the user when this PR merged over 600 additions while it sat inside the
-   row bound. Every right-sized PR in the calibration sample came in under 300,
-   so 600 means the row count badly under-predicted this PR, and the bound
-   needs re-deriving from the ledger before the next plan.
+Tell the user: "Gates pass for PR {N}. Dispatching the reviewer."
 
-Only then start the next PR's builder.
+Dispatch one `reviewer` agent (`model: "opus"`):
 
-## Step 4 — Advance to DONE
+> PR: {N} — {slug}. Branch: {branch}, in the main checkout.
+> Spec: {run-dir}/spec.md (§PR map entry {N}). Decisions:
+> {run-dir}/decisions.md. Comprehension: {run-dir}/comprehension.md (if
+> present).
+> Implementation: {run-dir}/prs/pr-{N}-{slug}/implementation.md.
+> Diff: `git diff develop` plus `git status --short` for new files.
+> Gate results: {run-dir}/prs/pr-{N}-{slug}/logs/gate-summary.txt and the
+> logs beside it. Status line: {the line you read}. WARN count: {n}, baseline
+> {n}.
+> Write review.md to {run-dir}/prs/pr-{N}-{slug}/review.md.
+> Read: .claude/agents/reviewer.md.
 
-After every PR is merged and all plan checkboxes are `[x]`:
+Route the verdict:
 
-1. Append `DONE` to `status.md`
-2. Proceed to Step 5 before returning to the user
+- **PASS** → 2d.
+- **BLOCK, code defect** → send the BLOCK body to the same builder with
+  SendMessage, so it keeps its context. State in the message: "Your worktree
+  was merged back and removed. Work in the main checkout at {path}; run
+  `git status` there before you edit." Dispatch a fresh builder only when
+  the first one is gone. After the fix, re-run 2b and 2c.
+- **BLOCK, spec defect** → route to `pipeline-spec` for an erratum.
+- **BLOCK for a green break-it check** → ask the user: add a test (back to
+  the builder), or accept the gap. The reviewer cannot accept it. Record an
+  accepted gap in `decisions.md`, then go to 2d.
+- **STOP** → halt. Write a HOLD to `decisions.md`. The user must resolve it
+  before you resume.
 
-## Step 5 — Archive planning docs
+Count BLOCKs per PR. The cycle limit and the `repeated-block` HOLD are in
+`signals.md` §BLOCK.
 
-After DONE is written:
+Done when `review.md` says PASS, or the user accepted every gap it lists.
 
-1. Run the archive procedure in
-   `.claude/skills/pipeline-shared/references/archive-plans.md`. The slug comes
-   from the implementation plan filename
-   (`plans/implementation-plan-{slug}.md`), or from the run directory name
-   when no plan file exists.
+### 2d. Leader ships
 
-2. The procedure's step 4 stops closeout when a cited document resolves to no
-   file. HOLD with classification `unarchived-citation` and the script's
-   output. The user decides which exit each name takes; the two are in
-   `archive-plans.md` step 4.
+1. Update the branch from `develop`:
+   `git fetch origin && git merge origin/develop`. When git refuses because
+   of local changes, commit the PR's files first, then merge. When the merge
+   changed any file, re-run 2b. This saves a CI cycle each time `develop`
+   moves while the PR waits (as-svydesign-bridge took three).
+2. Commit the `Config/roxygen2/version` bump that the gate run's
+   `devtools::document()` writes to `DESCRIPTION`, as its own `chore:`
+   commit (analysis-cell-performance D26). Keep it; do not revert it.
+3. Invoke the `commit-and-pr` skill without merge intent. Its Step 3
+   pre-flight (`devtools::check()`, `devtools::test()`) is covered by your
+   gate run on this tree; skip it unless a file changed after the gates.
+   The skill checks the PR's `changelog/` entry, commits, opens the PR
+   against `develop` with the user's approval of the draft, and watches CI.
+4. When CI passes, ask the user to approve the merge. On yes, invoke the
+   `merge` skill.
 
-3. **Return to user** with summary: PRs merged, coverage delta, any STOPs, which files were archived, and any citation marked in step 4.
+Done when the PR is squash-merged into `develop`.
 
-## Signal handling
+## Step 3 — Post-merge
 
-- **HOLD** — any stage. Pause, write to decisions.md, ask user.
-- **BLOCK** (from tester) — route back to builder per 2c.
-- **BLOCK** (from reviewer) — route back to builder or pipeline-spec per 2e.
-- **STOP** (from reviewer) — halt pipeline. HOLD with full STOP body. User must override in decisions.md to resume.
+1. `git checkout develop && git pull`.
+2. Run `Rscript -e 'devtools::test()'` in the foreground. A test that passed
+   at the baseline and fails now → HOLD `post-merge-regression`.
+3. Check the `develop` CI run for the merge commit:
+   `gh run list --workflow R-CMD-check --branch develop`.
+4. Add one row for this PR to `plans/pr-budget-calibration.md`, per
+   `artifact-schemas.md` §PR budget calibration ledger. Rows is the PR map's
+   scenario count. Blocks is the number of new `test_that()` blocks the PR
+   added. Tester BLOCKs is `n/a`. Reviewer BLOCKs is this PR's count from
+   2c. Follow-up fixes is `—`. When the ledger has no Blocks column yet, add
+   it after Rows and fill `—` in every older row.
 
-BLOCK cycle limit and body schemas: signals.md.
+5. Mark the PR `[x]` in §PR map of the run directory's `spec.md`.
+
+Done when the tests pass on `develop`, the ledger row is written and the PR
+is marked. Then start the next PR's builder.
+
+## Step 4 — DONE
+
+When every PR in §PR map is marked `[x]`, append `DONE` to `status.md`.
+
+## Step 5 — Archive
+
+1. Run the procedure in
+   `.claude/skills/pipeline-shared/references/archive-plans.md`. The slug
+   comes from the frozen spec's filename, `plans/spec-{slug}.md`, or from the
+   run directory name.
+2. When its step 4 finds a cited document that resolves to no file → HOLD
+   `unarchived-citation` with the script's output. The user picks each
+   name's exit, from `archive-plans.md` step 4.
+3. Report to the user: the PRs merged, the coverage change, any STOP, the
+   files archived, and any citation marked in step 2.
+
+## Signals
+
+- **HOLD**, any stage: pause, write to `decisions.md`, ask the user.
+- **BLOCK** (reviewer): route per 2c.
+- **STOP** (reviewer): halt; the user overrides in `decisions.md`.
+
+Schemas and the BLOCK cycle limit: `signals.md`.
 
 ## References
 
 - `.claude/skills/pipeline-shared/references/state-model.md`
 - `.claude/skills/pipeline-shared/references/signals.md`
-- `.claude/skills/pipeline-shared/references/pipeline-isolation.md`
 - `.claude/skills/pipeline-shared/references/artifact-schemas.md`
 - `.claude/skills/pipeline-shared/references/r-package-profile.md`
 - `.claude/skills/pipeline-shared/references/workspace-layout.md`
 - `.claude/skills/pipeline-shared/references/archive-plans.md`
-- `.claude/agents/builder.md`, `tester.md`, `reviewer.md`, `shipper.md`
+- `.claude/agents/builder.md`, `.claude/agents/reviewer.md`
+- Why this shape: `archive/slim-pipeline/proposal-slim-pipeline.md`

@@ -1,12 +1,12 @@
 # R Package Profile
 
-R-specific commands, gates, and CRAN-compliance rules. The tester agent runs these in order; builder respects them during implementation.
+R-specific commands, gates, and CRAN-compliance rules. The leader runs the gates through `run-gates.sh` (`pipeline-ship` §2b); the builder respects the rules during implementation; the reviewer checks them.
 
-## Validation commands (tester runs in order)
+## Validation commands (run-gates.sh runs them in order)
 
 | # | Command | Gate | On fail |
 |---|---|---|---|
-| 1 | `Rscript -e "devtools::document()"` | NAMESPACE and `man/` are byte-identical before and after the run — not compared against `HEAD`, because the gate runs before the shipper commits | BLOCK (builder forgot `document()`) |
+| 1 | `Rscript -e "devtools::document()"` | NAMESPACE and `man/` are byte-identical before and after the run — not compared against `HEAD`, because the gate runs before the leader commits | BLOCK (builder forgot `document()`) |
 | 2 | `NOT_CRAN=true Rscript .claude/scripts/covr-report.R` | all tests pass; package coverage is 95% or more; per-file % and uncovered lines for the changed `R/` files | BLOCK if a test fails, covr did not run, or coverage is below 95%; HOLD if a line the PR added is uncovered |
 | 3 | removed | R CMD check (gate 5) runs every `@examples` block | — |
 | 4 | `R CMD build . 2>&1` | tarball produced | BLOCK (build failure) |
@@ -40,22 +40,28 @@ are not comparable. Measure both on the same covr version.
 
 ### Canonical runner
 
-Run the whole table with ONE background command:
-`bash .claude/scripts/run-gates.sh <log-dir> [--skip-pkgdown]`. It logs
+The leader runs the whole table with ONE foreground command:
+`bash .claude/scripts/run-gates.sh <log-dir> [--skip-pkgdown]`. Background
+R processes on this machine die to a memory watchdog. The script logs
 each gate to `<log-dir>`, prints one summary table plus a `Tree:` hash,
 and exits 0 only when every gate passes. `--baseline` mode runs gate 2
-only. Use it to capture Before-column numbers on a clean tree. Never run the gates one
-command at a time.
+only. Use it to capture Before-column numbers on a clean tree. Run the
+gates one at a time only to re-run gate 5 after a dead check.
+
+Read the `Status:` line in `gate-5-check.log` yourself. When the check
+dies, the script prints PASS with "Status line missing". No Status line
+means the check did not run. `pipeline-ship` §2b gives the re-run steps.
 
 ## Output discipline (all gates)
 
-Redirect every gate's full output to `{workspace-run-dir}/logs/gate-{N}.log`.
+Redirect every gate's full output to `{workspace-run-dir}/prs/pr-{n}-{slug}/logs/gate-{N}.log`.
 Bring into context ONLY:
 - `tail -25` of the log, and
 - `grep -E "FAIL|ERROR|WARNING|NOTE"` of the log.
 
-Record each log path in `audit.md` §Profile gates. Read a full log only when
-diagnosing that gate's failure.
+The leader gives the reviewer the gate summary and the log directory; the
+reviewer records them in `review.md` §Gate results read. Read a full log
+only when diagnosing that gate's failure.
 
 ### pkgdown skip condition
 
@@ -63,22 +69,23 @@ Gate 6 runs `pkgdown::check_pkgdown()`. It reads `_pkgdown.yml` and does
 not build the site, so it takes seconds. Run it on every PR. The CI
 pkgdown job still builds the full site.
 
-The tester MAY skip gate 6 with `--skip-pkgdown` only when the PR touches
+The leader MAY skip gate 6 with `--skip-pkgdown` only when the PR touches
 none of these:
 - `R/` (any source file)
 - `NAMESPACE` or `man/`
 - `_pkgdown.yml`
 - `vignettes/`
 
-Log a skip in the `audit.md` Profile gates table as `SKIPPED — scope`.
+The gate summary then shows gate 6 as `SKIPPED — scope`; the reviewer
+copies that row into `review.md` §Gate results read.
 
 **Hard rule — no skip when exports change.** When the `NAMESPACE` diff
 is not empty, gate 6 must run. `R CMD check --as-cran` does not find an
 export that is missing from the `_pkgdown.yml` reference index.
 `check_pkgdown()` does. A skipped pkgdown gate on an export-changing PR
 once broke the pkgdown CI job (see
-`prs/pr-1-collection-id-if-missing-var-class/shipper.md` for the
-post-mortem).
+`prs/pr-1-collection-id-if-missing-var-class/shipper.md`, a record from
+the retired shipper agent, for the post-mortem).
 
 ## Pre-approved NOTEs
 
@@ -89,11 +96,11 @@ These NOTEs do NOT block:
 | `no visible binding for global variable 'X'` | Tidy-select bare names; pre-approved in rules/r-package-conventions.md |
 | `checking CRAN incoming feasibility` | Package is not on CRAN yet |
 
-Any other NOTE is reviewed by tester. Tester reports all NOTEs in `audit.md` Profile gates table. Reviewer escalates to STOP if a new NOTE pattern appears that isn't in the pre-approved list.
+The leader reads every NOTE in `gate-5-check.log`. Any other NOTE goes back to the builder (`pipeline-ship` §2b). Reviewer escalates to STOP if a new NOTE pattern appears that isn't in the pre-approved list.
 
 ## CRAN cookbook scan
 
-Tester greps for these in all changed `.R` files (implementation.md write surface):
+The reviewer greps for these in all changed `.R` files (implementation.md write surface):
 
 | Violation | Pattern | BLOCK class |
 |---|---|---|
@@ -107,7 +114,7 @@ Tester greps for these in all changed `.R` files (implementation.md write surfac
 | Writing to `getwd()` / home | `file.*(getwd\|path.expand\|~)` in write calls | `surveycore_error_home_write` |
 | More than 2 cores | `mc.cores\s*=\s*[3-9]` or `makeCluster\([3-9]` | `surveycore_error_cores_gt_2` |
 
-Each hit is a BLOCK. Tester reports in `audit.md`:
+Each hit is a BLOCK. The reviewer reports the hits in `review.md` §Decision:
 
 ```
 ## CRAN cookbook violations
@@ -118,7 +125,7 @@ Each hit is a BLOCK. Tester reports in `audit.md`:
 
 ## DESCRIPTION checks
 
-Tester validates against `rules/r-package-conventions.md`:
+When the PR changes `DESCRIPTION`, the reviewer validates it against `rules/r-package-conventions.md`:
 
 - **Description field**: ≥ 2 sentences
 - **Title**: Title Case (verify with `tools::toTitleCase()`)

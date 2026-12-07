@@ -1,196 +1,172 @@
 ---
 name: pipeline-simplified
-description: Fast-path workflow for small routine changes (≤3 files, no new export, no algorithmic change). Runs lightweight planner → builder → tester → shipper without comprehension, without spec/test-spec split, without separate reviewer. Tester is the quality gate. Escalates to full pipeline on repeated BLOCK or scope creep. Offers choice to user at request start.
+description: Default workflow for any surveycore change without a statistical decision in it. Runs planner-lite → builder → leader gates → reviewer → leader ships with commit-and-pr, with no spec review and no comprehension. The reviewer is the quality gate. Escalates to pipeline-spec on repeated BLOCK or scope creep. Offered to the user at request start.
 ---
 
 # Skill: pipeline-simplified
 
-Drive a small change from NEW → DONE with minimal overhead. Sequence: planner-lite → builder → tester → shipper. No separate reviewer (tester is the quality gate). No pipeline-isolation between spec and test-spec (there is no split). Escalates to full workflow if scope grows.
+Take a change from NEW to DONE in one PR: planner-lite → builder → leader
+gates → reviewer → leader ships. You are the leader: you run the gates, you
+ship, and you talk to the user.
 
-## When to offer
+## Smallness criteria
 
-This skill is not invoked silently. The leader MUST check smallness criteria against the request before offering.
+Simplified is the default for any change without a statistical decision in
+it. A statistical decision is a choice about an estimator, a variance
+formula, linearization, degrees of freedom, a default that moves a published
+number, or a method from an attached paper. A change that carries one goes to
+the full pipeline: `pipeline-spec`, then `pipeline-ship`.
 
-### Smallness criteria (ALL must hold)
+### Simplified fits
 
-| Criterion | Test |
-|---|---|
-| Few files | Change touches ≤3 files |
-| No algorithmic change | No variance, estimator, linearization, DoF, or numerical method changed |
-| No new exported function | The exported API surface does not grow |
-| No public contract change | No existing function's arguments, return shape, or error classes change |
-| No attached material | User did not upload papers, PDFs, or reference implementations |
-| Routine pattern | Pattern is in the allowed list below |
+- Bug fixes in one area that change no estimate.
+- A new argument with a safe default, a new error or warning class.
+- Test additions, roxygen and `@examples` fixes, docs, vignettes.
+- `DESCRIPTION`, `_pkgdown.yml`, `.Rbuildignore`, lint and CI config.
+- Refactors that leave every result identical.
 
-### Routine patterns (examples)
+### Full pipeline
 
-- Fix a typo in a docstring or error message
-- Bump version in DESCRIPTION
-- Add `@export` tag
-- Fix lint violation
-- Add a parameter with a safe default to an existing function
-- Fix broken `@examples`
-- Update a URL in docs
-- Add `.Rbuildignore` entry
-- Fix a broken `@importFrom` by switching to `::`
-
-### NOT simplified
-
-- New exported function
-- Any variance or estimator change
-- Any change referencing a paper or PDF
-- Any change expected to alter numerical output
-- Changes spanning multiple domain areas (classes + constructors + variance)
+- A new or changed estimator, variance or linearization formula.
+- A changed default that moves a standard error or point estimate.
+- Any change built from a paper, PDF or reference implementation.
+- A new exported function whose correct behaviour is still undecided.
 
 ## Offer protocol
 
-Leader uses AskUserQuestion with:
+Ask the user with AskUserQuestion:
 
-> This looks like a small change (≤3 files, routine pattern, no algorithmic change). Use simplified workflow?
+> This change carries no statistical decision. Use the simplified workflow?
 >
-> - **Simplified (faster)**: planner-lite → builder → tester → shipper. No separate reviewer; tester gates quality.
-> - **Full workflow**: pipeline-spec → pipeline-implement → pipeline-ship with full reviewer convergence.
+> - **Simplified**: planner-lite → builder → leader gates → reviewer → ship.
+> - **Full**: pipeline-spec → pipeline-ship, with spec review.
 
-Default to Full when the smallness test is ambiguous.
+When it is not clear whether the change carries a statistical decision, offer
+Full as the default.
 
 ## Preconditions
 
-- Current state = NEW
-- `request.md` exists
-- `impact.md` exists with `smallness-test` result = `eligible-simplified`
+- `status.md` says NEW.
+- `request.md` exists.
+- `impact.md` exists and its smallness test says `eligible-simplified`.
 
-## State chain
+State chain: `NEW → PLANNED → DONE`. See `state-model.md` §Simplified
+workflow.
 
+## Step 1 — Planner-lite
+
+Dispatch `planner` with this prompt:
+
+> Simplified workflow. Extend `request.md` with four sections:
+> - The change, described plainly.
+> - Acceptance criteria, as observable outcomes.
+> - The files it touches.
+> - The tests that must still pass, and each new assertion.
+> Write no `spec.md`. Run no comprehension.
+
+When it returns, check that `request.md` has the four sections. Then run the
+baseline in the foreground, while the tree is still clean:
+
+```bash
+bash .claude/scripts/run-gates.sh {run-dir}/logs-baseline --baseline
 ```
-NEW → PLANNED → DONE
-```
 
-See `.claude/skills/pipeline-shared/references/state-model.md §Simplified workflow`.
+It runs the test suite once and full covr once, without `R CMD check` (CI ran
+it on `develop` at the last merge). A failing test → HOLD `dirty-baseline`.
 
-## Step 1 — Planned (planner-lite)
+Done when `request.md` has the four sections, the baseline passing count,
+WARN count and coverage are recorded, and `PLANNED` is appended to
+`status.md`.
 
-Dispatch `planner` with simplified prompt:
+## Step 2 — Builder
 
-> Simplified workflow. Write a lightweight `request.md` extension (not spec.md) with:
-> - Clear description of the change
-> - Acceptance criteria (what "done" looks like, as observable outcomes)
-> - Affected files (the write surface, ≤3)
-> - Expected validation outcome (which tests should still pass, which new assertion)
-> Do NOT write spec.md, test-spec.md, or implementation-plan.md. Do NOT run comprehension protocol.
+Create the branch from `origin/develop`. Dispatch `builder` (`model:
+"opus"`) in the main checkout:
 
-**In the same turn as the planner dispatch**, start the baseline capture in
-the background (the tree is still clean — builder has not run):
-`bash .claude/scripts/run-gates.sh {workspace-run-dir}/logs-baseline --baseline`
-with `run_in_background: true`. This runs the test suite once and full covr
-once, and does not run R CMD check (CI ran it on `develop` at the last
-merge). Its summary gives the passing count, the WARN count and the package
-coverage %, and is the tester's Before column.
-Do not wait for it here; collect the result before dispatching the tester.
+> Simplified workflow. Branch: {branch}.
+> Request: {run-dir}/request.md. It replaces spec.md for this change.
+> Write implementation.md to {run-dir}/implementation.md.
+> Read: .claude/agents/builder.md, and r-package-profile.md §Builder
+> compliance rules. Project rules auto-load.
 
-On return, verify `request.md` has all four sections. Append `PLANNED` to `status.md`.
+The builder writes the code, the tests, the `changelog/` entry,
+`implementation.md` and its break-it check. Handle a HOLD for a green
+break-it check as `pipeline-ship` 2a says.
 
-## Step 2 — Pipelines complete (builder + tester)
+Done when `implementation.md` exists with §Break-it check filled.
 
-### 2a. Dispatch builder
+## Step 3 — Leader gates
 
-Dispatch `builder` agent WITHOUT worktree isolation (small change; overhead not justified):
+Run `pipeline-ship` 2b, with the logs in `{run-dir}/logs`. Read the
+`R CMD check` `Status:` line yourself.
 
-> Simplified workflow.
-> Request: {path to request.md}
-> Write surface: {files from request.md}
-> Acceptance criteria: {from request.md}
-> Read: .claude/agents/builder.md, r-package-profile.md (§Builder compliance rules only). Rules auto-load — do not re-read .claude/rules/.
-> Exception: you MAY read test code in tests/testthat/ in case you need to update a test alongside the code. Pipeline isolation is relaxed for simplified workflow.
+Done when the Status line shows 0 ERRORs and 0 WARNINGs and the WARN count is
+not above the baseline.
 
-Builder implements, updates docs if needed, writes `implementation.md`.
+## Step 4 — Reviewer
 
-### 2b. Dispatch tester
+Dispatch `reviewer` (`model: "opus"`) as in `pipeline-ship` 2c, with
+`request.md` in place of `spec.md`. Write `review.md` to
+`{run-dir}/review.md`. Route the verdict as `pipeline-ship` 2c says. The
+break-it rules there apply here unchanged.
 
-Dispatch `tester` agent:
+Done when `review.md` says PASS, or the user accepted every gap it lists.
 
-> Simplified workflow.
-> Request: {path to request.md with acceptance criteria}
-> Baseline results: {summary from the background baseline capture}
-> Read: .claude/agents/tester.md, r-package-profile.md
-> Validate that:
-> 1. Each acceptance criterion from request.md holds
-> 2. All profile gates pass (devtools::test, run_examples, R CMD check --as-cran, pkgdown if in scope, covr)
-> 3. CRAN cookbook scan is clean on the modified files
-> 4. No regression in tests that were passing before the PR
-> Write audit.md with verdict PASS or BLOCK.
-> Exception: pipeline isolation relaxed — you may infer acceptance criteria from context.
+## Step 5 — Ship
 
-BLOCK routing: re-dispatch builder with the BLOCK body. Cycle limit: signals.md §BLOCK (the 3rd BLOCK escalates — see below).
+Run `pipeline-ship` 2d: update from `develop`, commit the roxygen version
+bump, ship with `commit-and-pr`, and ask the user before the merge. Then run
+`pipeline-ship` Step 3 (post-merge tests and the ledger row). The ledger row
+has no PR map to count from, so Rows is `—`.
 
-### 2c. Advance
+Done when the PR is merged and the post-merge tests pass. Append `DONE` to
+`status.md`.
 
-With audit verdict=PASS, proceed to Step 3 (tester is the quality gate; no
-separate reviewer in simplified mode).
+## Escalation to the full pipeline
 
-## Step 3 — Ship
+Escalate when any of these happens:
 
-Dispatch `shipper` agent as in pipeline-ship §2f. Shipper still requires a PASS quality gate — in simplified mode, this is the audit.md verdict=PASS.
+- The builder raises a HOLD twice for spec ambiguity.
+- The reviewer's third BLOCK on this PR (the limit is in `signals.md`
+  §BLOCK).
+- The change turns out to carry a statistical decision.
+- The change grows past what one person can review in one PR, about 700
+  hand-written lines.
+- The acceptance criteria depend on a method the user did not describe.
 
-Shipper opens PR, monitors CI, merges, marks `[x]` in the plan (or just in the workspace `request.md` if no plan exists).
+To escalate:
 
-Append `DONE` to `status.md`.
+1. Append `ESCALATED — {reason}` to `status.md`.
+2. Start `pipeline-spec` at Stage 0 or Stage 1, with `request.md`,
+   `decisions.md` and the partial work as context.
 
-## Escalation to full workflow
+Keep the work done so far. The planner writes a fresh spec from what the run
+learned; the partial code may be discarded.
 
-If AT ANY POINT:
+## Signals
 
-- Builder emits HOLD more than once (spec ambiguity on what was supposed to be a small change)
-- Tester emits a 3rd BLOCK on the same issue
-- The change turns out to affect more than 3 files
-- A CRAN cookbook violation is found that requires design-level change (not just syntax)
-- Acceptance criteria turn out to depend on methodology the user didn't describe
+- **HOLD**: pause, ask the user, then resume or escalate.
+- **BLOCK** (reviewer): route per `pipeline-ship` 2c.
+- **STOP** (reviewer): halt; the user overrides in `decisions.md`.
 
-Leader MUST escalate:
-
-1. Dispatch `planner` with full-workflow prompt: comprehension (if now applicable), `spec.md`, `test-spec.md`
-2. Transition state to COMPREHENDED (auto-entered for non-methods requests)
-3. Continue from `pipeline-spec` Stage 1 onward
-4. Append to `status.md`: `ESCALATED — {reason}`
-
-Preserve all work done so far. The partial implementation in the working tree may need to be discarded; the planner writes a fresh spec with the accumulated context.
-
-## Signal handling
-
-- **HOLD** — any agent. Pause, AskUserQuestion, resolve, resume OR escalate if resolution suggests full workflow is needed.
-- **BLOCK** — tester only in simplified mode. Cycle limit per signals.md §BLOCK; the 3rd BLOCK escalates to full workflow.
-- **STOP** — not valid in simplified mode (no reviewer). If tester finds something STOP-worthy (e.g., coverage dropped below 95% on new code), that's an ESCALATION trigger, not a STOP.
-
-## Workspace layout
-
-Simpler than full:
+## Workspace
 
 ```
 .surveycore-workspace/runs/{request-id}/
 ├── status.md
-├── request.md          (planner-lite extended this)
+├── request.md          (planner-lite extends it)
 ├── impact.md
 ├── decisions.md
 ├── implementation.md
-└── audit.md
+├── review.md
+└── logs/
 ```
-
-No `spec.md`, no `test-spec.md`, no `comprehension.md`, no `implementation-plan.md`, no `review.md`.
-
-## What you sacrifice by using simplified
-
-| Sacrifice | Mitigation |
-|---|---|
-| No methods review lenses | Smallness test excludes methods changes |
-| No pipeline isolation | Smallness test excludes algorithmic changes; builder can be nudged by reading tests, but there's no numerical oracle to protect |
-| No separate reviewer | Tester is the quality gate; profile gates + cookbook scan catch most issues |
-| No comprehension document | Smallness test excludes paper-driven work |
-| No architecture record | Small changes don't warrant plans/archive entries |
-| No PR map | Single PR; plan isn't needed |
 
 ## References
 
-- `.claude/skills/pipeline-shared/references/state-model.md` §Simplified workflow
+- `.claude/skills/pipeline-ship/SKILL.md` §2a to §2d, Step 3
+- `.claude/skills/pipeline-shared/references/state-model.md` §Simplified
+  workflow
 - `.claude/skills/pipeline-shared/references/signals.md`
-- `.claude/skills/pipeline-shared/references/pipeline-isolation.md` §Simplified workflow exception
 - `.claude/skills/pipeline-shared/references/r-package-profile.md`
-- `.claude/agents/planner.md`, `builder.md`, `tester.md`, `shipper.md`
+- `.claude/agents/planner.md`, `builder.md`, `reviewer.md`

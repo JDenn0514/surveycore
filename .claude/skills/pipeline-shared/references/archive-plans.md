@@ -4,15 +4,16 @@ Single procedure for archiving a shipped feature's documents into
 `archive/{slug}/`. Used by `pipeline-ship` (Step 5) and `commit-and-pr`
 (Step 12). Run it only after the final PR for the feature has merged.
 
-It draws from two places. `plans/` holds the five documents each freeze
-copies out of the run directory. The run directory holds everything else the
+It draws from two places. `plans/` holds the documents each freeze copies
+out of the run directory. The run directory holds everything else the
 feature produced, and `.gitignore` excludes it, so anything left there is
 lost when the directory goes.
 
 ## Inputs
 
 - `{slug}` — the feature slug. The caller derives it:
-  - pipeline-ship: from `plans/implementation-plan-{slug}.md`
+  - pipeline-ship: from `plans/spec-{slug}.md`, or from the run directory
+    name `{YYYY-MM-DD}-{slug}`
   - commit-and-pr: from the branch name (`feature/get-variance` → `get-variance`)
 - `{run-dir}` — the first match for `.surveycore-workspace/runs/*-{slug}/`.
   A branch driven by hand has none; steps 2 and 4 then have nothing to do.
@@ -34,9 +35,10 @@ lost when the directory goes.
    ```
 
    This takes `request.md`, `impact.md`, the review documents, every per-PR
-   `implementation.md`, `audit.md`, `review.md` and `shipper.md`, and any
-   measurement document the run wrote. Gate logs and `status.md` stay
-   untracked.
+   `implementation.md` and `review.md`, and any measurement document the run
+   wrote. A run from before the slim pipeline also holds per-PR `audit.md`
+   and `shipper.md`; the same command copies them. Gate logs and `status.md`
+   stay untracked.
 
    Copy, not move: the run directory is gitignored and stays for forensics.
 
@@ -48,9 +50,10 @@ lost when the directory goes.
    ```
 
    `git mv` each match into `archive/{slug}/`. This catches
-   `spec-{slug}.md`, `test-spec-{slug}.md`, `decisions-{slug}.md`,
-   `comprehension-{slug}.md` and `implementation-plan-{slug}.md`, and keeps
-   the paths `CLAUDE.md` already points at.
+   `spec-{slug}.md`, `decisions-{slug}.md` and `comprehension-{slug}.md`,
+   and keeps the paths `CLAUDE.md` already points at. For an arc from before
+   the slim pipeline it also catches `test-spec-{slug}.md` and
+   `implementation-plan-{slug}.md`.
 
 4. **Check the citations.**
 
@@ -111,7 +114,7 @@ span ending `.md`. The check reports both.
 This matters for one kind of document only — a document about the pipeline,
 which names `implementation.md` and `status.md` as types rather than citing
 them as sources. Those stay in `plans/`, unscanned. A feature's own spec,
-test-spec, comprehension notes and decisions log cite their sources, so they
+comprehension notes and decisions log cite their sources, so they
 belong in `archive/{slug}/` where the check holds them honest.
 
 Measured in `plans/spec-pipeline-archive-artifacts.md` §Known limit.

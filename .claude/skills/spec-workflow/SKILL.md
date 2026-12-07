@@ -13,29 +13,29 @@ disable-model-invocation: true
 
 Six stages, always in order. Stage 0 is conditional (methods-heavy or paper
 attached). Stages 2 and 2 Resolve are conditional (spec contains variance
-estimation or inference). Stage 1 produces TWO artifacts:
+estimation or inference). Stage 1 produces ONE artifact:
 
 0. **Stage 0 — Deep Comprehension:** Extract formulas, gotchas, and reference
    mappings from an attached paper or PDF *(conditional)*
-1. **Stage 1 — Draft:** Write `spec-{id}.md` (behavioral contract) AND
-   `test-spec-{id}.md` (validation scenarios) as two independent artifacts
+1. **Stage 1 — Draft:** Write `spec-{id}.md` with its test scenarios and PR
+   map, per `pipeline-shared/references/artifact-schemas.md` §`spec.md`
 2. **Stage 2 — Methodology review:** Single exhaustive statistical pass *(conditional)*
 3. **Stage 2 Resolve — Lock methodology:** Resolve all methodology issues; spec is methodology-locked after this
 4. **Stage 3 — Code review:** Adversarial architecture/API pass *(may run multiple times)*
 5. **Stage 4 — Resolve:** Interactively work through code review issues; log decisions
 
-After the spec is approved, move to `/implementation-workflow`.
+After the spec is approved, ship it with `pipeline-ship`.
 
 ```dot
 digraph spec_stages {
     rankdir=LR;
     S0 [label="Stage 0\nDeep Comprehension\n(conditional)", shape=box];
-    S1 [label="Stage 1\nDraft\n(spec + test-spec)", shape=box];
+    S1 [label="Stage 1\nDraft\n(one spec)", shape=box];
     S2 [label="Stage 2\nMethodology Review\n(+Literature Lens)", shape=box];
     S2R [label="Stage 2 Resolve\nLock Methodology", shape=box];
     S3 [label="Stage 3\nCode Review", shape=box];
     S4 [label="Stage 4\nResolve + Log", shape=box];
-    done [label="→ /implementation-workflow", shape=doublecircle];
+    done [label="→ pipeline-ship", shape=doublecircle];
 
     S0 -> S1 [label="methods-heavy or paper"];
     S1 -> S2;
@@ -49,7 +49,7 @@ digraph spec_stages {
 ```
 
 <HARD-GATE>
-Do not hand off to `/implementation-workflow` until Stage 4 is complete, all
+Do not hand off to `pipeline-ship` until Stage 4 is complete, all
 issues are resolved, and `plans/decisions-{id}.md` is populated. The spec must
 be methodology-locked and code-quality-reviewed before any R code is written.
 </HARD-GATE>
@@ -68,8 +68,8 @@ multiSelect: false
 options:
   - label: "Stage 0 — Deep Comprehension (paper/methods-heavy)"
     description: "Extract formulas, gotchas, and reference mappings from an attached paper or PDF. Produces comprehension.md before drafting begins."
-  - label: "Stage 1 — Draft spec + test-spec"
-    description: "Write spec-{id}.md (behavioral contract) and test-spec-{id}.md (validation scenarios) as two independent artifacts."
+  - label: "Stage 1 — Draft the spec"
+    description: "Write spec-{id}.md, with its test scenarios and PR map, as one document."
   - label: "Stage 2 — Methodology review"
     description: "Statistical correctness pass (conditional: only for specs with variance estimation or inference). Includes Literature Lens if comprehension.md exists. Single exhaustive pass."
   - label: "Stage 2 Resolve — Resolve methodology issues"

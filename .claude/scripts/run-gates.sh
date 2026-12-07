@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run all surveycore validation gates in order, log full output per gate,
-# and print one compact summary. Built for the tester agent: ONE background
-# call, one summary read, zero polling turns.
+# and print one compact summary. Built for the leader: ONE foreground
+# call, one summary read, zero polling turns. A dead R CMD check shows as
+# PASS with "Status line missing"; read the Status: line in the gate 5 log.
 #
 # Usage:
 #   bash .claude/scripts/run-gates.sh <log-dir> [--skip-pkgdown] [--baseline]
@@ -61,7 +62,7 @@ pass_gate() { # name note
 # changed.
 #
 # The changed-file list feeds the per-file report only. The gates run
-# before the shipper commits, so the list takes committed, uncommitted and
+# before the leader commits, so the list takes committed, uncommitted and
 # untracked R/ files, measured from the merge base with develop. A deleted
 # file has nothing to cover and drops out. The base is the newer of the
 # merge bases with develop and origin/develop, so a stale local develop does
@@ -119,7 +120,7 @@ else
   # Hash NAMESPACE and man/ before and after document(), then compare the two
   # snapshots. The gate asks "did document() write anything", not "does man/
   # differ from HEAD". Those two agree only on a committed tree, and every
-  # pipeline run measures the gates before the shipper commits, so a builder
+  # pipeline run measures the gates before the leader commits, so a builder
   # who regenerates an .Rd correctly leaves it uncommitted and the old
   # `git diff -- NAMESPACE man/` test failed every correct roxygen change
   # (issue #233). Hashing the file list, not only the contents, also catches
@@ -189,7 +190,7 @@ else
 
   # --- Gate 6: pkgdown ----------------------------------------------------
   if [ "$SKIP_PKGDOWN" = "1" ]; then
-    row "| pkgdown | SKIPPED | scope (log skip reason in audit.md) |"
+    row "| pkgdown | SKIPPED | scope (log skip reason in decisions.md) |"
   else
     log="$LOGDIR/gate-6-pkgdown.log"
     # check_pkgdown() checks _pkgdown.yml without building the site: every

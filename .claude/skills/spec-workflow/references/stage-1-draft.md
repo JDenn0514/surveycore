@@ -39,28 +39,22 @@ questions:
 
 Wait for the user to provide any referenced documents. If a `comprehension.md`
 exists from Stage 0, read it before drafting. Read all provided context before
-writing a single line of either artifact.
+writing a single line of the spec.
 
 Confirm the `{id}` with the user if not obvious from context. Default patterns:
-"phase 2" → `phase-2`, "survey-glm" → `survey-glm`. Stage 1 produces TWO
-output files:
-- `plans/spec-{id}.md` — behavioral contract (what builder reads)
-- `plans/test-spec-{id}.md` — validation scenarios (what tester reads)
-
-Establish both file paths before writing anything.
+"phase 2" → `phase-2`, "survey-glm" → `survey-glm`. Stage 1 produces ONE
+output file, `spec.md` in the run directory (frozen later to
+`plans/spec-{id}.md`).
 
 ---
 
-## Two-artifact rule
+## One-document rule
 
-Stage 1 always produces BOTH artifacts. They must be independently sufficient:
-- `spec-{id}.md` contains NO test cases, NO tolerances, NO test datasets
-- `test-spec-{id}.md` contains NO file paths from `R/`, NO internal helper names
-- Neither file says "see the other document"
-
-Think of them as two separate briefs for two different readers who will never
-talk to each other: the builder implements from the spec; the tester validates
-from the test-spec. They should arrive at the same behavior independently.
+The spec holds the contracts, §Test scenarios, §Not tested and §PR map in
+one document. The section list is in
+`.claude/skills/pipeline-shared/references/artifact-schemas.md` §`spec.md`.
+Where this file differs from that schema, `artifact-schemas.md` wins. The
+two-artifact rule (a separate `test-spec.md` for a tester) is retired.
 
 ---
 
@@ -106,9 +100,10 @@ Model every spec on this structure. Required sections:
 
 ---
 
-## `test-spec-{id}.md` structure
+## §Test scenarios content
 
-Required sections:
+These subsections go in `spec.md` §Test scenarios (schema in
+`artifact-schemas.md`):
 
 | Section | Content |
 |---------|---------|
@@ -120,7 +115,7 @@ Required sections:
 
 ---
 
-## `test-spec-{id}.md` writing rules
+## §Test scenarios writing rules
 
 - Every error class in the spec gets: `expect_error(class = ...)` AND
   `expect_snapshot(error = TRUE)` (dual pattern from `testing-surveycore.md §Layer 3`)
@@ -134,8 +129,7 @@ Required sections:
 - Every numerical oracle test cites the oracle function (e.g., `survey::svymean`)
   and states the tolerance
 - If `comprehension.md` exists: every gotcha listed there gets a test row or
-  an explicit "out of scope" note with justification
-- No file paths from `R/`. No internal function names.
+  a §Not tested entry with its reason
 
 ---
 
@@ -143,7 +137,7 @@ Required sections:
 
 Tell the user:
 
-> "spec-{id}.md and test-spec-{id}.md are drafted. I expect there are gaps.
+> "spec-{id}.md is drafted. I expect there are gaps.
 > Next steps:
 > - If this spec contains variance estimation, estimators, or statistical
 >   inference: run Stage 2 (methodology review) in a new session. The

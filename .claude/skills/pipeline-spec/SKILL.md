@@ -1,60 +1,60 @@
 ---
 name: pipeline-spec
 description: >
-  Orchestrates spec drafting and review for surveycore — from NEW request through
-  SPEC_READY. Runs Deep Comprehension (if methods-heavy or paper attached),
-  dispatches planner to draft spec.md + test-spec.md, runs methods review and
-  spec review via Explore subagents, resolves findings, advances to SPEC_READY.
-  Produces artifacts builder and tester can consume independently. Use when the
-  user says "start planning", "pipeline it", "new feature", "draft spec", or
-  mentions a new exported function, a statistical method, or attaches a journal
-  article.
+  Takes a surveycore request from NEW to SPEC_READY: comprehension, one
+  spec.md with test scenarios and a PR map, methods review, one opus spec
+  review. Use when the user says "start planning", "pipeline it", "new
+  feature", "draft spec", "draft the plan", "implementation plan" or "build
+  the plan"; when a PR map needs review or its findings resolved; or when the
+  change carries a statistical decision — a new estimator, a variance formula,
+  a moved default, or an attached journal article.
 ---
 
 # Skill: pipeline-spec
 
-Drive a request from NEW → SPEC_READY. Produce `spec.md` (for builder)
-and `test-spec.md` (for tester) that are independently sufficient, and copy
-them to `plans/` at freeze.
+Drive a request from NEW to SPEC_READY. The output is one `spec.md`: the
+behaviour, the function contracts, §Test scenarios, §Not tested and §PR map.
+Its schema is `artifact-schemas.md` §spec.md. SPEC_READY means the spec,
+including its PR map, is reviewed and frozen; `pipeline-ship` starts there.
 
 ## When to use
 
-- Any new exported function
-- Any change to numerical behavior (new estimator, modified formula)
-- Any methodology-referencing change (attached papers, new variance approach)
-- Any public API change
+The full pipeline is for a change that carries a statistical decision:
 
-For small changes (≤3 files, no algorithmic change, no new export), use
-`pipeline-simplified` instead.
+- a new estimator or variance formulation;
+- a change to numerical behaviour, such as a default that moves a published
+  standard error;
+- a method taken from a paper or from another package.
+
+Route every other change to `pipeline-simplified`.
 
 ## Preconditions
 
-- Current state = NEW (or first run — workspace not yet created)
-- User has described what they want
-- Any attached papers or PDFs are available
+- Current state is NEW, or the workspace does not exist yet.
+- The user has described what they want.
+- Any attached papers or PDFs are available.
 
 ## Stage routing
 
 | Stage | Purpose | Output | Next state |
 |---|---|---|---|
-| 0 | Deep Comprehension (if methods-heavy or paper attached) | `comprehension.md` | COMPREHENDED |
-| 1 | Planner drafts `spec.md` + `test-spec.md` | two artifacts | DRAFT |
+| 0 | Deep Comprehension (methods-heavy or paper attached) | `comprehension.md` | COMPREHENDED |
+| 1 | Planner drafts `spec.md`, PR map included | `spec.md` | DRAFT |
 | 2 | Methods review (5 lenses + Literature lens) | `methods-review.md` | METHODS_REVIEWED |
-| 2r | Resolve methods findings | updated spec + test-spec | DRAFT (loop) |
-| 3 | Spec review (6 lenses) | `spec-review.md` | SPEC_REVIEWED |
-| 3r | Resolve spec findings | updated spec + test-spec | DRAFT (loop) |
-| 4 | Freeze & advance | copies in `plans/`; status → SPEC_READY | SPEC_READY |
+| 2r | Resolve methods findings | updated `spec.md` | DRAFT (loop) |
+| 3 | Spec review (one opus reviewer) | `spec-review.md` | SPEC_REVIEWED |
+| 3r | Resolve spec findings, then one optional delta pass | updated `spec.md` | SPEC_REVIEWED or HOLD |
+| 4 | Freeze and advance | copies in `plans/`; status SPEC_READY | SPEC_READY |
 
-All artifacts live in the workspace run directory (see
-`.claude/skills/pipeline-shared/references/workspace-layout.md`). The
-spec-workflow protocol files still use legacy `plans/…-{id}.md` names — the
-run-directory names in this file win. Stages 2 and 3 may loop with their
-resolve counterparts until verdict PASS.
+All artifacts live in the workspace run directory
+(`.claude/skills/pipeline-shared/references/workspace-layout.md`). The
+spec-workflow protocol files use legacy `plans/…-{id}.md` names; the
+run-directory names in this file win.
 
-## Stage selection (user prompt)
+## Stage selection
 
-Determine which stage the user wants from context (current `status.md` state,
-what they just said, what artifacts exist). If unclear:
+Pick the stage from the current `status.md` state, what the user just said,
+and which artifacts exist. When that leaves it unclear, ask:
 
 ```
 question: "Which stage of the spec workflow?"
@@ -63,203 +63,246 @@ options:
   - label: "Stage 0 — Deep Comprehension (paper/methods-heavy)"
     description: "Extract formulas, gotchas, and reference mappings from an attached paper or PDF. Produces comprehension.md before drafting begins."
   - label: "Stage 1 — Draft the spec"
-    description: "Write spec.md and test-spec.md from the request (includes deep comprehension if methods-heavy)."
+    description: "Write spec.md, with its test scenarios and PR map, from the request."
   - label: "Stage 2 — Methods review"
     description: "Run methodology lenses over an existing draft. Includes Literature Lens if comprehension.md exists."
   - label: "Stage 3 — Spec review"
-    description: "Run 6 spec lenses over an existing draft."
+    description: "One opus reviewer checks the spec and its PR map."
   - label: "Stage 3r — Resolve findings"
-    description: "Work through open issues from methods or spec review and log decisions."
+    description: "Work through open findings from methods or spec review and log decisions."
 ```
-
-Then jump directly to that stage.
 
 ## Setup (before Stage 0)
 
-1. Determine `{slug}` — infer from user's description (e.g., "survey-glm" →
-   `survey-glm`, "calibration" → `calibration`). Ask if ambiguous.
+1. Set `{slug}` from the user's description ("survey-glm" → `survey-glm`).
+   Ask when it is ambiguous.
 2. Create the run directory `.surveycore-workspace/runs/{YYYY-MM-DD-slug}/`
-   per `.claude/skills/pipeline-shared/references/workspace-layout.md`.
-3. Write `request.md` from the user's description (per `artifact-schemas.md`).
-4. Write `impact.md` — assess scope. Set smallness test result.
-5. Append `NEW` to `status.md`.
+   per `workspace-layout.md`.
+3. Write `request.md` and `impact.md` per `artifact-schemas.md`.
+4. Append `NEW` to `status.md`.
+
+Done when the run directory holds `request.md`, `impact.md` and a
+`status.md` that ends in `NEW`.
 
 ## Stage 0 — Deep Comprehension
 
-Read `.claude/skills/spec-workflow/references/stage-0-comprehension.md` for the full protocol.
+Read `.claude/skills/spec-workflow/references/stage-0-comprehension.md` for
+the protocol, including the "When to run" criteria. Also check whether the
+user attached papers, PDFs or markdown copies of articles, and how many.
 
-Determine if methods-heavy per the "When to run" criteria in that file. Also
-check:
-- Did the user attach papers, PDFs, or markdown files of journal articles?
-- If yes, how many?
+When the work is not methods-heavy and no paper is attached, append
+`COMPREHENDED  (no methods — auto)` to `status.md` and go to Stage 1.
 
-**If NOT methods-heavy AND no papers attached:** auto-transition to COMPREHENDED
-with status line `(no methods — auto)`.
+### One paper, or methods-heavy with no paper
 
-### Single paper (exactly 1 attached) or methods-heavy with no paper
-
-1. Dispatch `planner` agent:
+1. Dispatch `planner`:
    > Run Stage 0 (Deep Comprehension) per
    > `.claude/skills/spec-workflow/references/stage-0-comprehension.md`.
    > Write `comprehension.md` to the workspace run directory.
    > If a paper was attached, read it in full before writing.
-   > Do not draft spec.md or test-spec.md yet.
+   > Stop after `comprehension.md`; Stage 1 drafts the spec.
    > Paper/attachment: {path or content}
-
-2. On return, verify `comprehension.md` is coherent: problem restated, formulas
-   present with symbol bindings, ≥1 gotcha, ≥1 reference mapping, assumptions
-   listed. If not coherent, re-dispatch with specific feedback.
-
+2. Check that `comprehension.md` restates the problem, gives formulas with
+   symbol bindings, and lists at least one gotcha, one reference mapping and
+   the assumptions. Re-dispatch with the gap named when it does not.
 3. Append `COMPREHENDED` to `status.md`.
 
-### Multiple papers (2+ attached)
+### Two or more papers
 
-Reading multiple full papers inside one agent context crowds out the reasoning
-needed for synthesis. Use parallel extraction first:
+One agent that reads several full papers has little room left to synthesise
+them. Extract first:
 
-1. **Dispatch one `extractor` agent per paper in the same turn** (parallel).
-   Each extractor reads one paper in full and writes
-   `extraction-{slug}.md` to the workspace run directory. Derive the slug from
-   the sanitized filename or a short paper title.
-
-2. **Verify all extractions** before continuing. Each `extraction-{slug}.md`
-   must contain: ≥1 formula with symbol bindings, ≥1 gotcha, ≥1 reference
-   claim. Re-dispatch any extractor that produced a thin or incomplete result.
-
-3. **Dispatch `planner` agent for synthesis**:
-   > Run Stage 0 (Deep Comprehension) — synthesis pass only. All papers have
-   > been pre-read by extraction agents. Their outputs are at:
-   > {list all extraction-{slug}.md paths}
+1. In one turn, dispatch one `extractor` agent per paper. Each writes
+   `extraction-{slug}.md` to the run directory; take the slug from the file
+   name or a short paper title.
+2. Check each extraction for at least one formula with symbol bindings, one
+   gotcha and one reference claim. Re-dispatch a thin one.
+3. Dispatch `planner`:
+   > Run Stage 0 (Deep Comprehension), synthesis pass only. Extraction agents
+   > have read the papers. Their outputs: {list every extraction-{slug}.md}
    >
-   > Read all extractions. Synthesize into `comprehension.md` per
+   > Synthesise them into `comprehension.md` per
    > `.claude/skills/spec-workflow/references/stage-0-comprehension.md`
-   > §Output structure. Pay particular attention to:
-   > - Conflicts between sources (different formulas for the same quantity)
-   > - Assumptions that only one paper makes explicit
-   > - Gotchas that appear in multiple sources (these are especially important)
-   > - Citations: aggregate all Citation sections from the extractions into a
-   >   single Citations section. Preserve any [NOT FOUND] flags exactly.
+   > §Output structure. Look for:
+   > - conflicts between sources (two formulas for one quantity);
+   > - assumptions that only one paper states;
+   > - gotchas that several sources share;
+   > - citations: merge every Citation section into one, and keep each
+   >   [NOT FOUND] flag as written.
    >
-   > Do not re-read the original papers — work only from the extractions.
-
-4. On return, verify `comprehension.md` using the same coherence checks as the
-   single-paper path. Any cross-paper conflicts the planner could not resolve
-   should be written to `decisions.md` as HOLDs for the user to resolve
-   before Stage 1.
-
+   > Work from the extractions only.
+4. Run the coherence check from the single-paper path. Write each
+   cross-paper conflict the planner could not settle to `decisions.md` as a
+   HOLD, and settle it with the user before Stage 1.
 5. Append `COMPREHENDED` to `status.md`.
 
 ## Stage 1 — Draft
 
-Read `.claude/skills/spec-workflow/references/stage-1-draft.md` for the full protocol before
-dispatching. The key constraint: Stage 1 must produce TWO artifacts in the
-run directory:
-- `spec.md` — behavioral contract (builder's input)
-- `test-spec.md` — validation scenarios (tester's input)
-
 Dispatch `planner`:
 
-> Draft `spec.md` and `test-spec.md` in the workspace run directory per
-> `.claude/skills/spec-workflow/references/stage-1-draft.md`.
-> Two-artifact rule applies: neither document may reference the other.
-> {If comprehension.md exists: "Read comprehension.md at [path] before drafting."}
+> Draft `spec.md` in the workspace run directory per
+> `.claude/skills/pipeline-shared/references/artifact-schemas.md` §spec.md,
+> in one pass: contracts, §Test scenarios, §Not tested and §PR map. Take the
+> pre-draft questions and the section guidance from
+> `.claude/skills/spec-workflow/references/stage-1-draft.md`; where that file
+> describes two artifacts, `artifact-schemas.md` wins and the answer is one
+> document.
+> {If comprehension.md exists: "Read comprehension.md at {path} first."}
 
-On return, verify both artifacts exist and contain all required sections
-(mechanical check — not a quality review). Append `DRAFT` to `status.md`.
+On return, check the sections against the schema. This check is mechanical;
+Stage 3 judges quality.
 
-## Review-loop budget (applies to Stages 2/2r and 3/3r)
-
-Measured cost of unbounded loops: one feature ran 7 review passes (~$300
-API-equivalent). These rules cap the loop:
-
-1. **Maximum 3 passes** per review stage. If findings remain open after
-   pass 3, HOLD — ask the user instead of running pass 4.
-2. **Pass 1 is the only full-panel pass** (all lenses, whole document).
-3. **Passes 2+ are delta passes**: at most 2 Explore agents. They review
-   ONLY the sections changed by the resolver (the resolver lists changed
-   section headings at the top of its response) plus the specific findings
-   they verify. They do not re-read the whole document.
-4. **Early exit**: a pass whose findings require no change to the artifact
-   ends the loop — the verdict is PASS.
+Done when `spec.md` has every schema section, every §Not tested case carries
+a reason, and every §PR map entry has all its fields. Then append `DRAFT` to
+`status.md`.
 
 ## Stage 2 — Methods review
 
-Read `.claude/skills/spec-workflow/references/stage-2-methods-review.md` for the full
-protocol. Self-assess applicability using the Trigger Condition in that file.
+Read `.claude/skills/spec-workflow/references/stage-2-methods-review.md` for
+the protocol, and test its Trigger Condition.
 
-If applicable, dispatch 5–6 Explore subagents in parallel (one per lens),
-collecting results into `methods-review.md` in the run directory. Include
-Lens 6 (Literature Cross-Check) if `comprehension.md` exists. Pass
-`model: "sonnet"` on every lens dispatch — lens agents scan a document
-against one named criterion and do not need the session model.
+When it applies, dispatch 5 Explore subagents in parallel, one per lens, and
+a sixth for Lens 6 (Literature Cross-Check) when `comprehension.md` exists.
+Pass `model: "sonnet"` on each: a lens agent scans one document against one
+named criterion. Collect the findings into `methods-review.md` and set the
+verdict, PASS, FAIL or NEEDS-DECISION, per `signals.md` §Review verdicts.
 
-Aggregate findings into a verdict — PASS / FAIL / NEEDS-DECISION — per
-`.claude/skills/pipeline-shared/references/signals.md §Review verdicts`.
+When it does not apply, append `(Stage 2 N/A — {reason})` to `status.md`.
 
-If not applicable: append `(Stage 2 N/A — {reason})` to `status.md`.
+### Methods-review loop budget
+
+Why a cap: one feature ran 7 review passes, about $300 API-equivalent.
+
+1. Pass 1 is the only full-panel pass: every lens, the whole document.
+2. Passes 2 and 3 are delta passes: at most 2 Explore agents, reading only
+   the sections the resolver changed (it lists their headings first) and the
+   findings they verify.
+3. A pass whose findings need no change to the spec ends the loop with PASS.
+4. Findings still open after pass 3 go to the user as a HOLD.
 
 ## Stage 2r — Resolve methods findings
 
-Read `.claude/skills/spec-workflow/references/stage-2-methods-resolve.md` for the full
-protocol.
+Read `.claude/skills/spec-workflow/references/stage-2-methods-resolve.md`.
 
-Two modes:
-- **UNAMBIGUOUS batch**: Apply all unambiguous fixes in one pass. Re-run
-  affected lenses only (mini-pass) to confirm.
-- **JUDGMENT_CALL per-issue**: Ask user via `AskUserQuestion`, one at a time.
-  Record resolution in `decisions.md`. Apply fix. Mini-pass affected lens.
+- Unambiguous findings: apply them in one batch, then re-run the affected
+  lenses.
+- Judgment calls: ask the user with `AskUserQuestion`, one at a time; record
+  each answer in `decisions.md`; apply it; re-run the affected lens.
 
-Loop until `methods-review.md` verdict = PASS. Respect the Review-loop
-budget above.
+Done when `methods-review.md` reads PASS, inside the loop budget above.
 
 ## Stage 3 — Spec review
 
-Read `.claude/skills/spec-workflow/references/stage-3-review.md` for the full protocol.
+Dispatch one reviewer with the Agent tool, `subagent_type:
+"general-purpose"` and `model: "opus"`:
 
-Dispatch 6 Explore subagents in parallel (one per lens). Pass
-`model: "sonnet"` on every lens dispatch — lens agents scan a document
-against one named criterion and do not need the session model. Aggregate into
-`spec-review.md` in the run directory. Verdict rules: signals.md §Review
-verdicts.
+> Review `{run-dir}/spec.md` as one reader. Read it whole, with
+> `decisions.md`, `comprehension.md` if present, and every file in `R/` and
+> `tests/` the spec names. Apply each checklist line below to the whole
+> spec. Write findings to `{run-dir}/spec-review.md` in the format of
+> `.claude/skills/spec-workflow/references/stage-3-review.md` §Issue Format
+> and §Output Structure, and set the verdict per
+> `.claude/skills/pipeline-shared/references/signals.md` §Review verdicts.
+> The full question list for lines 1 to 6 is in `stage-3-review.md`
+> §Six Review Lenses.
+>
+> Contracts and scenarios:
+> 1. DRY: no behaviour, validation or error is described twice.
+> 2. Test completeness: the 13 categories hold for every exported function,
+>    each N/A carries a reason, and a function with numeric output has an
+>    oracle scenario.
+> 3. Contract completeness: arguments, argument order, returns, print
+>    output, and error and warning tables with classes from
+>    `plans/error-messages.md`.
+> 4. Edge cases: NA, zero, out-of-range, empty and single-level inputs;
+>    all-NA outcome, empty domain, single PSU; each across every design type.
+> 5. Engineering level: no missing boundary behaviour, and no abstraction
+>    with fewer than two real call sites.
+> 6. API coherence: the function does what its name says for every input
+>    class, and no realistic workflow gives a silently wrong result.
+>
+> PR map (rules in `artifact-schemas.md` §PR map):
+> 7. Each PR's tests pass on merge without a later PR's code.
+> 8. Every function contract and every §Test scenarios row belongs to
+>    exactly one PR.
+> 9. Each PR's size sits inside the advisory budget
+>    (`artifact-schemas.md` §PR budget), or `decisions.md` records why the
+>    unit stays whole.
+> 10. Every file a PR touches is in its Files touched list, the `changelog/`
+>     entry included.
+>
+> Cases left untested:
+> 11. For every case in §Not tested, the stated reason holds. Test the
+>     reason against the code: name the line a broken version of that case
+>     would change, and say whether any planned scenario turns red on it.
+>     Why: nonprob-warn-once T2 R-2, where the stated reason was wrong and
+>     the case was the arc's only real test gap.
+>
+> Done when every line has been applied to the whole spec and each finding
+> names its line number, the spec section and the fix.
+
+Keep the reviewer's agent ID for the delta pass.
+
+Done when `spec-review.md` exists with a verdict and a finding count for
+each of the 11 lines.
 
 ## Stage 3r — Resolve spec findings
 
-Read `.claude/skills/spec-workflow/references/stage-4-resolve.md` for the full protocol.
-(The file keeps spec-workflow's own stage numbering — it is the right file
-for this stage.)
+Read `.claude/skills/spec-workflow/references/stage-4-resolve.md` (it keeps
+spec-workflow's stage numbers). Use BIG mode above 8 findings and SMALL mode
+at 8 or fewer.
 
-Use BIG mode (>8 findings) or SMALL mode (≤8 findings). Loop until
-`spec-review.md` verdict = PASS. Respect the Review-loop budget above.
+1. Ask the user about each judgment call with `AskUserQuestion`, and record
+   each answer in `decisions.md`.
+2. Dispatch `planner` to apply every finding and every answer to
+   `spec.md`. The planner lists the changed section headings first.
+3. Delta pass, optional: send the same reviewer, by SendMessage, the list of
+   resolved findings and changed headings. It re-checks those findings only
+   and updates `spec-review.md`. Run it when a resolution changed more than
+   the finding's own written fix, or when a finding was BLOCKING. Skip it
+   when every resolution applied the written fix word for word, and mark
+   those findings resolved yourself.
+4. There is no third pass. Findings open after the delta pass go to the user
+   as a HOLD.
 
-## Stage 4 — Freeze & advance
+Done when `spec-review.md` reads PASS, or the open findings are with the
+user as a HOLD.
 
-On PASS from both Stage 2 (if applicable) and Stage 3:
+## Stage 4 — Freeze and advance
 
-1. Verify `spec.md` and `test-spec.md` exist in the run directory and are
-   finalized.
-2. Copy the durable artifacts into `plans/` with `-{slug}` suffix (per
-   workspace-layout.md §Lifecycle): `plans/spec-{slug}.md`,
-   `plans/test-spec-{slug}.md`, `plans/comprehension-{slug}.md` (if present),
-   `plans/decisions-{slug}.md`.
-3. Append `SPEC_READY` to `status.md`.
-4. Return to user:
-   > "spec-{slug}.md and test-spec-{slug}.md are SPEC_READY and saved in
-   > `plans/`. Next step: run `/pipeline-implement` to draft the PR map."
+Run on PASS from Stage 3 and, when it applied, Stage 2.
+
+1. Copy the durable artifacts into `plans/` with the `-{slug}` suffix
+   (`workspace-layout.md` §Lifecycle): `plans/spec-{slug}.md`,
+   `plans/decisions-{slug}.md`, and `plans/comprehension-{slug}.md` when it
+   exists.
+2. Append `SPEC_READY` to `status.md`.
+3. Report to the user: the path of `spec-{slug}.md`, then one row per PR
+   (number, branch, scenarios, new `test_that()` blocks, estimated
+   hand-written lines), then the next step, `pipeline-ship`.
+
+Done when the `plans/` copies match the run directory and `status.md` ends
+in `SPEC_READY`.
+
+## Shortcuts to resist
+
+| Rationalization | Why it fails |
+|-----------------|-------------|
+| "The spec is clear, Stage 3 would just nitpick" | Stage 3 catches missing error paths, wrong PR order, and DRY violations. |
+| "We can find the edge cases during implementation" | An edge case found in implementation is a spec bug. Resolve it here. |
+| "Some findings are minor, I'll resolve them later" | `decisions.md` is complete before the hand-off. |
 
 ## Signal handling
 
-- **HOLD** from any stage, or a NEEDS-DECISION verdict → pause, write to
-  `decisions.md`, ask user via `AskUserQuestion`, resume
-- **FAIL** from methods review → route to Stage 2r; from spec review →
-  Stage 3r
-- **STOP** → pipeline-spec cannot produce STOP; only pipeline-ship's reviewer
-  can issue a STOP
+- HOLD from any stage, or a NEEDS-DECISION verdict: pause, write to
+  `decisions.md`, ask the user with `AskUserQuestion`, then resume.
+- FAIL from methods review routes to Stage 2r; FAIL from spec review routes
+  to Stage 3r.
+- This skill raises no BLOCK and no STOP; those belong to `pipeline-ship`.
 
 ## References
 
-Each stage points inline at its spec-workflow protocol file. Family-wide
-rules:
-
+- `.claude/skills/pipeline-shared/references/artifact-schemas.md`
 - `.claude/skills/pipeline-shared/references/state-model.md`
 - `.claude/skills/pipeline-shared/references/signals.md`
 - `.claude/skills/pipeline-shared/references/pipeline-isolation.md`
