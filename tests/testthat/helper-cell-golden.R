@@ -1093,7 +1093,10 @@ cell_golden_scenarios <- function() {
 # Each entry lists the class of every warning the scenario raises, one
 # element per warning, as the fixture records them. The fixture was
 # generated on the base commit, and its recorded warnings win over the
-# plan's reasoned counts.
+# plan's reasoned counts. After #388 the five np_srs entries below that
+# the fixture records with more than one copy (freqs, means, means
+# np_srs_dom, totals, ratios) record one copy, not the fixture's per-cell
+# count.
 cell_golden_noisy <- list(
   "covariance/tay" = c("surveycore_warning_cv_undefined"),
   "covariance/tay_nofpc" = c("surveycore_warning_cv_undefined"),
@@ -1115,36 +1118,21 @@ cell_golden_noisy <- list(
   "covariance/np_rep_dom" = c("surveycore_warning_cv_undefined"),
   "covariance/tph_dom" = c("surveycore_warning_cv_undefined"),
   "covariance/tay_fail" = c("surveycore_warning_cv_undefined"),
-  "freqs/np_srs" = c(
-    "surveycore_warning_nonprob_srs_fallback",
-    "surveycore_warning_nonprob_srs_fallback"
-  ),
+  "freqs/np_srs" = c("surveycore_warning_nonprob_srs_fallback"),
   "freqs/single" = c("surveycore_warning_single_level"),
   "freqs/np_rep10_na_dom" = c(
     "surveycore_warning_domain_replicates_na",
     "surveycore_warning_domain_replicates_na"
   ),
   "freqs/tay_empty_dom" = c("surveycore_warning_all_na_freqs"),
-  "means/np_srs" = c(
-    "surveycore_warning_nonprob_srs_fallback",
-    "surveycore_warning_nonprob_srs_fallback",
-    "surveycore_warning_nonprob_srs_fallback"
-  ),
+  "means/np_srs" = c("surveycore_warning_nonprob_srs_fallback"),
   "means/single" = c("surveycore_warning_single_level"),
   "means/zero_combos" = c("surveycore_warning_single_level"),
   "means/small_cell" = c("surveycore_warning_small_cell"),
   "means/np_rep_y1_na" = c("surveycore_warning_domain_replicates_na"),
-  "means/np_srs_dom" = c(
-    "surveycore_warning_nonprob_srs_fallback",
-    "surveycore_warning_nonprob_srs_fallback",
-    "surveycore_warning_nonprob_srs_fallback"
-  ),
+  "means/np_srs_dom" = c("surveycore_warning_nonprob_srs_fallback"),
   "means/cal_srs_two" = c("surveycore_warning_zero_df_after_calibration"),
-  "totals/np_srs" = c(
-    "surveycore_warning_nonprob_srs_fallback",
-    "surveycore_warning_nonprob_srs_fallback",
-    "surveycore_warning_nonprob_srs_fallback"
-  ),
+  "totals/np_srs" = c("surveycore_warning_nonprob_srs_fallback"),
   "totals/single" = c("surveycore_warning_single_level"),
   "totals/zero_combos" = c("surveycore_warning_single_level"),
   "totals/small_cell" = c("surveycore_warning_small_cell"),
@@ -1194,11 +1182,7 @@ cell_golden_noisy <- list(
   "ratios/blk64" = c("surveycore_warning_cv_undefined"),
   "ratios/blk65" = c("surveycore_warning_cv_undefined"),
   "ratios/blk65_na" = c("surveycore_warning_cv_undefined"),
-  "ratios/np_srs" = c(
-    "surveycore_warning_nonprob_srs_fallback",
-    "surveycore_warning_nonprob_srs_fallback",
-    "surveycore_warning_nonprob_srs_fallback"
-  ),
+  "ratios/np_srs" = c("surveycore_warning_nonprob_srs_fallback"),
   "ratios/single" = c("surveycore_warning_single_level"),
   "ratios/zero_combos" = c("surveycore_warning_single_level"),
   "ratios/small_cell" = c("surveycore_warning_small_cell"),

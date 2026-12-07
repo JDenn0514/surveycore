@@ -1638,13 +1638,13 @@ test_that("vcov() on a survey_nonprob result without replicate weights has NA of
   df <- make_survey_data(n = 100L, seed = 7L)
   df$f2 <- factor(rep(c("x", "y"), length.out = nrow(df)))
   d <- as_survey_nonprob(df, weights = wt)
-  # The SRS-fallback warning fires once per cell: two levels, two warnings
-  expect_warning(
-    expect_warning(
-      r <- get_totals(d, f2, variance = "se"),
-      class = "surveycore_warning_nonprob_srs_fallback"
-    ),
-    class = "surveycore_warning_nonprob_srs_fallback"
+  # The SRS-fallback warning fires once per session, so the call raises one
+  # copy for its two level cells
+  local_nonprob_srs_armed()
+  r <- expect_warning_count(
+    get_totals(d, f2, variance = "se"),
+    "surveycore_warning_nonprob_srs_fallback",
+    1L
   )
 
   expect_null(attr(r, ".vcov"))
