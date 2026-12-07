@@ -55,8 +55,10 @@ test_that(".degf() returns Inf for survey_nonprob WITH repweights", {
 
 test_that("as_survey_nonprob() does not emit nonprob_srs_fallback at construction", {
   df <- make_survey_data(n = 200L, seed = 42L)
+  local_nonprob_srs_armed()
   expect_no_warning(
-    as_survey_nonprob(df, weights = wt)
+    as_survey_nonprob(df, weights = wt),
+    class = "surveycore_warning_nonprob_srs_fallback"
   )
 })
 
@@ -82,6 +84,7 @@ test_that("get_means() on repweight-equipped survey_nonprob emits no srs_fallbac
     weights = wt,
     repweights = starts_with("repwt_")
   )
+  local_nonprob_srs_armed()
   expect_no_warning(
     get_means(d, y1)
   )
@@ -95,6 +98,7 @@ test_that("get_freqs() on repweight-equipped survey_nonprob emits no srs_fallbac
     weights = wt,
     repweights = starts_with("repwt_")
   )
+  local_nonprob_srs_armed()
   expect_no_warning(
     get_freqs(d, grp)
   )
@@ -107,6 +111,7 @@ test_that("get_totals() on repweight-equipped survey_nonprob emits no srs_fallba
     weights = wt,
     repweights = starts_with("repwt_")
   )
+  local_nonprob_srs_armed()
   expect_no_warning(
     get_totals(d, y1)
   )
@@ -119,6 +124,7 @@ test_that("get_corr() on repweight-equipped survey_nonprob emits no srs_fallback
     weights = wt,
     repweights = starts_with("repwt_")
   )
+  local_nonprob_srs_armed()
   expect_no_warning(
     get_corr(d, c(y1, y2))
   )
@@ -131,6 +137,7 @@ test_that("get_covariance() on repweight-equipped survey_nonprob emits no srs_fa
     weights = wt,
     repweights = starts_with("repwt_")
   )
+  local_nonprob_srs_armed()
   expect_no_warning(
     get_covariance(d, c(y1, y2))
   )
@@ -262,6 +269,7 @@ test_that("get_means() with domain filter emits no srs_fallback when repweights 
     weights = wt,
     repweights = starts_with("repwt_")
   )
+  local_nonprob_srs_armed()
   expect_no_warning(
     get_means(d, y1, group = grp)
   )

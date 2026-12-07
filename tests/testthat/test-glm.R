@@ -1276,6 +1276,7 @@ test_that("survey_glm() nonprob with repweights: @vcov matches survey_replicate 
 
 test_that("survey_glm() nonprob with repweights: no surveycore_warning_nonprob_srs_fallback emitted", {
   fx <- .glm_nonprob_fixtures()
+  local_nonprob_srs_armed()
   expect_no_warning(
     fit <- survey_glm(fx$d_np, y1 ~ y2),
     class = "surveycore_warning_nonprob_srs_fallback"
@@ -1405,6 +1406,7 @@ test_that("get_means() on survey_nonprob with repweights: finite mean and se, no
     rscales = d_rep_bin@variables$rscales,
     mse = TRUE
   )
+  local_nonprob_srs_armed()
   result <- expect_no_warning(
     get_means(d_np_bin, y1),
     class = "surveycore_warning_nonprob_srs_fallback"
