@@ -8,6 +8,29 @@
 # R/02-validators.R because they were first needed by the validator test
 # infrastructure and are co-located with their associated validation logic.
 
+# ── .surveycore_session ───────────────────────────────────────────────────────
+#
+# Package-level session state (#388). The environment is created each time
+# the namespace is loaded, so a new session or devtools::load_all() starts
+# with the flag clear. Key nonprob_srs_warned: FALSE means no copy of
+# surveycore_warning_nonprob_srs_fallback was raised since the package was
+# loaded; TRUE means a copy was raised, or a caller marked it as raised.
+.surveycore_session <- new.env(parent = emptyenv())
+.surveycore_session$nonprob_srs_warned <- FALSE
+
+# ── .reset_nonprob_srs_fallback() ─────────────────────────────────────────────
+#
+# Sets the session flag nonprob_srs_warned and returns its previous value
+# invisibly, so a caller can restore it. warned = FALSE re-arms the warning;
+# warned = TRUE marks it as raised. Internal: the test helper
+# local_nonprob_srs_armed() and tests/testthat/setup-nonprob-srs.R call it
+# with literal TRUE/FALSE only, so it does not validate `warned`.
+.reset_nonprob_srs_fallback <- function(warned = FALSE) {
+  old <- .surveycore_session$nonprob_srs_warned
+  .surveycore_session$nonprob_srs_warned <- warned
+  invisible(old)
+}
+
 # ── .glm_confint() ────────────────────────────────────────────────────────────
 #
 # Shared CI helper for survey_glm_fit. Called by both confint.survey_glm_fit()

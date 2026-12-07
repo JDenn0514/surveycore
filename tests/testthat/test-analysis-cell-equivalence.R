@@ -30,6 +30,7 @@ expect_quiet_golden <- function(prefix) {
   ids <- unlist(lapply(prefix, golden_ids, fixture = fixture, noisy = FALSE))
   expect_gt(length(ids), 0L)
   for (id in ids) {
+    local_nonprob_srs_armed()
     r <- expect_warning_count(scenarios[[id]](), character(0), 0L)
     expect_matches_golden(r, fixture$results[[id]], id)
   }
@@ -41,6 +42,7 @@ expect_noisy_golden <- function(prefix) {
   ids <- golden_ids(fixture, prefix, noisy = TRUE)
   expect_gt(length(ids), 0L)
   for (id in ids) {
+    local_nonprob_srs_armed()
     r <- expect_warning_count(
       scenarios[[id]](),
       cell_golden_noisy[[id]],

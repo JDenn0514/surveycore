@@ -63,6 +63,7 @@ test_that("as_survey_nonprob() does not emit nonprob_srs_fallback at constructio
 test_that("get_means() on no-repweights survey_nonprob emits nonprob_srs_fallback", {
   df <- make_survey_data(n = 200L, seed = 42L)
   d <- as_survey_nonprob(df, weights = wt)
+  local_nonprob_srs_armed()
   expect_warning(
     get_means(d, y1),
     class = "surveycore_warning_nonprob_srs_fallback"
@@ -508,6 +509,7 @@ test_that("SRS fallback warning still fires for JK1 nonprob without replicates",
   # type = "JK1" is specified but repweights = NULL
   df <- make_survey_data(n = 100L, seed = 42L)
   d <- as_survey_nonprob(df, weights = wt)
+  local_nonprob_srs_armed()
   expect_warning(
     get_means(d, y1),
     class = "surveycore_warning_nonprob_srs_fallback"
