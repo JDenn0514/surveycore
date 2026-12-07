@@ -98,7 +98,7 @@ move. `spec.md` and `test-spec.md` carry this as erratum E-1.
 
 ## PR map
 
-- [ ] PR 1: `fix/nonprob-warn-once-flag` — add the session flag, its reset
+- [x] PR 1: `fix/nonprob-warn-once-flag` — add the session flag, its reset
   function and the test infrastructure, and arm the existing count-1 blocks,
   with no change in behaviour
   - **Budget** — 11 test-spec rows | 8 criteria
@@ -180,7 +180,7 @@ move. `spec.md` and `test-spec.md` carry this as erratum E-1.
     `tests/testthat/test-nonprob-bootstrap-variance.R`
   - **Pipeline tier**: recommended
 
-- [ ] PR 2: `fix/nonprob-warn-once-switch` — raise the SRS-fallback warning
+- [x] PR 2: `fix/nonprob-warn-once-switch` — raise the SRS-fallback warning
   once per session, and move every pin that held more than one copy to one
   - **Budget** — 12 test-spec rows | 8 criteria
   - **Test-spec rows** — §5 rows 5.2, 5.4; §6 rows 6.1, 6.2, 6.3, 6.4, 6.5,
@@ -307,7 +307,7 @@ move. `spec.md` and `test-spec.md` carry this as erratum E-1.
     in the implementation notes
   - **Pipeline tier**: recommended
 
-- [ ] PR 3: `test/nonprob-warn-once` — create the new test file and prove the
+- [x] PR 3: `test/nonprob-warn-once` — create the new test file and prove the
   once-per-session rule: one copy on each multi-cell function and on calls
   that run other functions inside them, the session rule and the test
   helper's restore, no copy on other designs, and the text and the warning
@@ -683,7 +683,7 @@ move. `spec.md` and `test-spec.md` carry this as erratum E-1.
     `tests/testthat/_snaps/nonprob-warn-once.md` (new)
   - **Pipeline tier**: recommended
 
-- [ ] PR 4: `docs/nonprob-warn-once-docs` — arm the last count-0 blocks,
+- [x] PR 4: `docs/nonprob-warn-once-docs` — arm the last count-0 blocks,
   sweep for unarmed blocks, and write the documentation
   - **Budget** — 7 test-spec rows | 7 criteria
   - **Test-spec rows** — §6 rows 6.15, 6.16, 6.24, 6.25; §7 rows 7.1, 7.2,
@@ -778,7 +778,7 @@ move. `spec.md` and `test-spec.md` carry this as erratum E-1.
     listed in the implementation notes
   - **Pipeline tier**: recommended
 
-- [ ] PR 5: `docs/nonprob-warn-once-baseline` — measure the test warning
+- [x] PR 5: `docs/nonprob-warn-once-baseline` — measure the test warning
   baseline and rewrite the `CLAUDE.md` paragraph
   - **Budget** — 2 test-spec rows | 7 criteria
   - **Test-spec rows** — §7 rows 7.3, 7.4
