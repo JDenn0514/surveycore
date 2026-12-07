@@ -72,7 +72,29 @@ test_that("every golden scenario is asserted by at least one block", {
     names(cell_golden_noisy),
     names(Filter(length, fixture$warnings))
   )
-  for (id in names(cell_golden_noisy)) {
+  # After #388 the SRS-fallback warning is raised once per session, so these
+  # five entries pin one copy where the fixture records one copy per cell.
+  srs_fixture_counts <- c(
+    "freqs/np_srs" = 2L,
+    "means/np_srs" = 3L,
+    "means/np_srs_dom" = 3L,
+    "totals/np_srs" = 3L,
+    "ratios/np_srs" = 3L
+  )
+  for (id in names(srs_fixture_counts)) {
+    expect_identical(
+      fixture$warnings[[id]],
+      rep(
+        "surveycore_warning_nonprob_srs_fallback",
+        srs_fixture_counts[[id]]
+      )
+    )
+    expect_identical(
+      cell_golden_noisy[[id]],
+      "surveycore_warning_nonprob_srs_fallback"
+    )
+  }
+  for (id in setdiff(names(cell_golden_noisy), names(srs_fixture_counts))) {
     expect_identical(
       sort(cell_golden_noisy[[id]]),
       sort(fixture$warnings[[id]])
@@ -181,7 +203,9 @@ expect_na_marker_matches <- function(class, warnings) {
   cb <- cell_core_calls(pair$b, freqs_x = "y3")
   for (fn in names(warnings)) {
     w <- warnings[[fn]]
+    local_nonprob_srs_armed()
     ra <- expect_warning_count(ca[[fn]](), w, length(w))
+    local_nonprob_srs_armed()
     rb <- expect_warning_count(cb[[fn]](), w, length(w))
     expect_matches_golden(ra, cell_golden_strip(rb), fn)
   }
@@ -211,10 +235,10 @@ test_that("an NA domain marker gives the same results as FALSE on a two-phase de
 })
 
 test_that("an NA domain marker gives the same results as FALSE on a nonprob design without replicate weights", {
-  # One fallback warning per cell: three groups.
+  # One fallback warning per session, re-armed before each call.
   expect_na_marker_matches(
     "nonprob",
-    list(means = rep("surveycore_warning_nonprob_srs_fallback", 3L))
+    list(means = rep("surveycore_warning_nonprob_srs_fallback", 1L))
   )
 })
 

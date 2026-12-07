@@ -31,6 +31,36 @@
   invisible(old)
 }
 
+# ── .warn_nonprob_srs_fallback() ──────────────────────────────────────────────
+#
+# Raises surveycore_warning_nonprob_srs_fallback once per session. The seven
+# design-class dispatchers call it in their survey_nonprob branch with no
+# replicate weights. The flag check comes first, so a later call formats
+# nothing. The flag is set before the signal, so a muffled copy, or one that
+# options(warn = 2) turns into an error, still uses the session's copy.
+.warn_nonprob_srs_fallback <- function() {
+  if (isTRUE(.surveycore_session$nonprob_srs_warned)) {
+    return(invisible(NULL))
+  }
+  .surveycore_session$nonprob_srs_warned <- TRUE
+  cli::cli_warn(
+    c(
+      "!" = paste0(
+        "{.cls survey_nonprob} object has no bootstrap replicate ",
+        "weights. Standard errors use an SRS approximation that ",
+        "underestimates calibration uncertainty."
+      ),
+      "i" = paste0(
+        "Run {.fn surveywts::create_bootstrap_weights} on this ",
+        "design for correct SEs."
+      ),
+      "i" = "This warning is displayed once per session."
+    ),
+    class = "surveycore_warning_nonprob_srs_fallback"
+  )
+  invisible(NULL)
+}
+
 # ── .glm_confint() ────────────────────────────────────────────────────────────
 #
 # Shared CI helper for survey_glm_fit. Called by both confint.survey_glm_fit()

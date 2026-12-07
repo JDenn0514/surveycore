@@ -143,6 +143,7 @@
       Warning:
       ! <survey_nonprob> object has no bootstrap replicate weights. Standard errors use an SRS approximation that underestimates calibration uncertainty.
       i Run `surveywts::create_bootstrap_weights()` on this design for correct SEs.
+      i This warning is displayed once per session.
     Output
       Survey-weighted GLM
       

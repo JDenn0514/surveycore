@@ -1385,14 +1385,13 @@ test_that("get_totals() factor level totals sum to the population size on every 
       tolerance = 1e-10
     )
   }
-  # The SRS-fallback warning fires once per level cell: two levels, two
-  # warnings
-  expect_warning(
-    expect_warning(
-      by_level <- get_totals(np, f2, variance = "se"),
-      class = "surveycore_warning_nonprob_srs_fallback"
-    ),
-    class = "surveycore_warning_nonprob_srs_fallback"
+  # The SRS-fallback warning fires once per session, so the call raises one
+  # copy for its two level cells
+  local_nonprob_srs_armed()
+  by_level <- expect_warning_count(
+    get_totals(np, f2, variance = "se"),
+    "surveycore_warning_nonprob_srs_fallback",
+    1L
   )
   expect_equal(sum(by_level$total), sum(df$wt), tolerance = 1e-10)
 })
