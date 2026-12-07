@@ -1285,6 +1285,7 @@ test_that("survey_glm() nonprob with repweights: no surveycore_warning_nonprob_s
 
 test_that("survey_glm() nonprob NULL repweights: emits surveycore_warning_nonprob_srs_fallback", {
   fx <- .glm_nonprob_fixtures()
+  local_nonprob_srs_armed()
   expect_warning(
     fit <- survey_glm(fx$nonprob_no_rep, y1 ~ y2),
     class = "surveycore_warning_nonprob_srs_fallback"
@@ -1295,6 +1296,7 @@ test_that("survey_glm() nonprob NULL repweights: emits surveycore_warning_nonpro
 
 test_that("survey_glm() nonprob NULL repweights: warning snapshot matches NB-2 text", {
   fx <- .glm_nonprob_fixtures()
+  local_nonprob_srs_armed()
   expect_snapshot(survey_glm(fx$nonprob_no_rep, y1 ~ y2))
 })
 
@@ -1335,15 +1337,12 @@ test_that("survey_glm() nonprob with repweights: binomial family invariants hold
 
 test_that("survey_glm() nonprob NULL repweights: warning emitted exactly once", {
   fx <- .glm_nonprob_fixtures()
-  count <- 0L
-  withCallingHandlers(
+  local_nonprob_srs_armed()
+  expect_warning_count(
     survey_glm(fx$nonprob_no_rep, y1 ~ y2),
-    surveycore_warning_nonprob_srs_fallback = function(w) {
-      count <<- count + 1L
-      invokeRestart("muffleWarning")
-    }
+    "surveycore_warning_nonprob_srs_fallback",
+    1L
   )
-  expect_equal(count, 1L)
 })
 
 test_that("survey_glm() nonprob domain estimation with repweights: @vcov matches oracle", {

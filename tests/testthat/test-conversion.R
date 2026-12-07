@@ -3570,6 +3570,7 @@ test_that("as_svydesign() reproduces a replicate nonprob's mean and SE [numerica
 test_that("as_svydesign() reproduces a plain nonprob's mean and SE [numerical]", {
   skip_if_not_installed("survey")
   d <- make_nonprob("plain")
+  local_nonprob_srs_armed()
   expect_warning(
     sc <- get_means(d, y1, variance = "se"),
     class = "surveycore_warning_nonprob_srs_fallback"
@@ -3605,6 +3606,7 @@ test_that("default confint() on a converted replicate nonprob matches [numerical
 test_that("default confint() on a converted plain nonprob matches [numerical]", {
   skip_if_not_installed("survey")
   d <- make_nonprob("plain")
+  local_nonprob_srs_armed()
   expect_warning(
     sc_ci <- get_means(d, y1, variance = "ci"),
     class = "surveycore_warning_nonprob_srs_fallback"
@@ -3647,6 +3649,7 @@ make_nonprob_zero_wt <- function(seed = 601L) {
 test_that("as_svydesign() converts a nonprob design carrying a zero weight [numerical]", {
   skip_if_not_installed("survey")
   d <- make_nonprob_zero_wt()
+  local_nonprob_srs_armed()
   expect_warning(
     sc <- get_means(d, y1, variance = "se"),
     class = "surveycore_warning_nonprob_srs_fallback"
@@ -3715,6 +3718,7 @@ test_that("the rebuilt design no longer warns about the SRS approximation", {
   d <- make_nonprob("replicate")
   rebuilt <- from_svydesign(as_svydesign(d))
 
+  local_nonprob_srs_armed()
   expect_no_warning(
     result <- get_means(rebuilt, y1, variance = "se"),
     class = "surveycore_warning_nonprob_srs_fallback"
@@ -3843,6 +3847,7 @@ test_that("as_svydesign() converts a filtered plain-shaped nonprob to the domain
   d@data <- df
   mask <- df[[surveycore::SURVEYCORE_DOMAIN_COL]]
 
+  local_nonprob_srs_armed()
   expect_warning(
     sc <- get_means(d, y1, variance = "se", min_cell_n = 1L),
     class = "surveycore_warning_nonprob_srs_fallback"
