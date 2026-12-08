@@ -48,7 +48,7 @@ Route every other change to `pipeline-simplified`.
 
 All artifacts live in the workspace run directory
 (`.claude/skills/pipeline-shared/references/workspace-layout.md`). The
-spec-workflow protocol files use legacy `plans/…-{id}.md` names; the
+protocol files in `references/` use legacy `plans/…-{id}.md` names; the
 run-directory names in this file win.
 
 ## Stage selection
@@ -86,7 +86,7 @@ Done when the run directory holds `request.md`, `impact.md` and a
 
 ## Stage 0 — Deep Comprehension
 
-Read `.claude/skills/spec-workflow/references/stage-0-comprehension.md` for
+Read `.claude/skills/pipeline-spec/references/stage-0-comprehension.md` for
 the protocol, including the "When to run" criteria. Also check whether the
 user attached papers, PDFs or markdown copies of articles, and how many.
 
@@ -97,7 +97,7 @@ When the work is not methods-heavy and no paper is attached, append
 
 1. Dispatch `planner`:
    > Run Stage 0 (Deep Comprehension) per
-   > `.claude/skills/spec-workflow/references/stage-0-comprehension.md`.
+   > `.claude/skills/pipeline-spec/references/stage-0-comprehension.md`.
    > Write `comprehension.md` to the workspace run directory.
    > If a paper was attached, read it in full before writing.
    > Stop after `comprehension.md`; Stage 1 drafts the spec.
@@ -122,7 +122,7 @@ them. Extract first:
    > have read the papers. Their outputs: {list every extraction-{slug}.md}
    >
    > Synthesise them into `comprehension.md` per
-   > `.claude/skills/spec-workflow/references/stage-0-comprehension.md`
+   > `.claude/skills/pipeline-spec/references/stage-0-comprehension.md`
    > §Output structure. Look for:
    > - conflicts between sources (two formulas for one quantity);
    > - assumptions that only one paper states;
@@ -144,7 +144,7 @@ Dispatch `planner`:
 > `.claude/skills/pipeline-shared/references/artifact-schemas.md` §spec.md,
 > in one pass: contracts, §Test scenarios, §Not tested and §PR map. Take the
 > pre-draft questions and the section guidance from
-> `.claude/skills/spec-workflow/references/stage-1-draft.md`; where that file
+> `.claude/skills/pipeline-spec/references/stage-1-draft.md`; where that file
 > describes two artifacts, `artifact-schemas.md` wins and the answer is one
 > document.
 > {If comprehension.md exists: "Read comprehension.md at {path} first."}
@@ -158,7 +158,7 @@ a reason, and every §PR map entry has all its fields. Then append `DRAFT` to
 
 ## Stage 2 — Methods review
 
-Read `.claude/skills/spec-workflow/references/stage-2-methods-review.md` for
+Read `.claude/skills/pipeline-spec/references/stage-2-methods-review.md` for
 the protocol, and test its Trigger Condition.
 
 When it applies, dispatch 5 Explore subagents in parallel, one per lens, and
@@ -182,7 +182,7 @@ Why a cap: one feature ran 7 review passes, about $300 API-equivalent.
 
 ## Stage 2r — Resolve methods findings
 
-Read `.claude/skills/spec-workflow/references/stage-2-methods-resolve.md`.
+Read `.claude/skills/pipeline-spec/references/stage-2-methods-resolve.md`.
 
 - Unambiguous findings: apply them in one batch, then re-run the affected
   lenses.
@@ -200,7 +200,7 @@ Dispatch one reviewer with the Agent tool, `subagent_type:
 > `decisions.md`, `comprehension.md` if present, and every file in `R/` and
 > `tests/` the spec names. Apply each checklist line below to the whole
 > spec. Write findings to `{run-dir}/spec-review.md` in the format of
-> `.claude/skills/spec-workflow/references/stage-3-review.md` §Issue Format
+> `.claude/skills/pipeline-spec/references/stage-3-review.md` §Issue Format
 > and §Output Structure, and set the verdict per
 > `.claude/skills/pipeline-shared/references/signals.md` §Review verdicts.
 > The full question list for lines 1 to 6 is in `stage-3-review.md`
@@ -248,8 +248,8 @@ each of the 11 lines.
 
 ## Stage 3r — Resolve spec findings
 
-Read `.claude/skills/spec-workflow/references/stage-4-resolve.md` (it keeps
-spec-workflow's stage numbers). Use BIG mode above 8 findings and SMALL mode
+Read `.claude/skills/pipeline-spec/references/stage-4-resolve.md` (it keeps
+the old stage numbers). Use BIG mode above 8 findings and SMALL mode
 at 8 or fewer.
 
 1. Ask the user about each judgment call with `AskUserQuestion`, and record
@@ -305,4 +305,4 @@ in `SPEC_READY`.
 - `.claude/skills/pipeline-shared/references/artifact-schemas.md`
 - `.claude/skills/pipeline-shared/references/state-model.md`
 - `.claude/skills/pipeline-shared/references/signals.md`
-- `.claude/skills/pipeline-shared/references/pipeline-isolation.md`
+- `.claude/skills/pipeline-shared/references/workspace-layout.md`

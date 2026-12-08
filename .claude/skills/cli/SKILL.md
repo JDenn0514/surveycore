@@ -1,17 +1,9 @@
 ---
 name: cli
 description: >
-  Comprehensive R package for command-line interface styling, semantic messaging,
-  and user communication. Use this skill when working with R code that needs to:
-  (1) Format console output with inline markup and colors,
-  (2) Display errors, warnings, or messages with cli_abort/cli_warn/cli_inform,
-  (3) Show progress indicators for long-running operations,
-  (4) Create semantic CLI elements (headers, lists, alerts, code blocks),
-  (5) Apply themes and customize output styling,
-  (6) Handle pluralization in user-facing text,
-  (7) Work with ANSI strings, hyperlinks, or custom containers.
-  Also use when migrating from base R message/warning/stop, debugging cli code,
-  or improving existing cli usage.
+  cli package reference for R messages: cli_abort, cli_warn and cli_inform,
+  inline markup, pluralization, semantic elements. Use when writing or fixing
+  a surveycore error, warning or message, or migrating from base R stop().
 source: "https://github.com/posit-dev/skills (MIT License, © Posit, PBC)"
 ---
 
@@ -27,12 +19,6 @@ use: `cli_warn()` with inline markup
 
 task: Display informative message
 use: `cli_inform()` with inline markup
-
-task: Show progress for counted operations
-use: `cli_progress_bar()` with total count
-
-task: Show simple progress steps
-use: `cli_progress_step()` with status messages
 
 task: Format code or function names
 use: `{.code ...}` or `{.fn package::function}`
@@ -250,53 +236,6 @@ cli_inform(c(
 
 **For advanced error design**: See [references/conditions.md](references/conditions.md) for error design principles, rlang integration, testing strategies, and real-world patterns.
 
-## Basic Progress Indicators
-
-### Simple Progress Steps
-
-```r
-process_data <- function() {
-  cli_progress_step("Loading data")
-  data <- load_data()
-
-  cli_progress_step("Cleaning data")
-  clean <- clean_data(data)
-
-  cli_progress_step("Analyzing data")
-  analyze(clean)
-}
-```
-
-### Basic Progress Bar
-
-```r
-process_files <- function(files) {
-  cli_progress_bar("Processing files", total = length(files))
-
-  for (file in files) {
-    process_file(file)
-    cli_progress_update()
-  }
-}
-```
-
-### Auto-Cleanup
-
-Progress bars auto-close when the function exits:
-
-```r
-process <- function() {
-  cli_progress_bar("Working", total = 100)
-  for (i in 1:100) {
-    Sys.sleep(0.01)
-    cli_progress_update()
-  }
-  # No need to call cli_progress_done() - auto-closes
-}
-```
-
-**For advanced progress**: See [references/progress.md](references/progress.md) for nested progress, custom formats, parallel processing, all progress variables, and Shiny integration.
-
 ## Semantic CLI Elements
 
 ### Headers
@@ -354,11 +293,6 @@ cli_li(c(email = "The email address"))
 cli_end()
 ```
 
-## Common Workflows
-
-For complete examples (base R migration, rich context errors, progress bars), see
-[references/common-workflows.md](references/common-workflows.md).
-
 ## Resources & Advanced Topics
 
 ### Reference Files
@@ -366,12 +300,6 @@ For complete examples (base R migration, rich context errors, progress bars), se
 - **[references/inline-markup.md](references/inline-markup.md)** - Complete catalog of inline classes organized by category, advanced patterns, nesting rules, and real-world examples
 
 - **[references/conditions.md](references/conditions.md)** - Advanced error design patterns, rlang integration, testing with testthat snapshots, migration guide, and anti-patterns
-
-- **[references/progress.md](references/progress.md)** - Nested progress bars, custom formats, all progress variables, parallel processing, Shiny integration, and debugging
-
-- **[references/themes.md](references/themes.md)** - Complete theming system with CSS-like selectors, container functions, color palettes, custom themes, and accessibility
-
-- **[references/ansi-operations.md](references/ansi-operations.md)** - ANSI string operations (align, columns, nchar, etc.), hyperlinks, color detection, testing CLI output, and troubleshooting
 
 ### External Resources
 

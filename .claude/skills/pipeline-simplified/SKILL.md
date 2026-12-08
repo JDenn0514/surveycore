@@ -71,8 +71,7 @@ baseline in the foreground, while the tree is still clean:
 bash .claude/scripts/run-gates.sh {run-dir}/logs-baseline --baseline
 ```
 
-It runs the test suite once and full covr once, without `R CMD check` (CI ran
-it on `develop` at the last merge). A failing test → HOLD `dirty-baseline`.
+A failing test → HOLD `dirty-baseline` (`pipeline-ship` Step 0).
 
 Done when `request.md` has the four sections, the baseline passing count,
 WARN count and coverage are recorded, and `PLANNED` is appended to
@@ -97,11 +96,9 @@ Done when `implementation.md` exists with §Break-it check filled.
 
 ## Step 3 — Leader gates
 
-Run `pipeline-ship` 2b, with the logs in `{run-dir}/logs`. Read the
-`R CMD check` `Status:` line yourself.
+Run `pipeline-ship` 2b, with the logs in `{run-dir}/logs`.
 
-Done when the Status line shows 0 ERRORs and 0 WARNINGs and the WARN count is
-not above the baseline.
+Done when every gate passes.
 
 ## Step 4 — Reviewer
 
@@ -149,19 +146,6 @@ learned; the partial code may be discarded.
 - **BLOCK** (reviewer): route per `pipeline-ship` 2c.
 - **STOP** (reviewer): halt; the user overrides in `decisions.md`.
 
-## Workspace
-
-```
-.surveycore-workspace/runs/{request-id}/
-├── status.md
-├── request.md          (planner-lite extends it)
-├── impact.md
-├── decisions.md
-├── implementation.md
-├── review.md
-└── logs/
-```
-
 ## References
 
 - `.claude/skills/pipeline-ship/SKILL.md` §2a to §2d, Step 3
@@ -169,4 +153,6 @@ learned; the partial code may be discarded.
   workflow
 - `.claude/skills/pipeline-shared/references/signals.md`
 - `.claude/skills/pipeline-shared/references/r-package-profile.md`
+- `.claude/skills/pipeline-shared/references/workspace-layout.md` (run
+  directory layout)
 - `.claude/agents/planner.md`, `builder.md`, `reviewer.md`

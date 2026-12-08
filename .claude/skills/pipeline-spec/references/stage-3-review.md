@@ -112,7 +112,7 @@ For every function:
 - All new error classes flagged as additions to `plans/error-messages.md`?
 - Edge case behaviors explicitly defined — not left as "reasonable behavior"?
 - `@variables` keys: are all keys always present (never absent, value `NULL`
-  when unspecified) per `code-style.md §2`?
+  when unspecified) per `code-style.md` §S7?
 - S7 membership tests use `S7::S7_inherits(x, ClassName)` with class object,
   never a string?
 
@@ -330,5 +330,5 @@ honest, not performatively negative.
 3. End the session with:
 
    > "Pass [N] complete: {N} new issues ({X} blocking, {Y} required, {Z}
-   > suggestions). Start a new session with `/spec-workflow stage 4` to resolve
+   > suggestions). Start a new session with `/pipeline-spec` Stage 3r to resolve
    > these interactively. Review appended to `plans/spec-review-{id}.md`."

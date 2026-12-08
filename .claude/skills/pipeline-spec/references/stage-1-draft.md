@@ -95,8 +95,8 @@ Model every spec on this structure. Required sections:
   `> ⚠️ GAP: [description]` so they're easy to find.
 - Domain estimation and grouping behavior must be specified for every analysis
   function.
-- Do NOT restate rules already defined in `code-style.md`,
-  `r-package-conventions.md`, or `surveycore-conventions.md`. Reference them.
+- Do NOT restate rules already defined in `code-style.md` or
+  `r-package-conventions.md`. Reference them.
 
 ---
 
@@ -111,18 +111,18 @@ These subsections go in `spec.md` §Test scenarios (schema in
 | Datasets | Which datasets to use for each test scenario (real datasets for numerical oracle tests; `make_survey_data()` for unit tests) |
 | Per-function test plan | Happy path, error paths, warning paths, edge cases, invariants |
 | Tolerances | Default: point 1e-10, SE 1e-8, CI 1e-6. Deviations require justification. |
-| Profile gates | Full list per `testing-surveycore.md §Profile gates` |
+| Profile gates | Full list per `.claude/scripts/run-gates.sh` |
 
 ---
 
 ## §Test scenarios writing rules
 
 - Every error class in the spec gets: `expect_error(class = ...)` AND
-  `expect_snapshot(error = TRUE)` (dual pattern from `testing-surveycore.md §Layer 3`)
+  `expect_snapshot(error = TRUE)` (dual pattern from `testing-surveycore.md` §Error layers)
 - S7 validator errors (Layer 1) get `expect_error(class = ...)` ONLY — no snapshot
 - Every edge case in the spec gets a test row
 - `test_invariants(obj)` runs once per constructor per test FILE — in the
-  first block that builds with `as_survey()`, `as_survey_rep()`,
+  first block that builds with `as_survey()`, `as_survey_replicate()`,
   `as_survey_twophase()` or `as_survey_nonprob()`, not in every such block
 - A row runs in both input modes only where the mode changes what it asserts
   (`rules/testing-surveycore.md` §both-modes rule)

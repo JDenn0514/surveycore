@@ -15,7 +15,7 @@ that adds no file is invisible to the release notes.
 ```
 Location:  changelog/{type}-{slug}.md
 Timing:    Created LAST on the branch, BEFORE opening the PR
-Populated: From git log develop..HEAD --oneline
+Populated: From git log develop..HEAD --oneline, one bullet per logical change
 ```
 
 The file sits directly in `changelog/`. There is no subdirectory.
@@ -78,15 +78,6 @@ a benchmark, a coverage figure, a before-and-after table.
 `## Files Modified` comes before `## Changes` in most entries. A long
 multi-PR entry may put `## Changes` first, so the reader meets the work
 before the file list.
-
----
-
-## Deriving Content from Commits
-
-Run `git log develop..HEAD --oneline` to get the commit list. Use those
-messages to populate the `## Changes` section. Group related commits into
-single bullets where appropriate (e.g., a sequence of "fix: " commits that
-address the same issue can be one bullet).
 
 ---
 

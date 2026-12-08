@@ -14,26 +14,13 @@ description: >
 
 ## HARD CONSTRAINT — READ THIS FIRST
 
-**YOU ARE A RELEASE AGENT.**
-
-You CANNOT write, edit, or create:
-- `.R` source files
-- `.R` test files
-- Any other source code
-
-**The ONLY files you may create or edit:**
-- `NEWS.md` — the user-facing changelog
-- `DESCRIPTION` — version field only
-
-If you find yourself about to use the Edit or Write tool on a `.R` file,
-**stop immediately**. Report what you found and ask the user whether to
-address it before proceeding with the release.
+The ONLY files you may edit are `NEWS.md` and the `Version:` field of
+`DESCRIPTION`. If a `.R` file needs a change, stop, report what you found,
+and ask the user how to proceed.
 
 ---
 
 ## Session Recovery — Check This Before Starting
-
-The environment is the source of truth. Derive the resume point:
 
 ```bash
 grep "^Version:" DESCRIPTION
@@ -54,39 +41,26 @@ git tag -l "v*" --sort=-creatordate | head -3
 
 ## Step 1: Pre-flight
 
-Run these first:
-
 ```bash
 git branch --show-current
 git status
 ```
 
-**If not on `develop`: STOP.** Tell the user to `git checkout develop` first.
+- **Not on `develop`: STOP.** Tell the user to `git checkout develop` first.
+- **Working tree not clean:** report what is uncommitted. Ask the user
+  whether to stash or commit it.
+- The repo must allow merge commits (GitHub → Settings → General → Pull
+  Requests). If only squash is enabled, Step 8's `--merge` fails; ask the
+  user to enable merge commits first.
 
-**Check GitHub merge settings:** The repo must have "Allow merge commits" enabled
-(GitHub → Settings → General → Pull Requests). Both squash and regular merge can be
-active simultaneously. If only squash is enabled, the `--merge` flag in Step 8 will
-fail — ask the user to enable merge commits before proceeding.
-
-**If working tree is not clean:** report what's uncommitted. Ask the user
-whether to stash or commit the changes before proceeding.
-
-Confirm the release version with the user:
+Ask the user for the release version:
 
 > "What version is this release? (Current DESCRIPTION version: X.Y.Z.9000)"
 
-The release version is `X.Y.Z` (drop the `.9000`). Confirm with the user
-before proceeding — do not infer it.
-
-Find the last release tag on `main`:
+Do not infer it. Then show what changed since the last release tag:
 
 ```bash
 git describe --tags --abbrev=0 origin/main
-```
-
-Show the user what's changed since that tag:
-
-```bash
 git log <last-tag>..develop --oneline
 ```
 
@@ -94,40 +68,22 @@ git log <last-tag>..develop --oneline
 
 ## Step 2: Draft NEWS.md
 
-### Find the changelog files
-
-Identify all changelog files added to `develop` since the last release tag:
+List the changelog files added since the last release tag, and read each one:
 
 ```bash
 git diff <last-tag>..develop --name-only | grep "^changelog/"
 ```
 
-Read each file. These are the source material for the NEWS.md section.
-
-### Draft the new section
-
-Write a draft NEWS.md section following the format in `refs/news-format.md`.
-
-**Show the draft to the user and ask for approval.** Do not write to NEWS.md
-until the user approves the content. Revise if requested.
+Draft the new section per `refs/news-format.md`. **Show the draft to the
+user.** Do not write `NEWS.md` until the user approves it.
 
 ---
 
 ## Step 3: Write NEWS.md and Bump DESCRIPTION
 
-Once the user approves the draft:
-
-### Write NEWS.md
-
-Insert the new section at the very top of `NEWS.md`, above any existing
-`# surveycore` header.
-
-Verify the file structure looks correct after writing: new section at top,
-previous version's section immediately below.
-
-### Bump DESCRIPTION
-
-Edit `DESCRIPTION`: change `Version: X.Y.Z.9000` to `Version: X.Y.Z`.
+1. Insert the approved section at the very top of `NEWS.md`, above the
+   previous `# surveycore` header.
+2. In `DESCRIPTION`, change `Version: X.Y.Z.9000` to `Version: X.Y.Z`.
 
 ---
 
@@ -137,33 +93,22 @@ Edit `DESCRIPTION`: change `Version: X.Y.Z.9000` to `Version: X.Y.Z`.
 Rscript -e "devtools::check()"
 ```
 
-**Required:** 0 errors, 0 warnings, ≤2 notes.
-
-**If it fails:** STOP. Report the failure. Do not proceed to committing.
-If the failure is in R source code, tell the user and ask them to fix it
-(this skill cannot edit `.R` files). Re-run after the fix is confirmed.
+**Required:** 0 errors, 0 warnings, ≤2 notes. **If it fails: STOP.** Report
+the failure. A fix in R source belongs to the user. Re-run after the fix.
 
 ---
 
 ## Step 5: Commit and Push to develop
 
-Stage only `NEWS.md` and `DESCRIPTION`:
-
 ```bash
 git add NEWS.md DESCRIPTION
 git status   # verify only those two files are staged
-```
-
-Commit:
-
-```bash
 git commit -m "$(cat <<'EOF'
 chore(release): bump version to X.Y.Z
 
 Co-Authored-By: <trailer from session guidance>
 EOF
 )"
-
 git push origin develop
 ```
 
@@ -171,25 +116,15 @@ git push origin develop
 
 ## Step 6: Create PR develop → main
 
-### Check for existing PR
-
 ```bash
 gh pr list --base main --head develop
 ```
 
-If one already exists: report its URL and skip to Step 7 (Monitor CI).
+If a PR exists, report its URL and skip to Step 7.
 
-### Draft the PR
-
-PR title: `chore(release): bump version to X.Y.Z`
-
-PR body — use the template in `refs/release-pr-template.md`, filling
-in the NEWS.md section content for "What's in this release".
-
-**Show the draft to the user before creating.** Ask for approval. Do NOT
-create the PR until the user approves.
-
-### Create the PR
+Draft the body from `refs/release-pr-template.md`, with the new NEWS.md
+section under "What's in this release". **Show the draft to the user.** Do
+NOT create the PR until the user approves.
 
 ```bash
 gh pr create \
@@ -201,46 +136,35 @@ EOF
 )"
 ```
 
-Report the PR URL to the user.
+Report the PR URL.
 
 ---
 
 ## Step 7: Monitor CI
 
-Wait for the run to appear, then watch it:
-
 ```bash
 gh run list --branch develop --limit 3
-
 gh run watch <run-id> --exit-status > /dev/null 2>&1
 echo "CI exit: $?"
 ```
 
-**If CI fails:** first check the Known CI Issues appendix below — some failures
-are transient and have a known one-line fix. If not listed there, analyze:
+**If CI fails:** check the Known CI Issues appendix first. Otherwise read
+`gh run view <run-id> --log-failed 2>&1 | tail -40` and report the failure.
+A fix to `.R` files belongs to the user; resume monitoring after it is
+pushed to `develop`.
 
-```bash
-gh run view <run-id> --log-failed 2>&1 | tail -40
-```
-
-Report the failure to the user. If the fix requires editing `.R` files,
-tell the user to fix the code and re-push to `develop` — this skill cannot
-do that. After the fix is pushed and CI is re-triggered, resume monitoring.
-
-**If CI passes:** proceed to Step 8.
+**If CI passes:** go to Step 8.
 
 ---
 
 ## Step 8: Merge the PR
 
-**Confirmation gate** — ask the user explicitly before merging:
+Ask the user explicitly:
 
 > "CI passed. Ready to merge `develop` → `main` and release vX.Y.Z?
 > This will merge PR #N and tag the release."
 
-Wait for confirmation. Do not merge without it.
-
-On confirmation:
+Do not merge without a yes. Use a regular merge, not a squash:
 
 ```bash
 gh pr merge <pr-number> --merge
@@ -257,39 +181,23 @@ git pull
 ```
 
 Confirm the tag message with the user. Suggested format:
-
-> `Phase N complete: <one-line summary of what this release adds>`
-
-Create and push the tag:
+`Phase N complete: <one-line summary of what this release adds>`.
 
 ```bash
 git tag -a vX.Y.Z -m "<confirmed-tag-message>"
 git push origin vX.Y.Z
 ```
 
-Report the tag URL:
-
-```
-https://github.com/<owner>/surveycore/releases/tag/vX.Y.Z
-```
-
-Tell the user: go to that URL to create a GitHub Release with the NEWS.md
-section as the release body (optional but recommended).
-
 ---
 
 ## Step 10: Post-release Dev Bump
-
-Switch back to `develop` and bump the version:
 
 ```bash
 git checkout develop
 git pull
 ```
 
-Edit `DESCRIPTION`: change `Version: X.Y.Z` to `Version: X.Y.Z.9000`.
-
-Commit:
+In `DESCRIPTION`, change `Version: X.Y.Z` to `Version: X.Y.Z.9000`.
 
 ```bash
 git add DESCRIPTION
@@ -299,7 +207,6 @@ chore(post-release): bump version to X.Y.Z.9000
 Co-Authored-By: <trailer from session guidance>
 EOF
 )"
-
 git push origin develop
 ```
 
@@ -307,25 +214,15 @@ git push origin develop
 
 ## Step 11: Done
 
-Report:
-
-> "Release vX.Y.Z complete.
->
-> - PR #N merged to `main`
-> - Tag `vX.Y.Z` pushed
-> - `develop` bumped to `X.Y.Z.9000`
->
-> Consider creating a GitHub Release at: https://github.com/<owner>/surveycore/releases/tag/vX.Y.Z"
+Report: the PR merged to `main`, the tag pushed, `develop` bumped to
+`X.Y.Z.9000`. Suggest a GitHub Release with the NEWS.md section as its body,
+at `https://github.com/<owner>/surveycore/releases/tag/vX.Y.Z`.
 
 ---
 
 ## Appendix: Known CI Issues & Fixes
 
-Check here first when CI fails before escalating to the user.
-
 | Log signature | Cause | Fix |
 |---|---|---|
-| `GPG verification failed` or `error verifying signature` in the Codecov upload step | Transient Codecov GPG key rotation — their signing key rotates periodically and the validation check lags | Add `skip_validation: true` to the `codecov/codecov-action` step in `.github/workflows/test-coverage.yaml` (already applied as of commit `8012e5e`) — if it recurs, this flag may need to be re-confirmed present |
-| `R CMD check` fails with `no visible binding for global variable` on a tidy-select bare name | NSE note — expected in tidy packages | Pre-approved note; does not block merging. See `r-package-conventions.md §Package Check Hygiene` |
-| `pkgdown` build fails with `Error in curl::curl_fetch_memory` | Network timeout fetching a remote resource during pkgdown build | Re-trigger the CI run; if it fails twice in a row, check the URL in question |
-
+| `GPG verification failed` or `error verifying signature` in the Codecov upload step | Codecov signing key rotation | `skip_validation: true` on the `codecov/codecov-action` step in `.github/workflows/test-coverage.yaml` (applied in `8012e5e`); if it recurs, confirm the flag is still there |
+| `pkgdown` build fails with `Error in curl::curl_fetch_memory` | Network timeout during the pkgdown build | Re-trigger the run; if it fails twice, check the URL |

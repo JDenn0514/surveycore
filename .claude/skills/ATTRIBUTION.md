@@ -11,11 +11,6 @@ repository, maintained by Posit, PBC. They are used here under the
 | `cli` | `r-lib/cli` |
 | `cran` (merged) | `r-lib/cran-extrachecks` + custom |
 | `lifecycle` | `r-lib/lifecycle` |
-| `testing-r-packages` | `r-lib/testing-r-packages` |
-| `critical-code-reviewer` | `posit-dev/critical-code-reviewer` |
-| `describe-design` | `posit-dev/describe-design` |
-| `create-release-checklist` | `open-source/create-release-checklist` |
-| `release-post` | `open-source/release-post` |
 
 Pinned to commit: `d65d674aebf7a1654cd64b9ebc0d36e458a05dca`
 

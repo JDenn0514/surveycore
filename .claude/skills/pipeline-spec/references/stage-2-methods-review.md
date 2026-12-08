@@ -421,5 +421,5 @@ implementation and the methodology lock needs a targeted update.
    > "Methodology review Pass [N] complete: {N} issues ({X} blocking, {Y} required,
    > {Z} advisory). Lenses applied: {list of lenses 1–5 that were applicable +
    > 'Lens 6 (Literature)' if comprehension.md was present}. Start a new session
-   > with `/spec-workflow stage 2 resolve` to lock the methodology. Review saved to
+   > with `/pipeline-spec` Stage 2r to lock the methodology. Review saved to
    > `plans/spec-methods-review-{id}.md`."

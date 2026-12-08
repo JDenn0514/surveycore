@@ -1,13 +1,8 @@
 ---
 name: lifecycle
 description: >
-  Guidance for managing R package lifecycle according to tidyverse principles
-  using the lifecycle package. Use when: (1) Setting up lifecycle
-  infrastructure in a package, (2) Deprecating functions or arguments,
-  (3) Renaming functions or arguments, (4) Superseding functions, (5) Marking
-  functions as experimental, (6) Understanding lifecycle stages (stable,
-  experimental, deprecated, superseded), or (7) Writing deprecation helpers for
-  complex scenarios.
+  Deprecate, rename, supersede or mark experimental an R function or
+  argument with the lifecycle package (tidyverse conventions).
 source: "https://github.com/posit-dev/skills (MIT License, © Posit, PBC)"
 ---
 
