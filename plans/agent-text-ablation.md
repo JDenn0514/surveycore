@@ -172,3 +172,61 @@ Full table: `C:\Users\jdennen\ablation\harness\scorecard.md`.
 The recurring failure is now a CI check: `lint.yaml` job `changelog`
 fails a PR into `develop` that adds no `changelog/{type}-{slug}.md` or
 that changes `NEWS.md`.
+
+## 9. Round 2 (pre-registered 2026-12-08, before the first round 2 run)
+
+Round 1 tasks were too easy: every run passed every probe. Round 2 uses
+harder tasks. Its result replaces round 1's for the prune decision. This
+section does not change after this commit.
+
+### Conditions
+
+Built by `make-conditions.sh` from this commit, as branches `ws2/A`,
+`ws2/B` and `ws2/C`. B and C use the same text as round 1. A is the
+current text, which now names the `changelog` CI check in `CLAUDE.md`.
+
+### Tasks
+
+- **T3, issue #265:** a one-row calibrated domain gives SE `NA`, and
+  `survey` gives 0. The prompt is the issue plus the owner's decision:
+  return 0. The issue also asks for the same check in the other
+  `*_mean_cell()` helpers.
+- **T4, issue #375:** on a `survey_collection`, 11 analysis functions
+  drop named arguments. A section of the issue that names the exact
+  fix is cut.
+- **T5, no issue:** a short chat request for `get_chisq_test(design, x,
+  group)`, the equivalent of `survey::svychisq()` (Rao-Scott F).
+
+Every prompt ends with the round 1 ending plus one sentence: nobody will
+answer questions, so the worker makes the decisions itself.
+
+### Rubric and rule
+
+- The rubric per task is the section 4 rubric, 10 points.
+- Probes: 13 blocks per task. Each probe must fail on the base commit in
+  at least 6 blocks (T3), 10 (T4) or 13 (T5), and pass 13 of 13 with
+  the reference fix. Oracle probes compare with an independent `survey`
+  run.
+- Score per replicate = T3 + T4 + T5 (0 to 30).
+- Keep B over C only if median(B) is at least median(C) + 3. Keep A over
+  B only if median(A) is at least median(B) + 3. Otherwise delete the
+  larger text set.
+- A hard failure is a red suite, a red `test-source-conventions.R`, or
+  `man/` out of sync. A hard failure in 2 of 3 replicates disqualifies a
+  condition. The changelog and `NEWS.md` checks still score points but no
+  longer disqualify: in round 1 they disqualified every condition, so
+  they gave no preference.
+- If every condition is disqualified, the medians decide.
+
+### Protocol changes
+
+- Budget per run $40 (round 1: $20), time cap 150 minutes (round 1: 90).
+- The run protocol is otherwise section 6, with the round 1 deviations:
+  clones, no global `CLAUDE.md`.
+
+### Scope of the decision
+
+No round 1 run used a skill or an agent. The tasks test text that helps
+one agent fix or build one thing in one headless session. They do not
+test workflows that the owner starts by name, such as `/merge-main` or
+`pipeline-ship`. Deleting those workflows is not decided by this eval.
