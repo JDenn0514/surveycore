@@ -16,7 +16,8 @@ restate its rule in prose.
 - `.claude/scripts/run-gates.sh`: document drift, tests, coverage, the
   warning count against `.claude/scripts/warning-baseline`, `R CMD check`.
 - `.github/workflows/lint.yaml`: `air` and `lintr` on changed files; PR base
-  branch, branch prefix and Conventional Commit title.
+  branch, branch prefix and Conventional Commit title; on PRs into
+  `develop`, a new `changelog/{type}-{slug}.md` and no `NEWS.md` change.
 
 ## Design rules
 

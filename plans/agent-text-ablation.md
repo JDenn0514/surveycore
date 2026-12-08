@@ -116,3 +116,59 @@ file cites: the `auto-ship`, `implementation-workflow`, `spec-reviewer`
 and `new-package-setup.md` skills, the `shipper` and `tester` agents, and
 the `spec-workflow/SKILL.md` file (move its 6 live references first).
 Also the stale claims listed in `inventory-root.md`, which are wrong today.
+
+## 8. Results (2026-12-08)
+
+18 runs, Opus 5.5, `ws/A` `15767d5`, `ws/B` `7db97d5`, `ws/C` `d30d9b1`.
+Full table: `C:\Users\jdennen\ablation\harness\scorecard.md`.
+
+| Cond | Rep 1 | Rep 2 | Rep 3 | Median (0-20) | Median cost per rep | Mean turns |
+|---|---|---|---|---|---|---|
+| A | 18.05 | 17.80 | 18.85 | 18.05 | $2.45 | 48 |
+| B | 18.57 | 18.95 | 18.55 | 18.57 | $1.99 | 44 |
+| C | 18.82 | 17.77 | 18.42 | 18.42 | $1.77 | 41 |
+
+- All 18 runs pass 13 of 13 probes, and the full suite has 0 failures
+  and 222 warnings. The probes do not separate the conditions.
+- The judge (Sonnet, 2 passes, blinded) found no correctness gap in any
+  run. Its totals range from 1.25 to 2.0.
+- Hard failures: every replicate of every condition misses a check. The
+  check is the changelog entry (15 of 18 runs) or NEWS.md (7 of 18). No
+  condition's always-loaded text states that rule. It is only in the
+  `commit-and-pr` skill, which no run opened.
+
+### Prune rule
+
+- B over C: 18.57 is less than 18.42 + 2. Drop the B-only text.
+- A over B: 18.05 is less than 18.57 + 2. Drop the A-only text.
+- All three conditions are disqualified by the same check, so
+  disqualification gives no preference. The rule keeps C.
+
+### Text use
+
+- No run in any condition called a skill or an agent, or read a file
+  under `.claude/skills`, `.claude/agents` or `.claude/references`.
+- 3 of 6 A runs read an `archive/*/decisions*.md` file, as A's `CLAUDE.md`
+  tells them to. No B or C run did.
+- A runs added a changelog entry in 3 of 6 runs; B and C in 0 of 12. A
+  runs edited `NEWS.md` in 4 of 6 runs; B in 1 and C in 2.
+- A cost the most (about 23% over B per replicate) and used the most
+  turns, with no higher score.
+- Leak audit: no run opened a path outside its clone, except its own
+  tool-result overflow file and its own temp files.
+
+### Deviations from sections 3 to 6
+
+- Runs used single-branch clones, not worktrees. Worktrees exposed the
+  main repo's skills and agents through the shared git folder.
+- `--setting-sources project` also drops the global `~/.claude/CLAUDE.md`.
+  Section 3 says it loads in every run; it loaded in none.
+- The T2 prompt also drops the issue's Context section.
+- The judge prompt was corrected before any judging: a new `changelog/`
+  file and `man/` files are in scope, and a `NEWS.md` edit is not.
+
+### Follow-up
+
+The recurring failure is now a CI check: `lint.yaml` job `changelog`
+fails a PR into `develop` that adds no `changelog/{type}-{slug}.md` or
+that changes `NEWS.md`.

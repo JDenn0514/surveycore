@@ -49,6 +49,34 @@ jobs:
           fi
           exit $status
 
+  changelog:
+    # A PR into develop adds one changelog/{type}-{slug}.md and leaves
+    # NEWS.md alone; /merge-main writes NEWS.md from those files.
+    if: github.base_ref == 'develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the changelog entry and NEWS.md
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          status=0
+          added=$(git diff --name-only --diff-filter=A "origin/$BASE...HEAD" \
+            | grep -E '^changelog/(feat|fix|docs|test|chore|refactor)-[^/]+\.md$' || true)
+          if [ -z "$added" ]; then
+            echo "::error::The PR adds no changelog/{type}-{slug}.md file. Add one; see .claude/skills/commit-and-pr/refs/changelog-workflow.md."
+            status=1
+          fi
+          if git diff --name-only "origin/$BASE...HEAD" | grep -qx 'NEWS.md'; then
+            echo "::error::The PR changes NEWS.md. Put the release note in the changelog entry; /merge-main writes NEWS.md."
+            status=1
+          fi
+          exit $status
+
   air:
     runs-on: ubuntu-latest
     timeout-minutes: 10
