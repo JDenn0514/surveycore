@@ -381,6 +381,29 @@ test_that("coef() on wide-format survey_corr throws surveycore_error_result_meth
   expect_snapshot(error = TRUE, coef(rcorr_wide))
 })
 
+test_that("coef() refuses a result that names two estimate columns", {
+  r <- get_result_ug()
+  sr <- attr(r, ".survey_result")
+  sr$estimate_cols <- c("mean", "se")
+  attr(r, ".survey_result") <- sr
+  expect_error(
+    coef(r),
+    class = "surveycore_error_result_method_unsupported"
+  )
+  expect_snapshot(error = TRUE, coef(r))
+})
+
+test_that("vcov() refuses a result that names two estimate columns", {
+  r <- get_result_ug()
+  sr <- attr(r, ".survey_result")
+  sr$estimate_cols <- c("mean", "se")
+  attr(r, ".survey_result") <- sr
+  expect_error(
+    vcov(r),
+    class = "surveycore_error_result_method_unsupported"
+  )
+})
+
 # ── 8. Warning paths ──────────────────────────────────────────────────────────
 
 test_that("vcov() on grouped quantiles emits surveycore_warning_vcov_incomplete", {
@@ -690,12 +713,13 @@ test_that("confint() with logical parm of correct length works", {
   expect_identical(rownames(ci), names(cf)[[1L]])
 })
 
-test_that("confint() with logical parm of wrong length throws stop()", {
+test_that("confint() refuses a logical parm of the wrong length", {
   r <- get_result_gr()
   expect_error(
     confint(r, parm = c(TRUE, FALSE)),
-    regexp = "logical 'parm' must have the same length"
+    class = "surveycore_error_parm_length_mismatch"
   )
+  expect_snapshot(error = TRUE, confint(r, parm = c(TRUE, FALSE)))
 })
 
 # ── §1.4 — df is Inf for replicate designs ────────────────────────────────────

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run all surveycore validation gates in order, log full output per gate,
 # and print one compact summary. Built for the leader: ONE foreground
-# call, one summary read, zero polling turns. A dead R CMD check shows as
-# PASS with "Status line missing"; read the Status: line in the gate 5 log.
+# call, one summary read, zero polling turns. A dead R CMD check (no
+# Status: line in its log) is a gate 5 FAIL.
 #
 # Usage:
 #   bash .claude/scripts/run-gates.sh <log-dir> [--skip-pkgdown] [--baseline]
@@ -36,6 +36,8 @@ mkdir -p "$LOGDIR"
 
 SUMMARY=""
 OVERALL=0
+# The expected test warning count: one integer, read by gate 2.
+WARNING_BASELINE_FILE="$(dirname "$0")/warning-baseline"
 
 row() { SUMMARY="${SUMMARY}${1}\n"; }
 
@@ -57,9 +59,12 @@ pass_gate() { # name note
 # NOT_CRAN=true: eleven test files carry a file-level skip_on_cran();
 # without the variable they skip and coverage reads low.
 #
-# The gate fails when a test fails, when covr did not run, or when the
-# package total is below 95%. It runs on every PR, also when no R/ file
-# changed.
+# The gate fails when a test fails, when covr did not run, when the
+# package total is below 95%, or when the warning count differs from the
+# integer in .claude/scripts/warning-baseline. A PR that adds a warning must
+# assert it with expect_warning(class = ), so the count stays the same; a
+# PR that removes a pre-existing warning updates the file. It runs on every
+# PR, also when no R/ file changed.
 #
 # The changed-file list feeds the per-file report only. The gates run
 # before the leader commits, so the list takes committed, uncommitted and
@@ -91,9 +96,11 @@ gate_test_covr() {
   changed=$(changed_r_files)
   NOT_CRAN=true CHANGED_R_FILES="$changed" \
     Rscript .claude/scripts/covr-report.R > "$log" 2>&1
-  local summary nfail pct nunc
+  local summary nfail nwarn baseline pct nunc
   summary=$(grep -E '^\[ FAIL [0-9]+' "$log" | tail -1)
   nfail=$(grep -oE '^TEST_FAILURES=[0-9]+' "$log" | tail -1 | cut -d= -f2)
+  nwarn=$(grep -oE 'TEST_WARNINGS=[0-9]+' "$log" | tail -1 | cut -d= -f2)
+  baseline=$(tr -d '[:space:]' < "$WARNING_BASELINE_FILE" 2>/dev/null)
   pct=$(grep -oE '^COVERAGE_PCT=[0-9.]+' "$log" | tail -1 | cut -d= -f2)
   nunc=$(grep -oE '^UNCOVERED_COUNT=[0-9]+' "$log" | tail -1 | cut -d= -f2)
   local detail="${summary}; coverage ${pct}%"
@@ -106,10 +113,16 @@ gate_test_covr() {
     fail_gate "$name" "$log" "no test result line found"
   elif [ "$nfail" != "0" ]; then
     fail_gate "$name" "$log" "$summary"
-  elif awk "BEGIN{exit !($pct >= 95)}"; then
-    pass_gate "$name" "$detail"
-  else
+  elif ! awk "BEGIN{exit !($pct >= 95)}"; then
     fail_gate "$name" "$log" "coverage ${pct}% is below the 95% floor; ${summary}"
+  elif ! printf '%s' "$baseline" | grep -qE '^[0-9]+$'; then
+    fail_gate "$name" "$WARNING_BASELINE_FILE" "warning baseline file is missing or not one integer"
+  elif [ -z "$nwarn" ]; then
+    fail_gate "$name" "$log" "no TEST_WARNINGS count found"
+  elif [ "$nwarn" != "$baseline" ]; then
+    fail_gate "$name" "$log" "${nwarn} test warnings, baseline is ${baseline} (.claude/scripts/warning-baseline); ${summary}"
+  else
+    pass_gate "$name" "${detail}; warnings ${nwarn} = baseline"
   fi
 }
 
@@ -177,10 +190,14 @@ else
     CHECKDIR=$(ls -dt ./*.Rcheck 2>/dev/null | head -1)
     [ -n "$CHECKDIR" ] && cp "$CHECKDIR/00check.log" "$LOGDIR/gate-5-00check.log" 2>/dev/null
     status_line=$(grep -E '^Status:' "$log" | tail -1)
-    if printf '%s' "$status_line" | grep -qE 'ERROR|WARNING'; then
+    # No Status: line means the check died before it finished (for example
+    # to the host's memory watchdog), so the gate cannot pass.
+    if [ -z "$status_line" ]; then
+      fail_gate "R CMD check --as-cran" "$log" "no Status: line — the check did not finish"
+    elif printf '%s' "$status_line" | grep -qE 'ERROR|WARNING'; then
       fail_gate "R CMD check --as-cran" "$LOGDIR/gate-5-00check.log" "$status_line"
     else
-      pass_gate "R CMD check --as-cran" "${status_line:-Status line missing — verify log} (NOTEs need review per pre-approved list)"
+      pass_gate "R CMD check --as-cran" "$status_line (NOTEs need review per pre-approved list)"
     fi
     [ -n "$CHECKDIR" ] && rm -rf "$CHECKDIR"
     rm -f "$TARBALL"
