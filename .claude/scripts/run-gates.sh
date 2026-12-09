@@ -34,6 +34,27 @@ for a in "$@"; do
 done
 mkdir -p "$LOGDIR"
 
+# One gate run per checkout. Two runs in the same tree delete each other's
+# tarball and knit the vignettes over each other; pandoc then fails with
+# error 322 (agent eval pilot, 2026-12-09). A Bash tool call that passes its
+# time limit goes on running in the background, so a second call can start
+# while the first still runs. The lock lives in the git dir, so it stays out
+# of the package and each worktree has its own. A lock whose process is gone
+# is stale and is taken over.
+LOCK="$(git rev-parse --absolute-git-dir 2>/dev/null || echo .git)/run-gates.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  holder="$(cat "$LOCK/pid" 2>/dev/null)"
+  if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
+    echo "run-gates: another gate run (pid $holder) is in progress in this checkout." >&2
+    echo "Wait for it to finish and read its summary. Do not start a second run." >&2
+    exit 2
+  fi
+  rm -rf "$LOCK"
+  mkdir "$LOCK" || { echo "run-gates: cannot take the lock $LOCK" >&2; exit 2; }
+fi
+echo $$ > "$LOCK/pid"
+trap 'rm -rf "$LOCK"' EXIT
+
 SUMMARY=""
 OVERALL=0
 # The expected test warning count: one integer, read by gate 2.
