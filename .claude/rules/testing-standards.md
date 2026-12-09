@@ -39,5 +39,3 @@ gate 2 fail below 95% line coverage and on any snapshot mismatch.
 - Real datasets are for numerical checks against a reference only.
 - Build edge-case data inline in the test. Never add a generator parameter
   for an edge case.
-
-Worked examples: `.claude/references/testing-detail.md`.

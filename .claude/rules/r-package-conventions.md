@@ -42,5 +42,3 @@ roxygen), gate 5 and CI (`R CMD check`, which also runs every example).
 
 Gate 5 runs `R CMD check --as-cran --no-manual --no-tests`; CI uses
 `--as-cran --no-manual`. Neither counts NOTEs, so read them.
-
-Worked examples: `.claude/references/r-package-detail.md`.

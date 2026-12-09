@@ -9,9 +9,11 @@ variance 1e-8, CI bounds 1e-6. A spec may fix another value with a reason.
 
 ## Test runs
 
-- Fast loop: `NOT_CRAN=false Rscript -e "testthat::test_local()"`. It skips
-  the 12 files with a file-level `skip_on_cran()`. `devtools::test()`
-  cannot skip them, because it forces `NOT_CRAN = "true"`.
+- Fast loop: `Rscript .claude/scripts/test-fast.R`. It leaves out the 12
+  files with a file-level `skip_on_cran()`. Do not use
+  `NOT_CRAN=false testthat::test_local()`: it deletes the snapshot files
+  of 4 of those files. `devtools::test()` runs all files, because it
+  forces `NOT_CRAN = "true"`.
 - Full run before a push or PR: `Rscript -e "devtools::test()"`.
 - `.claude/scripts/run-gates.sh` compares the warning count with
   `.claude/scripts/warning-baseline`. A new warning must be asserted with
@@ -93,5 +95,3 @@ haven's S3 methods from other namespaces for one call. It does not unload
 haven. Before a passing row counts as evidence, check that every generic on
 its failure path lost haven's method. A claim that code works "with haven
 not installed" is measured only in a library without haven.
-
-Worked examples: `.claude/references/testing-detail.md`.

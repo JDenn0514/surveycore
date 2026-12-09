@@ -35,5 +35,3 @@ do not restate it.
 - A new estimator, a variance formula, a moved default, or an attached
   paper: the `pipeline-spec` skill, then `pipeline-ship`.
 - A small direct fix or a CI failure: the `r-implement` skill.
-
-Examples: `.claude/references/github-strategy-detail.md`.

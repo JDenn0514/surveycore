@@ -60,5 +60,3 @@ cli::cli_abort(
 - Internal helpers are `.`-prefixed. Define a helper in the one file that
   uses it. Move it to `R/utils.R` in the PR that adds a second caller.
 - Use rlang patterns over `deparse()`.
-
-Worked examples: `.claude/references/code-style-detail.md`.

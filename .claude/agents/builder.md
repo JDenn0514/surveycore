@@ -21,9 +21,7 @@ reviewer reads your work after you.
 - The code and the tests in the repository.
 - On a BLOCK: the BLOCK body the leader sends.
 
-The project rules load on their own. When a rule's application is unclear,
-read `.claude/references/code-style-detail.md` or
-`.claude/references/r-package-detail.md`.
+The project rules load on their own.
 
 ## Writes
 
@@ -62,7 +60,7 @@ When an answer is "the spec does not say", emit a HOLD.
 Before you write `implementation.md`, run the fast suite once:
 
 ```bash
-NOT_CRAN=false Rscript -e "testthat::test_local()" > .test-fast.log 2>&1
+Rscript .claude/scripts/test-fast.R > .test-fast.log 2>&1
 tail -25 .test-fast.log
 ```
 

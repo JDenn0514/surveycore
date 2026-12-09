@@ -9,5 +9,3 @@ Use these as the tiebreaker, in this order.
    empty domains. Real survey data has them.
 5. Prefer the explicit form: class objects in `S7_inherits()`, named error
    classes, documented assumptions.
-
-Review checklist: `.claude/references/code-style-detail.md`.

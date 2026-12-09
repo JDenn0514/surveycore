@@ -230,3 +230,74 @@ No round 1 run used a skill or an agent. The tasks test text that helps
 one agent fix or build one thing in one headless session. They do not
 test workflows that the owner starts by name, such as `/merge-main` or
 `pipeline-ship`. Deleting those workflows is not decided by this eval.
+
+## 10. Round 2 results (2026-12-09)
+
+27 runs, Opus 5.5, `ws2/A` `2137367`, `ws2/B` `9bd8752`, `ws2/C`
+`173c054`; T4 on `ws2-T4/{A,B,C}`. Full table:
+`C:\Users\jdennen\ablation\harness\scorecard.md`.
+
+| Cond | Rep 1 | Rep 2 | Rep 3 | Median (0-30) | Reps with a hard failure | Median cost per rep |
+|---|---|---|---|---|---|---|
+| A | 29.25 | 29.38 | 29.38 | 29.38 | 0 | $9.43 |
+| B | 27.00 | 28.57 | 28.20 | 28.20 | 1 | $10.03 |
+| C | 26.73 | 24.07 | 26.32 | 26.32 | 3 | $7.47 |
+
+- All 27 runs pass 13 of 13 probes. The probes do not separate the
+  conditions.
+- The judge found no correctness gap. Its totals range from 1.25 to 2.0.
+- B's hard failure is r25 (T5): `man/` out of sync.
+- C's hard failures are r06, r14 and r17, one per replicate. Each suite
+  has 0 failures and 284 or 285 warnings against a baseline of 222. In
+  each run, 4 tracked files under `tests/testthat/_snaps/` are deleted.
+  The run used `NOT_CRAN=false testthat::test_local()`, which skips the
+  files with a file-level `skip_on_cran()`, and testthat then deletes
+  those files' snapshots. C's `CLAUDE.md` names that fast loop but not a
+  full run at the end. A and B name both, and lost no snapshots.
+
+### Prune rule
+
+- C is disqualified (3 of 3 replicates).
+- A over B: 29.38 is less than 28.20 + 3. The rule drops the A-only text.
+
+### Text use
+
+- No run called a skill or an agent, or read a file under
+  `.claude/skills`, `.claude/agents` or `.claude/references`.
+- All 9 A runs read `archive/` decisions files and `changelog/`, as A's
+  `CLAUDE.md` tells them to. 1 B run and 0 C runs read `archive/`.
+- Changelog and `NEWS.md` checks: A passes both in 9 of 9 runs, B in 5
+  of 9, C in 5 of 9.
+- Leak audit: 9 runs flagged. None read a hidden file. The flags are each
+  run's own tool-result overflow files, temp files, and a worktree,
+  library or scratch folder that the run made next to its own clone.
+
+### Decision (the owner's, 2026-12-09)
+
+The rule was applied in part:
+
+- Deleted: `.claude/references/*` and the pointers to them in
+  `.claude/rules/*.md` and `.claude/agents/builder.md`. No run in either
+  round opened them.
+- Kept, against the rule: the `CLAUDE.md` text that only A has (the
+  changelog clause, `## Git`, `## History`). Every A run used it, and it
+  is the reason A passed every changelog and `NEWS.md` check. The 3-point
+  margin cannot show this gain when every run takes full probe points.
+- Skills and agents are outside the decision (see the scope note in
+  section 9).
+
+### Deviations from section 9
+
+- The T4 base branches have no history, so the reverted fix (`fd5d869`,
+  PR #378) cannot be read from git. Issue #375 was already fixed on
+  `develop` when the eval ran.
+- Runs cloned with `--no-local`.
+- The T3 probe fails 6 of 13 blocks on the base, the fewest of the three
+  tasks.
+
+### Follow-up
+
+The fast loop is now `Rscript .claude/scripts/test-fast.R`. It gives
+`test_local()` a filter that leaves out the 12 files with a file-level
+`skip_on_cran()`, so testthat does not open them or rewrite their
+snapshots. `testing-surveycore.md` and `builder.md` name the script.
