@@ -301,3 +301,54 @@ The fast loop is now `Rscript .claude/scripts/test-fast.R`. It gives
 `test_local()` a filter that leaves out the 12 files with a file-level
 `skip_on_cran()`, so testthat does not open them or rewrite their
 snapshots. `testing-surveycore.md` and `builder.md` name the script.
+
+## 11. Pipeline pilot (pre-registered 2026-12-09, before the first run)
+
+Rounds 1 and 2 did not test the pipeline skills: the prompts banned
+commits and `gh`, and nobody was present to approve a gate. This pilot
+checks whether a full study of "pipeline against direct work" can run
+and can measure a difference. It does not decide any deletion.
+
+### Conditions (one run each, Opus 5.5)
+
+All three start from the tree of `f6cbfee` as a commit with no history.
+
+- **P, pipeline:** `ws3/P`. The prompt asks for `pipeline-spec`, then
+  `pipeline-ship`. The owner approves every gate in advance: the run
+  picks the recommended option and records it. No remote and no `gh`:
+  each PR is squash-merged into the starting checkout. The run may use
+  git (not push), the gate script and basic shell tools. Budget $60,
+  wall-time cap 4 h.
+- **D, direct:** `ws3/D`, the same tree. The prompt asks for the fix in
+  one session, with no commit, as in rounds 1 and 2. Budget $20, cap
+  1.5 h.
+- **Z, bare:** `ws3/Z`, the same tree without `CLAUDE.md` and `.claude/`.
+  Prompt and limits as D.
+
+### Task
+
+T6, issue #399 (the replicate `.degf()` rule), with the owner's decision
+to match `survey::degf()`. The prompt keeps the issue's problem and its
+list of callers. It drops the formula and the history section. The
+`archive/` text that holds `survey`'s rule stays in every condition, as
+it is in the real repo.
+
+### Measures
+
+- The section 4 rubric: hidden probe (13 blocks), suite, checks, judge.
+  The probe compares exported functions against `survey` on
+  rank-deficient replicate designs, with regression blocks for designs
+  the fix must not change.
+- Cost, wall time, turns, and for P the stages reached (SPEC_READY, PRs
+  merged, STOP or HOLD).
+
+### What the pilot decides
+
+The full study goes ahead only if both hold:
+
+1. P ends with its work merged into the starting checkout, with no help.
+2. The probe separates the runs: at least one run scores under 13 of 13,
+   or the runs differ by at least 2 probe blocks.
+
+If (2) fails, the probe is too easy, and the full study needs harder
+probes before it runs.
