@@ -3,11 +3,11 @@ name: pipeline-spec
 description: >
   Takes a surveycore request from NEW to SPEC_READY: comprehension, one
   spec.md with test scenarios and a PR map, methods review, one opus spec
-  review. Use when the user says "start planning", "pipeline it", "new
-  feature", "draft spec", "draft the plan", "implementation plan" or "build
-  the plan"; when a PR map needs review or its findings resolved; or when the
-  change carries a statistical decision — a new estimator, a variance formula,
-  a moved default, or an attached journal article.
+  review. Runs only when the user asks for it: "start planning", "pipeline
+  it", "draft spec", "draft the plan", "implementation plan" or "build the
+  plan", or when a PR map needs review or its findings resolved. A
+  statistical change without that request uses direct work plus one review
+  pass (.claude/rules/github-strategy.md).
 ---
 
 # Skill: pipeline-spec

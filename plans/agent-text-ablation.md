@@ -526,3 +526,21 @@ On #399, one review pass after direct work found the one statistical
 defect that the pipeline avoided, for 12% of the pipeline's cost. This is
 one task and one run of each; it does not show the result holds for
 other tasks.
+
+### Decision (2026-12-10)
+
+The user chose to make direct work plus one review pass the default for
+statistical changes. The full pipeline now runs only when the user asks for
+it. Changed files:
+
+- `.claude/rules/github-strategy.md`: "Which workflow" and the new section
+  "Direct work plus one review pass".
+- `.claude/skills/pipeline-spec/SKILL.md`: the description no longer
+  triggers on a statistical decision.
+- `.claude/skills/pipeline-simplified/SKILL.md`: a statistical change
+  switches to direct work plus review, not to `pipeline-spec`.
+
+The review brief adds one line that the tested brief (`T6R.md`) did not
+have: check `NA`, `Inf` and zero weights, empty domains and single-level
+groups. It targets D-2, which the tested review missed. That line is not
+tested.
