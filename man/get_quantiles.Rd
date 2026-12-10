@@ -44,7 +44,9 @@ are \strong{not} symmetric around the estimate. The t critical value takes
 its degrees of freedom from the rows each estimate uses: only PSUs and
 strata holding a row in the filtered domain, the group, and (with
 \code{na.rm = TRUE}) the non-missing values count, as \code{survey::degf()} does
-on the design \code{survey::svyquantile()} receives. \code{"deff"} is always \code{NA}
+on the design \code{survey::svyquantile()} receives. On a replicate design
+the df is the column rank of the replicate weights over those rows,
+minus one. \code{"deff"} is always \code{NA}
 for quantiles (no closed-form SRS SE). Default \code{"ci"}.}
 
 \item{conf_level}{Numeric scalar in (0, 1). Confidence level for Woodruff

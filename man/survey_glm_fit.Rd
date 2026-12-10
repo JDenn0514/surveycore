@@ -40,8 +40,11 @@ survey_glm_fit(
 \item{degf}{Raw design degrees of freedom (positive scalar). For
 \code{survey_taylor} designs (including SRS, which is absorbed into Taylor):
 number of PSUs minus number of strata, counting only those holding a row
-used in the fit. For \code{survey_replicate} designs: number of replicates
-minus one. For \code{survey_twophase}: phase-2 clusters minus phase-2
+used in the fit. For \code{survey_replicate} designs: the column rank of the
+replicate weights over the in-domain rows, minus one, as
+\code{survey::degf()} counts it. Rows with a missing value in the model still
+count, because \code{survey::svyglm()} takes \code{degf()} before it drops them.
+For \code{survey_twophase}: phase-2 clusters minus phase-2
 strata over the rows used in the fit, as \code{survey::degf()} counts it
 (each phase-2 row is a cluster when \code{ids2} is not set). For \code{survey_nonprob}: \code{Inf} (no design-based
 df). This is \emph{not} the residual degrees of freedom used for
