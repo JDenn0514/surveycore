@@ -312,7 +312,10 @@ get_t_test <- function(
     # the full data has more than 2 factor levels but the domain mask restricts
     # to 2 active levels — model.matrix does not drop levels automatically.
     design_g <- design
-    design_g@data[[SURVEYCORE_DOMAIN_COL]] <- active_mask
+    # The domain is the group, NA rows included: survey_glm() drops the rows
+    # with NA itself. A replicate design's df counts them, as
+    # survey::svyttest() does through svyglm() (#399).
+    design_g@data[[SURVEYCORE_DOMAIN_COL]] <- group_mask
     design_g@data[[by_name]] <- factor(
       design_g@data[[by_name]],
       levels = active_levels_here

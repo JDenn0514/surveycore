@@ -732,7 +732,85 @@ test_that(".degf() floors at 1 when the rows supplied hold one PSU", {
   expect_equal(.degf(d, rows = df$psu == "psu_1"), 1)
 })
 
-test_that(".degf() ignores the rows supplied for survey_replicate", {
+test_that(".degf() counts only the rows supplied for survey_replicate", {
+  # 3 rows hold at most rank 3 of the 5 replicate columns → 3 - 1 (#399)
+  df <- make_survey_data(
+    n = 100L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "replicate",
+    type = "brr",
+    seed = 11L
+  )
+  repwt_cols <- grep("^repwt_", names(df), value = TRUE)
+  d <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(repwt_cols),
+    type = "BRR"
+  )
+  rows <- seq_len(nrow(df)) <= 3L
+  expect_identical(
+    qr(as.matrix(df[rows, repwt_cols]), tol = 1e-5)$rank,
+    3L
+  )
+
+  expect_equal(.degf(d, rows = rows), 2)
+})
+
+test_that(".degf() subtracts a duplicated replicate column for survey_replicate", {
+  # 5 replicate columns plus a copy of the first → rank 5 → 5 - 1 (#399)
+  df <- make_survey_data(
+    n = 100L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "replicate",
+    type = "brr",
+    seed = 11L
+  )
+  df$repwt_dup <- df$repwt_1
+  repwt_cols <- grep("^repwt_", names(df), value = TRUE)
+  d <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(repwt_cols),
+    type = "BRR"
+  )
+  expect_identical(length(repwt_cols), 6L)
+
+  expect_equal(.degf(d), 4)
+})
+
+test_that(".degf() leaves out replicate columns with a non-finite weight", {
+  # qr() stops on NA and Inf. The variance drops a replicate whose estimate
+  # is NA and keeps every row, so the rank drops the column, not the row.
+  df <- make_survey_data(
+    n = 100L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "replicate",
+    type = "brr",
+    seed = 11L
+  )
+  repwt_cols <- grep("^repwt_", names(df), value = TRUE)
+  df$repwt_1[1L] <- NA_real_
+  df$repwt_2[2L] <- Inf
+  d <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(repwt_cols),
+    type = "BRR"
+  )
+  # Over all rows, repwt_1 and repwt_2 drop out → (R - 2) - 1
+  expect_equal(.degf(d), length(repwt_cols) - 3)
+  # Rows 3 onwards hold no non-finite weight → every column counts → R - 1
+  expect_equal(
+    .degf(d, rows = seq_len(nrow(df)) > 2L),
+    length(repwt_cols) - 1
+  )
+})
+
+test_that(".degf() floors at 1 when no row is supplied for survey_replicate", {
   df <- make_survey_data(
     n = 100L,
     n_psu = 10L,
@@ -749,10 +827,7 @@ test_that(".degf() ignores the rows supplied for survey_replicate", {
     type = "BRR"
   )
 
-  expect_equal(
-    .degf(d, rows = df$strata == "stratum_1"),
-    length(repwt_cols) - 1L
-  )
+  expect_equal(.degf(d, rows = rep(FALSE, nrow(df))), 1)
 })
 
 test_that(".degf() counts only the phase-2 rows supplied for survey_twophase", {

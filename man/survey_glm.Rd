@@ -91,7 +91,10 @@ that fires for every survey-weighted binomial model.
 estimation uses the full design for correct design-based SEs. The design
 degrees of freedom count only the PSUs and strata holding a row used in
 the fit (in the domain and not dropped by \code{na.action}), matching
-\code{survey::svyglm()} on a \code{subset()} design.
+\code{survey::svyglm()} on a \code{subset()} design. On a replicate design they are
+the column rank of the replicate weights over the domain rows, minus one.
+Rows that \code{na.action} drops still count there, because \code{survey::svyglm()}
+takes \code{survey::degf()} before it drops them.
 
 \strong{Multinomial response:} \code{cbind()} on the LHS of \code{formula} is not
 supported. Multinomial logistic regression is deferred to a later phase.
