@@ -799,3 +799,24 @@ estimate, is left out of p-value adjustment, and gets an `NA` `pct_change`.
 | # | Function | Condition | Level | Error Class | cli Message Template |
 |---|---|---|---|---|---|
 | DN-1 | `get_diffs()` | One or more comparison rows carry an `NA` estimate. Raised once per call, naming each affected level once | WARN | `surveycore_warning_diffs_na_estimate` | `"!" = "The difference for treatment level{?s} {.val {na_est_levels}} could not be estimated and is reported as {.code NA}.", "i" = "Rows with an {.code NA} estimate are excluded from p-value adjustment and have an {.code NA} percentage change."` |
+
+### reject-nonfinite-repweights rows (2026-12-10)
+
+Issue #399 follow-up. A `survey_replicate` or `survey_nonprob` design accepted
+`NA`, `NaN`, `Inf` and `-Inf` replicate weights, so every later function had
+to defend against them; `survey::svrepdesign()` refuses all four. The check is
+Layer 1, so it runs on every route that builds or writes a design:
+`as_survey_replicate()`, `as_survey_nonprob()`, `from_svydesign()` and a
+property write. It reads only the replicate weight columns that exist in
+`@data` and are numeric; the existence and numeric checks keep their own
+classes and run first. A zero replicate weight stays valid. This row reverses
+the `NA` pass-through that `from_svydesign()` had under
+`archive/svydesign-replicate-bridge/`.
+
+**Variable bindings.** `{bad_cols}` = the replicate weight columns that hold
+at least one non-finite value; `{n_bad}` = the number of non-finite values
+across those columns.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| NF-1 | S7 validators (`survey_replicate`, `survey_nonprob`) | A replicate weight column that exists in `@data` and is numeric holds a value for which `is.finite()` is `FALSE`: `NA`, `NaN`, `Inf` or `-Inf` | ERROR | `surveycore_error_repweights_nonfinite` | `"x" = "Replicate weight {cli::qty(length(bad_cols))}column{?s} {.field {bad_cols}} {?has/have} {n_bad} non-finite value{?s}.", "i" = "Replicate weights must be finite: no NA, NaN, Inf or -Inf."` |

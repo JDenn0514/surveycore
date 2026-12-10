@@ -30,7 +30,8 @@ nonresponse sets some weights to 0.}
 
 \item{repweights}{<\code{\link[tidyselect:language]{tidy-select}}> Replicate weight
 columns (bootstrap or jackknife; at least 2). Each column must be numeric
-and represents one set of calibrated weights re-estimated on one replicate
+and finite (no \code{NA}, \code{NaN}, \code{Inf} or \code{-Inf}; \code{0} is allowed), and
+represents one set of calibrated weights re-estimated on one replicate
 draw (calibration already applied within each replicate). Supply \code{NULL}
 (the default) to use SRS-based variance approximation. See \code{type} for
 supported replicate schemes.}

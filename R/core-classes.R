@@ -16,6 +16,49 @@
 #
 # Error classes match plans/error-messages.md exactly.
 
+# ── .validate_repweights_finite() ────────────────────────────────────────────
+#
+# Layer 1 check shared by the survey_replicate and survey_nonprob validators.
+# Raises surveycore_error_repweights_nonfinite when any replicate weight
+# column holds NA, NaN, Inf or -Inf. It reads only the columns that exist in
+# `data` and are numeric: the existence and numeric checks keep their own
+# error classes and run first. A zero replicate weight is valid (a jackknife
+# replicate sets the dropped PSU's weight to 0).
+#
+# @param data           The design's @data frame.
+# @param repweights_vars Character vector of replicate weight column names,
+#   or NULL.
+# @return invisible(TRUE) when every value is finite.
+# @noRd
+.validate_repweights_finite <- function(data, repweights_vars) {
+  rw_vars <- intersect(repweights_vars, names(data))
+  rw_vars <- rw_vars[vapply(
+    rw_vars,
+    function(v) is.numeric(data[[v]]),
+    logical(1L)
+  )]
+  n_nonfinite <- vapply(
+    rw_vars,
+    function(v) sum(!is.finite(data[[v]])),
+    integer(1L)
+  )
+  bad_cols <- rw_vars[n_nonfinite > 0L]
+  if (length(bad_cols) > 0L) {
+    n_bad <- sum(n_nonfinite)
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "Replicate weight {cli::qty(length(bad_cols))}column{?s} ",
+          "{.field {bad_cols}} {?has/have} {n_bad} non-finite value{?s}."
+        ),
+        "i" = "Replicate weights must be finite: no NA, NaN, Inf or -Inf."
+      ),
+      class = "surveycore_error_repweights_nonfinite"
+    )
+  }
+  invisible(TRUE)
+}
+
 # ── survey_metadata ───────────────────────────────────────────────────────────
 
 #' Survey Metadata Container
@@ -773,6 +816,9 @@ survey_replicate <- S7::new_class(
       }
     }
 
+    # ── Replicate weight values must be finite ───────────────────────────────
+    .validate_repweights_finite(self@data, repweights_vars)
+
     # ── FPC record keys (issue #320) ─────────────────────────────────────────
     # [[ ]] reads a missing key as NULL: a design saved before #320, or one
     # built here without the keys, records no FPC application and is valid.
@@ -1428,6 +1474,9 @@ survey_nonprob <- S7::new_class(
         )
       }
     }
+
+    # ── Replicate weight values must be finite ───────────────────────────────
+    .validate_repweights_finite(self@data, self@variables$repweights)
 
     NULL
   }
