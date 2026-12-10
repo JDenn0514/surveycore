@@ -91,13 +91,6 @@ cell_golden_cols <- function(df) {
       type = "brr",
       seed = 103L
     ),
-    rep10 = make_survey_data(
-      n = 300L,
-      n_psu = 20L,
-      design = "replicate",
-      type = "brr",
-      seed = 104L
-    ),
     tph = make_survey_data(
       n = 500L,
       n_psu = 50L,
@@ -148,10 +141,6 @@ cell_golden_cols <- function(df) {
     weights = wt,
     repweights = tidyselect::starts_with("repwt_")
   )
-}
-
-.cg_first_row <- function(df, g) {
-  which(df$group == g)[[1L]]
 }
 
 .cg_gss <- function() {
@@ -261,54 +250,21 @@ cell_golden_design <- function(name) {
       )
     },
     rep = .cg_replicate(.cg_frame("rep")),
-    rep_na = {
-      df <- .cg_frame("rep")
-      df$repwt_3[[.cg_first_row(df, "B")]] <- NA
-      .cg_replicate(df)
-    },
-    rep_inf = {
-      df <- .cg_frame("rep")
-      df$repwt_3[[.cg_first_row(df, "B")]] <- Inf
-      .cg_replicate(df)
-    },
     rep_zero = {
       df <- .cg_frame("rep")
       df$repwt_3[df$group == "B"] <- 0
       .cg_replicate(df)
     },
-    rep_allna = {
+    # Every replicate weight is 0 on every group B row, so each replicate
+    # estimate for a group B cell divides 0 by 0. No golden scenario uses it.
+    rep_allzero = {
       df <- .cg_frame("rep")
-      b1 <- .cg_first_row(df, "B")
       for (col in grep("^repwt_", names(df), value = TRUE)) {
-        df[[col]][[b1]] <- NA
+        df[[col]][df$group == "B"] <- 0
       }
       .cg_replicate(df)
     },
-    rep_allna_dom = {
-      df <- .cg_frame("rep")
-      a1 <- .cg_first_row(df, "A")
-      for (col in grep("^repwt_", names(df), value = TRUE)) {
-        df[[col]][[a1]] <- NA
-      }
-      .testhelper_mark_domain(.cg_replicate(df), seq_len(nrow(df)) != a1)
-    },
     np_rep = .cg_np_replicate(.cg_frame("rep")),
-    np_rep_na = {
-      df <- .cg_frame("rep")
-      df$repwt_3[[.cg_first_row(df, "B")]] <- NA
-      .cg_np_replicate(df)
-    },
-    np_rep10_na = {
-      df <- .cg_frame("rep10")
-      df$repwt_3[[.cg_first_row(df, "A")]] <- NA
-      .cg_np_replicate(df)
-    },
-    np_rep10_na_dom = {
-      df <- .cg_frame("rep10")
-      a1 <- .cg_first_row(df, "A")
-      df$repwt_3[[a1]] <- NA
-      .testhelper_mark_domain(.cg_np_replicate(df), seq_len(nrow(df)) != a1)
-    },
     np_srs = as_survey_nonprob(.cg_frame("tay"), weights = wt),
     tph = as_survey_twophase(
       .cg_taylor(.cg_frame("tph")),
@@ -500,7 +456,7 @@ expect_groups_match_domain <- function(
 }
 
 # ------------------------------------------------------------------------------
-# Scenario catalogue (261 scenarios)
+# Scenario catalogue (246 scenarios)
 # ------------------------------------------------------------------------------
 
 # Runs fn on the named design with the standard options.
@@ -608,15 +564,8 @@ cell_golden_scenarios <- function() {
     "freqs/gss_multi" = function() {
       .cg_std(get_freqs, "gss", c(partyid, happy))
     },
-    "freqs/rep_na" = function() .cg_std(get_freqs, "rep_na", f5, group = group),
-    "freqs/rep_inf" = function() {
-      .cg_std(get_freqs, "rep_inf", f5, group = group)
-    },
     "freqs/rep_zero" = function() {
       .cg_std(get_freqs, "rep_zero", f5, group = group)
-    },
-    "freqs/np_rep_na" = function() {
-      .cg_std(get_freqs, "np_rep_na", f5, group = group)
     },
     "freqs/lab_broom" = function() {
       .cg_std(
@@ -632,9 +581,6 @@ cell_golden_scenarios <- function() {
     # The plan lists these as noisy; cell_golden_noisy records which warn.
     "freqs/np_srs" = function() .cg_std(get_freqs, "np_srs", y3),
     "freqs/single" = function() .cg_std(get_freqs, "tay", f5, group = single),
-    "freqs/np_rep10_na_dom" = function() {
-      .cg_std(get_freqs, "np_rep10_na_dom", y3)
-    },
     "freqs/tay_empty_dom" = function() .cg_std(get_freqs, "tay_empty_dom", f5)
   )
 }
@@ -683,10 +629,6 @@ cell_golden_scenarios <- function() {
     "means/tay_empty_dom" = function() .cg_std(get_means, "tay_empty_dom", y1),
     "means/tay_group_na" = function() {
       .cg_std(get_means, "tay", y1, group = group_na, na.rm = FALSE)
-    },
-    "means/rep_na" = function() .cg_std(get_means, "rep_na", y1, group = group),
-    "means/rep_inf" = function() {
-      .cg_std(get_means, "rep_inf", y1, group = group)
     },
     "means/rep_y1_inf" = function() {
       .cg_std(get_means, "rep", y1_inf, group = group)
@@ -758,12 +700,6 @@ cell_golden_scenarios <- function() {
     "totals/tay_empty_dom" = function() {
       .cg_std(get_totals, "tay_empty_dom", y1)
     },
-    "totals/rep_na" = function() {
-      .cg_std(get_totals, "rep_na", y1, group = group)
-    },
-    "totals/rep_inf" = function() {
-      .cg_std(get_totals, "rep_inf", y1, group = group)
-    },
     "totals/infwt" = function() .cg_std(get_totals, "infwt", y1),
     # The plan lists these as noisy; cell_golden_noisy records which warn.
     "totals/np_srs" = function() {
@@ -784,10 +720,7 @@ cell_golden_scenarios <- function() {
         min_cell_n = 1000L
       )
     },
-    "totals/tay_allna" = function() .cg_std(get_totals, "tay", y_allna),
-    "totals/np_rep10_na_dom" = function() {
-      .cg_std(get_totals, "np_rep10_na_dom", y1)
-    }
+    "totals/tay_allna" = function() .cg_std(get_totals, "tay", y_allna)
   )
 }
 
@@ -838,9 +771,6 @@ cell_golden_scenarios <- function() {
     "variance/nawt_out" = function() {
       .cg_std(get_variance, "nawt_out", y2_a_na, group = group)
     },
-    "variance/rep_na" = function() {
-      .cg_std(get_variance, "rep_na", c(y1, y2), group = group)
-    },
     "variance/blk65_inf" = function() {
       .cg_std(get_variance, "tay", y1_inf65, group = g65)
     },
@@ -866,9 +796,6 @@ cell_golden_scenarios <- function() {
     "variance/tay_allna" = function() .cg_std(get_variance, "tay", y_allna),
     "variance/tay_one" = function() {
       .cg_std(get_variance, "tay", y1, group = g_one)
-    },
-    "variance/np_rep10_na" = function() {
-      .cg_std(get_variance, "np_rep10_na", y1, group = group)
     },
     "variance/blk65_gap" = function() {
       .cg_std(get_variance, "tay", y1_gap, group = g65)
@@ -927,9 +854,6 @@ cell_golden_scenarios <- function() {
     "covariance/nawt_out" = function() {
       .cg_std(get_covariance, "nawt_out", c(y2_a_na, y1), group = group)
     },
-    "covariance/rep_na" = function() {
-      .cg_std(get_covariance, "rep_na", c(y1, y2), group = group)
-    },
     "covariance/blk16" = function() {
       .cg_std(get_covariance, "tay", c(y1, y2), group = g16)
     },
@@ -977,9 +901,6 @@ cell_golden_scenarios <- function() {
     },
     "covariance/tay_one" = function() {
       .cg_std(get_covariance, "tay", c(y1, y2), group = g_one)
-    },
-    "covariance/np_rep10_na" = function() {
-      .cg_std(get_covariance, "np_rep10_na", c(y1, y2), group = group)
     }
   )
 }
@@ -1016,9 +937,6 @@ cell_golden_scenarios <- function() {
       .cg_std(get_ratios, "tay_empty_dom", y3, y1)
     },
     "ratios/tay_allna" = function() .cg_std(get_ratios, "tay", y_allna, y1),
-    "ratios/rep_na" = function() {
-      .cg_std(get_ratios, "rep_na", y3, y1, group = group)
-    },
     "ratios/blk16" = function() .cg_std(get_ratios, "tay", y3, y1, group = g16),
     "ratios/blk17" = function() .cg_std(get_ratios, "tay", y3, y1, group = g17),
     "ratios/blk32" = function() .cg_std(get_ratios, "tay", y3, y1, group = g32),
@@ -1047,9 +965,6 @@ cell_golden_scenarios <- function() {
         n_weighted = TRUE,
         min_cell_n = 1000L
       )
-    },
-    "ratios/np_rep10_na_dom" = function() {
-      .cg_std(get_ratios, "np_rep10_na_dom", y3, y1)
     }
   )
 }
@@ -1120,10 +1035,6 @@ cell_golden_noisy <- list(
   "covariance/tay_fail" = c("surveycore_warning_cv_undefined"),
   "freqs/np_srs" = c("surveycore_warning_nonprob_srs_fallback"),
   "freqs/single" = c("surveycore_warning_single_level"),
-  "freqs/np_rep10_na_dom" = c(
-    "surveycore_warning_domain_replicates_na",
-    "surveycore_warning_domain_replicates_na"
-  ),
   "freqs/tay_empty_dom" = c("surveycore_warning_all_na_freqs"),
   "means/np_srs" = c("surveycore_warning_nonprob_srs_fallback"),
   "means/single" = c("surveycore_warning_single_level"),
@@ -1136,7 +1047,6 @@ cell_golden_noisy <- list(
   "totals/single" = c("surveycore_warning_single_level"),
   "totals/zero_combos" = c("surveycore_warning_single_level"),
   "totals/small_cell" = c("surveycore_warning_small_cell"),
-  "totals/np_rep10_na_dom" = c("surveycore_warning_domain_replicates_na"),
   "variance/tay_c_na" = c("surveycore_warning_variance_all_na"),
   "variance/np_srs" = c("surveycore_warning_nonprob_srs_fallback"),
   "variance/single" = c("surveycore_warning_single_level"),
@@ -1144,7 +1054,6 @@ cell_golden_noisy <- list(
   "variance/small_cell" = c("surveycore_warning_small_cell"),
   "variance/tay_allna" = c("surveycore_warning_variance_all_na"),
   "variance/tay_one" = c("surveycore_warning_variance_insufficient_n"),
-  "variance/np_rep10_na" = c("surveycore_warning_domain_replicates_na"),
   "variance/blk65_gap" = c("surveycore_warning_variance_insufficient_n"),
   "covariance/tay_ungrouped" = c("surveycore_warning_cv_undefined"),
   "covariance/tay_full" = c("surveycore_warning_cv_undefined"),
@@ -1158,7 +1067,6 @@ cell_golden_noisy <- list(
   "covariance/gss" = c("surveycore_warning_cv_undefined"),
   "covariance/tay_y1_inf" = c("surveycore_warning_cv_undefined"),
   "covariance/nawt_out" = c("surveycore_warning_cv_undefined"),
-  "covariance/rep_na" = c("surveycore_warning_cv_undefined"),
   "covariance/blk16" = c("surveycore_warning_cv_undefined"),
   "covariance/blk17" = c("surveycore_warning_cv_undefined"),
   "covariance/blk32" = c("surveycore_warning_cv_undefined"),
@@ -1175,19 +1083,11 @@ cell_golden_noisy <- list(
   ),
   "covariance/tay_allna" = c("surveycore_warning_covariance_all_na"),
   "covariance/tay_one" = c("surveycore_warning_covariance_insufficient_n"),
-  "covariance/np_rep10_na" = c(
-    "surveycore_warning_domain_replicates_na",
-    "surveycore_warning_cv_undefined"
-  ),
   "ratios/blk64" = c("surveycore_warning_cv_undefined"),
   "ratios/blk65" = c("surveycore_warning_cv_undefined"),
   "ratios/blk65_na" = c("surveycore_warning_cv_undefined"),
   "ratios/np_srs" = c("surveycore_warning_nonprob_srs_fallback"),
   "ratios/single" = c("surveycore_warning_single_level"),
   "ratios/zero_combos" = c("surveycore_warning_single_level"),
-  "ratios/small_cell" = c("surveycore_warning_small_cell"),
-  "ratios/np_rep10_na_dom" = c(
-    "surveycore_warning_domain_replicates_na",
-    "surveycore_warning_domain_replicates_na"
-  )
+  "ratios/small_cell" = c("surveycore_warning_small_cell")
 )

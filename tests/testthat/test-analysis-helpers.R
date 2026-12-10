@@ -784,6 +784,9 @@ test_that(".degf() subtracts a duplicated replicate column for survey_replicate"
 test_that(".degf() leaves out replicate columns with a non-finite weight", {
   # qr() stops on NA and Inf. The variance drops a replicate whose estimate
   # is NA and keeps every row, so the rank drops the column, not the row.
+  # The class validator refuses a non-finite replicate weight, but a design
+  # saved before that check and read back with readRDS() skips the
+  # validator. attr<- writes the property the same way, past the validator.
   df <- make_survey_data(
     n = 100L,
     n_psu = 10L,
@@ -793,14 +796,17 @@ test_that(".degf() leaves out replicate columns with a non-finite weight", {
     seed = 11L
   )
   repwt_cols <- grep("^repwt_", names(df), value = TRUE)
-  df$repwt_1[1L] <- NA_real_
-  df$repwt_2[2L] <- Inf
   d <- as_survey_replicate(
     df,
     weights = wt,
     repweights = tidyselect::all_of(repwt_cols),
     type = "BRR"
   )
+  bad <- d@data
+  bad$repwt_1[1L] <- NA_real_
+  bad$repwt_2[2L] <- Inf
+  attr(d, "data") <- bad
+  expect_identical(sum(!is.finite(as.matrix(d@data[repwt_cols]))), 2L)
   # Over all rows, repwt_1 and repwt_2 drop out → (R - 2) - 1
   expect_equal(.degf(d), length(repwt_cols) - 3)
   # Rows 3 onwards hold no non-finite weight → every column counts → R - 1

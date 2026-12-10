@@ -1587,11 +1587,15 @@ test_that("from_svydesign() keeps genuine zeros on JK1 and JKn conversions", {
   }
 })
 
-# R-15. An NA in the replicate matrix passes through unchanged (§III.6).
+# R-15. An NA in the replicate matrix is refused. §III.6 of the
+#       svydesign-replicate-bridge spec once passed it through unchanged;
+#       the reject-nonfinite-repweights change (2026-12-10) reverses that
+#       row: the survey_replicate validator refuses a non-finite replicate
+#       weight on every route, and from_svydesign() builds through it.
 #       survey::svrepdesign() refuses an NA at construction — "Missing values
 #       not allowed in 'repweights'" — so the only way to hold one is to put
 #       it on the built object. The route reads the field, not the call.
-test_that("from_svydesign() keeps an NA in the replicate matrix", {
+test_that("from_svydesign() refuses an NA in the replicate matrix", {
   skip_if_not_installed("survey")
   set.seed(205L)
   n <- 24L
@@ -1612,23 +1616,17 @@ test_that("from_svydesign() keeps an NA in the replicate matrix", {
   expect_false(isTRUE(sv$combined.weights))
   expect_identical(sum(is.na(as.matrix(sv$repweights))), 1L)
 
-  d <- from_svydesign(sv)
-  first <- d@data[[d@variables$repweights[[1L]]]]
-
-  expect_true(is.na(first[[2L]]))
-  expect_identical(sum(is.na(first)), 1L)
-  # Every other row of that column still folded in.
-  expect_equal(
-    first[-2L],
-    as.numeric(rep_mat[-2L, 1L]) * as.numeric(sv$pweights)[-2L],
-    tolerance = 1e-12
+  expect_error(
+    from_svydesign(sv),
+    class = "surveycore_error_repweights_nonfinite"
   )
 })
 
 # R-16. A negative replicate weight is preserved, not rejected and not
 #       rescaled (§III.4, §III.6). Some calibrated replicate files carry them.
-#       The survey_replicate validator checks each replicate column for
-#       numeric only; the positivity check covers the base weight alone.
+#       The survey_replicate validator checks each replicate column for a
+#       numeric type and finite values only; the positivity check covers the
+#       base weight alone.
 test_that("from_svydesign() preserves a negative replicate weight", {
   skip_if_not_installed("survey")
   set.seed(206L)
