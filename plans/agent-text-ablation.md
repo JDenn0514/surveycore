@@ -503,3 +503,26 @@ or defect. The session does not edit code.
 
 If the review catches D-1, "direct work plus one review pass" matches what
 the pipeline added on #399 at a fraction of its cost.
+
+### Review-pass result (2026-12-10)
+
+Run rv01: $1.71, 8 min, report in `runs/rv01/REVIEW.md`.
+
+- **Caught D-1.** Its one defect: `get_t_test()` and `get_pairwise()` on a
+  replicate design with missing outcomes use a smaller df than
+  `svyttest()`, because `get_t_test()` passes the complete-case rows as
+  the domain. It names the lines and gives R evidence.
+- **Missed D-2** (the `Inf` replicate weight).
+- It checked and confirmed the rank rule, subsets, `na.rm`,
+  `survey_glm()` domains, `get_diffs()` and `get_corr()`.
+
+| Approach | Cost | Wall time | Statistical defects left |
+|---|---|---|---|
+| P, pipeline | $38.00 | 3 h 54 min | 0 (plus P-1, low severity) |
+| D plus one review pass | $4.60 | 24 min | 0 found by the review; D-2 not found |
+| D, direct | $2.89 | 16 min | 1 (D-1) |
+
+On #399, one review pass after direct work found the one statistical
+defect that the pipeline avoided, for 12% of the pipeline's cost. This is
+one task and one run of each; it does not show the result holds for
+other tasks.
