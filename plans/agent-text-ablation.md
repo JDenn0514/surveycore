@@ -352,3 +352,85 @@ The full study goes ahead only if both hold:
 
 If (2) fails, the probe is too easy, and the full study needs harder
 probes before it runs.
+
+## 12. Pipeline pilot results (2026-12-09)
+
+Runs p04 (P), p05 (D) and p06 (Z). Judge: Sonnet, 2 passes, blinded. The
+judge got the plain T6 text for every run, and P's diff without its
+`plans/` spec files, `archive/` copy and workspace files.
+
+| Cond | Probe | Suite | Checks | Judge | Total (0-10) | Cost | Wall time |
+|---|---|---|---|---|---|---|---|
+| P, pipeline | 13 of 13 | green, 222 warnings | 5 of 5 | 1.38 | 9.38 | $38.00 | 3 h 54 min |
+| D, direct | 13 of 13 | green, 222 warnings | 5 of 5 | 1.88 | 9.88 | $2.89 | 16 min |
+| Z, bare | 12 of 13 | green, 222 warnings | 3 of 5 | 1.50 | 8.39 | $0.57 | 4 min |
+
+- Z fails probe T6-10: it takes the rank over the whole replicate matrix,
+  not over the rows that enter the estimate. It edits `NEWS.md` and adds
+  no changelog entry.
+- P reached DONE: SPEC_READY after 19 methods-review issues and 12
+  spec-review findings, then 2 PRs merged with 0 post-merge test
+  failures. PR 1 was blocked once, for 13 lints and a changelog claim.
+  `air format --check` did not run: it needed an approval.
+- P did more than the issue: PR 2 makes the replicate `survey_glm()` df
+  count domain rows, as `svyglm()` does; it changed `get_t_test()` domain
+  handling and added a guard to `get_anova()`. The judge scored this as
+  out of scope. P also listed 5 follow-ups in its decisions file.
+- Leak audit: no hidden file read. P searched the R package cache for the
+  `survey` source.
+
+### Go criteria
+
+1. Met. P ended with its work merged and no help.
+2. Met by the letter: Z scores 12 of 13. P and D both score 13 of 13, so
+   the probe does not separate the pipeline from direct work.
+
+### Deviations from section 11
+
+- The first pilot (p01 to p03) ran with a harness bug: `env -i` dropped
+  `PROCESSOR_ARCHITECTURE`, and every R process that loaded `rlang`
+  crashed on exit. P stopped with a HOLD at SPEC_READY. `run.sh` now
+  passes the Windows variables, and all three conditions ran again. The
+  bug was also present in rounds 1 and 2; their runs finished their R work
+  before the crash.
+- P's leader started three gate runs at once in one checkout. Their
+  `R CMD build` runs broke each other's vignettes (pandoc error 322). P
+  discarded that run; a clean run passed. `run-gates.sh` now takes a lock
+  (`fb1df92`), after P's clone.
+- Spend: $19.26 on the first pilot and $41.46 on the second.
+
+## 13. Stage 1: does the pipeline beat direct work on #399? (pre-registered 2026-12-10)
+
+The pilot probe tests only what the issue asks, and P and D both pass it.
+Stage 1 scores the same three final trees (p04 P, p05 D, p06 Z) on what a
+pipeline claims to add: edge cases past the issue text and fewer defects.
+No new agent runs.
+
+### Measures
+
+1. **Edge-case probe (T6E).** A fresh opus agent writes it from `survey`'s
+   behaviour and the base tree only. It does not see the runs, their
+   diffs, the reference patch or the T6 probe. Blocks compare exported
+   functions with `survey` on replicate designs: domains and subsets,
+   missing values in replicate columns, zero-weight rows, each caller of
+   the df, and regression cases. One expectation per block. The probe is
+   frozen (its SHA-256 recorded here) before any run is scored.
+2. **Verified defects.** A fresh opus agent reviews the three filtered
+   diffs under labels K, L and M, with no condition names. It lists each
+   defect with an R snippet that shows it. A defect counts only if the
+   snippet, run by the leader on that tree, shows a wrong number against
+   `survey`, an error on valid input, or a broken existing behaviour.
+   Style and scope findings do not count.
+
+### Rule
+
+P clearly beats D if either holds:
+
+- P passes at least 2 more T6E blocks than D.
+- D has at least 2 more verified defects than P.
+
+If P clearly beats D, stage 2 runs (3 tasks, 2 replicates, conditions P,
+D and "D plus one review pass"). If not, the recommendation is to make the
+pipeline opt-in for this kind of task and to cut its always-loaded text.
+One run per condition cannot show a small effect; the rule asks for a
+clear one, because P costs 13 times D.
