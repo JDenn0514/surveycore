@@ -34,8 +34,11 @@
 #' @param degf Raw design degrees of freedom (positive scalar). For
 #'   `survey_taylor` designs (including SRS, which is absorbed into Taylor):
 #'   number of PSUs minus number of strata, counting only those holding a row
-#'   used in the fit. For `survey_replicate` designs: number of replicates
-#'   minus one. For `survey_twophase`: phase-2 clusters minus phase-2
+#'   used in the fit. For `survey_replicate` designs: the column rank of the
+#'   replicate weights over the in-domain rows, minus one, as
+#'   `survey::degf()` counts it. Rows with a missing value in the model still
+#'   count, because `survey::svyglm()` takes `degf()` before it drops them.
+#'   For `survey_twophase`: phase-2 clusters minus phase-2
 #'   strata over the rows used in the fit, as `survey::degf()` counts it
 #'   (each phase-2 row is a cluster when `ids2` is not set). For `survey_nonprob`: `Inf` (no design-based
 #'   df). This is *not* the residual degrees of freedom used for
@@ -487,9 +490,11 @@ survey_glm_fit <- S7::new_class(
 #
 # @param design     Survey design object.
 # @param n_coef     Total coefficients p (including intercept).
-# @param rows       Logical, full length: the rows used in the fit. The df
-#                   counts only their PSUs and strata, as survey::svyglm()
-#                   takes degf() of the subset, complete-case design (#326).
+# @param rows       Logical, full length: the rows the df counts. For a
+#                   Taylor or two-phase design these are the rows used in the
+#                   fit, as survey::svyglm() takes degf() of the subset,
+#                   complete-case design (#326). For a replicate design they
+#                   are the in-domain rows before the NA drop (#399).
 # @return Numeric(1): max(1, .degf(design, rows)); the residual df
 #   .degf(design, rows) - (p - 1) is clamped in .glm_confint().
 #' @noRd
@@ -583,7 +588,10 @@ survey_glm_fit <- S7::new_class(
 #' estimation uses the full design for correct design-based SEs. The design
 #' degrees of freedom count only the PSUs and strata holding a row used in
 #' the fit (in the domain and not dropped by `na.action`), matching
-#' `survey::svyglm()` on a `subset()` design.
+#' `survey::svyglm()` on a `subset()` design. On a replicate design they are
+#' the column rank of the replicate weights over the domain rows, minus one.
+#' Rows that `na.action` drops still count there, because `survey::svyglm()`
+#' takes `survey::degf()` before it drops them.
 #'
 #' **Multinomial response:** `cbind()` on the LHS of `formula` is not
 #' supported. Multinomial logistic regression is deferred to a later phase.
@@ -1094,10 +1102,18 @@ survey_glm <- function(
   dimnames(vcov_mat) <- list(coef_names, coef_names)
 
   # ── Step 6: Check degf and assemble survey_glm_fit ────────────────────────
+  # survey::svyglm() takes degf() of a replicate design before it drops the
+  # rows with NA (svyglm.svyrep.design), and of a Taylor or two-phase design
+  # after it drops them (svyglm.survey.design). Match each (#399).
+  degf_rows <- if (S7::S7_inherits(design, survey_replicate)) {
+    domain_mask
+  } else {
+    domain_for_score
+  }
   degf_val <- .glm_degrees_of_freedom(
     design,
     n_coef = length(coef_names),
-    rows = domain_for_score
+    rows = degf_rows
   )
 
   # `call` is set after construction: S7 1.0.0 drops it when passed to the

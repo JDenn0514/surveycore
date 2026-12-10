@@ -420,6 +420,12 @@ Options:
 
 Source: `survey:::svyquantile` uses `degf(design)` → `ncol(repweights) - 1` for `svrepdesign` objects.
 
+> Corrected 2026-12-10 (issue #399): that statement is wrong.
+> `survey::degf()` on a `svrepdesign` object returns
+> `qr(weights(design, "analysis"), tol = 1e-5)$rank - 1`. It equals
+> `ncol(repweights) - 1` only when the replicate weights have full column
+> rank. `.degf()` now uses the rank rule.
+
 ---
 
 **Issue 22: `get_ratios()` bypasses replicate dispatch for `survey_nonprob` — omitted from spec's dispatch table**
