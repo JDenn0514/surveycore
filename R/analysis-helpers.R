@@ -1065,8 +1065,10 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
     rep_mat <- as.matrix(
       design@data[rows, design@variables$repweights, drop = FALSE]
     )
-    # qr() stops on NA, NaN or Inf. The constructor accepts them in replicate
-    # weights and survey refuses them, so there is no survey rank to match.
+    # qr() stops on NA, NaN or Inf. The class validator refuses them in
+    # replicate weights, but a design saved before that check and read back
+    # with readRDS() can still hold one. survey refuses them, so there is no
+    # survey rank to match.
     # .svy_rep_var() drops a replicate whose estimate is NA and keeps every
     # row, so the rank leaves out the replicate columns that hold a
     # non-finite value in `rows`, not the rows.
