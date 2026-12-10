@@ -781,8 +781,9 @@ test_that(".degf() subtracts a duplicated replicate column for survey_replicate"
   expect_equal(.degf(d), 4)
 })
 
-test_that(".degf() leaves out rows with a non-finite replicate weight", {
-  # qr() stops on NA and Inf; the rank counts the finite rows only
+test_that(".degf() leaves out replicate columns with a non-finite weight", {
+  # qr() stops on NA and Inf. The variance drops a replicate whose estimate
+  # is NA and keeps every row, so the rank drops the column, not the row.
   df <- make_survey_data(
     n = 100L,
     n_psu = 10L,
@@ -800,11 +801,13 @@ test_that(".degf() leaves out rows with a non-finite replicate weight", {
     repweights = tidyselect::all_of(repwt_cols),
     type = "BRR"
   )
-  # Rows 1 to 4 hold 2 finite rows → rank 2 → 2 - 1
-  rows <- seq_len(nrow(df)) <= 4L
-
-  expect_equal(.degf(d, rows = rows), 1)
-  expect_equal(.degf(d), length(repwt_cols) - 1)
+  # Over all rows, repwt_1 and repwt_2 drop out → (R - 2) - 1
+  expect_equal(.degf(d), length(repwt_cols) - 3)
+  # Rows 3 onwards hold no non-finite weight → every column counts → R - 1
+  expect_equal(
+    .degf(d, rows = seq_len(nrow(df)) > 2L),
+    length(repwt_cols) - 1
+  )
 })
 
 test_that(".degf() floors at 1 when no row is supplied for survey_replicate", {

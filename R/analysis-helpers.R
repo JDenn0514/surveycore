@@ -1066,9 +1066,11 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
       design@data[rows, design@variables$repweights, drop = FALSE]
     )
     # qr() stops on NA, NaN or Inf. The constructor accepts them in replicate
-    # weights and survey refuses them, so there is no survey rank to match:
-    # the rank counts only the rows whose replicate weights are all finite.
-    rep_mat <- rep_mat[rowSums(!is.finite(rep_mat)) == 0L, , drop = FALSE]
+    # weights and survey refuses them, so there is no survey rank to match.
+    # .svy_rep_var() drops a replicate whose estimate is NA and keeps every
+    # row, so the rank leaves out the replicate columns that hold a
+    # non-finite value in `rows`, not the rows.
+    rep_mat <- rep_mat[, colSums(!is.finite(rep_mat)) == 0L, drop = FALSE]
     max(1, qr(rep_mat, tol = 1e-5)$rank - 1)
   } else if (S7::S7_inherits(design, survey_twophase)) {
     subset <- design@data[[design@variables$subset]]

@@ -45,6 +45,14 @@ caller. surveycore follows each:
 - `get_corr()` does not call `.degf()` for a replicate design and is
   unchanged.
 
+A replicate column that holds `NA`, `NaN` or `Inf` in the rows is left out of
+the rank. The constructor accepts such values and `survey::svrepdesign()`
+refuses them, so there is no `survey` result to match. `.svy_rep_var()`
+drops a replicate whose estimate is `NA` and keeps every row, so the df
+drops the column too. The review pass found that the first version dropped
+the rows instead: one all-`NA` column of 20 then cut the df from 19 to 1
+while the variance still used 19 replicates.
+
 The floor of 1 stays. `survey` can return a df of 0 or less (rank 1, or no
 rows); surveycore returns 1, as it does for Taylor and two-phase designs.
 
@@ -62,8 +70,8 @@ rows); surveycore returns 1, as it does for Taylor and two-phase designs.
   ablation study; 3 cover the NA-outcome case for `get_t_test()`,
   `get_pairwise()` and `survey_glm()`
 - `tests/testthat/test-analysis-helpers.R` — the block that pinned "rows are
-  ignored" now pins "only the rows supplied count"; two new blocks for a
-  duplicated column and for no rows
+  ignored" now pins "only the rows supplied count"; three new blocks for a
+  duplicated column, for non-finite replicate weights and for no rows
 - `archive/nonprob-bootstrap-variance/spec-methods-review-nonprob-bootstrap-variance.md`
   — correction note on the wrong `ncol(repweights) - 1` claim
 
