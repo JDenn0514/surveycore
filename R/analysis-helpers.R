@@ -1025,9 +1025,12 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 #'
 #' Design-specific formulas:
 #' - Taylor: `Σ_h(n_h - 1)` over the PSUs and strata holding a row in `rows`.
-#' - Replicate: `R - 1` where `R` is the number of replicate weight columns.
-#'   `rows` is ignored: `survey::degf()` on a replicate design does not change
-#'   under `subset()`.
+#' - Replicate: the column rank of the replicate weight matrix over the rows
+#'   in `rows`, minus 1. The rank is `qr(w, tol = 1e-5)$rank`, as
+#'   `survey::degf()` computes it on `weights(design, "analysis")`. It is
+#'   less than `R`, the number of replicate columns, when columns are
+#'   duplicated or collinear, when a Hadamard matrix is padded, or when the
+#'   rows are fewer than the replicates (#399).
 #' - Twophase: phase-2 clusters minus phase-2 strata over the phase-2 rows in
 #'   `rows`, as `survey::degf()` takes `degf(design$phase2)`. With no `ids2`
 #'   each phase-2 row is its own cluster; with no `strata2` there is one
@@ -1055,10 +1058,22 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
     est_data <- design@data[rows, , drop = FALSE]
     max(1, .degf_taylor(est_data, design@variables))
   } else if (S7::S7_inherits(design, survey_replicate)) {
+    # survey::degf.svyrep.design(): the rank of the analysis weights, tol
+    # 1e-5, minus 1. The replicate columns are combined weights, so they are
+    # the analysis weights. survey removes the rows outside a subset from a
+    # replicate design, so only the rows in `rows` count (#399).
     rep_mat <- as.matrix(
-      design@data[, design@variables$repweights, drop = FALSE]
+      design@data[rows, design@variables$repweights, drop = FALSE]
     )
-    max(1L, ncol(rep_mat) - 1L)
+    # qr() stops on NA, NaN or Inf. The class validator refuses them in
+    # replicate weights, but a design saved before that check and read back
+    # with readRDS() can still hold one. survey refuses them, so there is no
+    # survey rank to match.
+    # .svy_rep_var() drops a replicate whose estimate is NA and keeps every
+    # row, so the rank leaves out the replicate columns that hold a
+    # non-finite value in `rows`, not the rows.
+    rep_mat <- rep_mat[, colSums(!is.finite(rep_mat)) == 0L, drop = FALSE]
+    max(1, qr(rep_mat, tol = 1e-5)$rank - 1)
   } else if (S7::S7_inherits(design, survey_twophase)) {
     subset <- design@data[[design@variables$subset]]
     ph2_data <- design@data[subset & rows, , drop = FALSE]

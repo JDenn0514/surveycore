@@ -4,7 +4,7 @@
 # get_effective_n(), which share their cell code.
 #
 # tests/testthat/fixtures/analysis-cell-golden.rds holds the results and
-# warnings of 261 scenarios, recorded on the base commit by
+# warnings of 246 scenarios, recorded on the base commit by
 # data-raw/analysis-cell-golden.R. The helpers and the scenario list are in
 # tests/testthat/helper-cell-golden.R.
 
@@ -66,7 +66,7 @@ test_that("the golden fixture designs build and pass the design invariants", {
 test_that("every golden scenario is asserted by at least one block", {
   fixture <- cell_golden_fixture()
   expect_setequal(names(fixture$results), names(cell_golden_scenarios()))
-  expect_length(fixture$results, 261L)
+  expect_length(fixture$results, 246L)
   expect_setequal(names(fixture$warnings), names(fixture$results))
   expect_setequal(
     names(cell_golden_noisy),
@@ -281,8 +281,13 @@ test_that("get_variance() gives each clean group the SE of its own domain when a
   )
 })
 
-test_that("get_variance() errors when every replicate weight is NA on a row inside a cell", {
-  d <- cell_golden_design("rep_allna")
+# The four "every replicate estimate ... is NA" blocks once used an NA
+# replicate weight. The survey_replicate validator now refuses a non-finite
+# replicate weight (surveycore_error_repweights_nonfinite), so they reach
+# surveycore_error_all_replicates_na by a finite route: a cell whose
+# replicate weights are all 0, or an NA analysis value with na.rm = FALSE.
+test_that("get_variance() errors when every replicate weight in a cell is 0", {
+  d <- cell_golden_design("rep_allzero")
   expect_error(
     get_variance(
       d,
@@ -398,8 +403,9 @@ test_that("get_variance() still errors when a base weight inside a cell is NA", 
 # get_freqs() rows
 # ------------------------------------------------------------------------------
 
-test_that("get_freqs() errors when every replicate weight is NA on a row outside the domain", {
-  d <- cell_golden_design("rep_allna_dom")
+test_that("get_freqs() errors when every replicate weight in the domain is 0", {
+  d <- cell_golden_design("rep_allzero")
+  d <- .testhelper_mark_domain(d, survey_data(d)$group == "B")
   expect_error(
     get_freqs(
       d,
@@ -505,8 +511,8 @@ test_that("get_covariance() gives each clean group the SE of its own domain when
   )
 })
 
-test_that("get_covariance() errors when every replicate weight is NA on a row inside a cell", {
-  d <- cell_golden_design("rep_allna")
+test_that("get_covariance() errors when every replicate weight in a cell is 0", {
+  d <- cell_golden_design("rep_allzero")
   expect_error(
     get_covariance(
       d,
@@ -821,12 +827,16 @@ test_that("get_totals() gives each clean group the SE of its own domain when ano
   )
 })
 
-test_that("get_totals() errors when every replicate weight is NA on a row outside the domain", {
-  d <- cell_golden_design("rep_allna_dom")
+test_that("get_totals() errors when the variable is NA in a cell and na.rm is FALSE", {
+  # A zero replicate weight gives a replicate total of 0, not NA, so this
+  # block reaches the condition through an NA in y1_na instead.
+  d <- cell_golden_design("rep")
   expect_error(
     get_totals(
       d,
-      y1,
+      y1_na,
+      group = group,
+      na.rm = FALSE,
       variance = .cg_variance,
       n_weighted = TRUE,
       min_cell_n = 0L
@@ -836,7 +846,9 @@ test_that("get_totals() errors when every replicate weight is NA on a row outsid
   expect_snapshot(error = TRUE, {
     get_totals(
       d,
-      y1,
+      y1_na,
+      group = group,
+      na.rm = FALSE,
       variance = .cg_variance,
       n_weighted = TRUE,
       min_cell_n = 0L

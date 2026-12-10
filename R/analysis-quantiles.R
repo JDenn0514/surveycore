@@ -30,7 +30,9 @@
 #'   its degrees of freedom from the rows each estimate uses: only PSUs and
 #'   strata holding a row in the filtered domain, the group, and (with
 #'   `na.rm = TRUE`) the non-missing values count, as `survey::degf()` does
-#'   on the design `survey::svyquantile()` receives. `"deff"` is always `NA`
+#'   on the design `survey::svyquantile()` receives. On a replicate design
+#'   the df is the column rank of the replicate weights over those rows,
+#'   minus one. `"deff"` is always `NA`
 #'   for quantiles (no closed-form SRS SE). Default `"ci"`.
 #' @param conf_level Numeric scalar in (0, 1). Confidence level for Woodruff
 #'   intervals. Default `0.95`.

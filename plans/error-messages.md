@@ -821,3 +821,24 @@ record the code as it stands; no message changed.
 | SC-9 | `from_svydesign()` | `x` is not a `svydesign`, `svyrep.design` or `twophase` object | ERROR | `surveycore_error_not_survey_design` | `"x" = "{.arg x} must be a {.pkg survey} design object ({.cls svydesign}, {.cls svyrep.design}, or {.cls twophase}).", "i" = "Got {.cls {class(x)[[1L]]}}."` |
 | SC-10 | `from_tbl_svy()` | `x` is not a `tbl_svy` object | ERROR | `surveycore_error_not_tbl_svy` | `"x" = "{.arg x} must be a {.cls tbl_svy} object.", "i" = "Got {.cls {class(x)[[1L]]}}."` |
 | SC-11 | `add_survey()`, `remove_survey()`, `set_collection_id()`, `set_collection_if_missing_var()` | The collection argument is not a `survey_collection` | ERROR | `surveycore_error_not_survey_collection` | `"x" = "{.arg .collection} must be a {.cls survey_collection}, not {.cls {class(.collection)[[1L]]}}."` (`add_survey()`; the other three name {.arg x}) |
+
+### reject-nonfinite-repweights rows (2026-12-10)
+
+Issue #399 follow-up. A `survey_replicate` or `survey_nonprob` design accepted
+`NA`, `NaN`, `Inf` and `-Inf` replicate weights, so every later function had
+to defend against them; `survey::svrepdesign()` refuses all four. The check is
+Layer 1, so it runs on every route that builds or writes a design:
+`as_survey_replicate()`, `as_survey_nonprob()`, `from_svydesign()` and a
+property write. It reads only the replicate weight columns that exist in
+`@data` and are numeric; the existence and numeric checks keep their own
+classes and run first. A zero replicate weight stays valid. This row reverses
+the `NA` pass-through that `from_svydesign()` had under
+`archive/svydesign-replicate-bridge/`.
+
+**Variable bindings.** `{bad_cols}` = the replicate weight columns that hold
+at least one non-finite value; `{n_bad}` = the number of non-finite values
+across those columns.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| NF-1 | S7 validators (`survey_replicate`, `survey_nonprob`) | A replicate weight column that exists in `@data` and is numeric holds a value for which `is.finite()` is `FALSE`: `NA`, `NaN`, `Inf` or `-Inf` | ERROR | `surveycore_error_repweights_nonfinite` | `"x" = "Replicate weight {cli::qty(length(bad_cols))}column{?s} {.field {bad_cols}} {?has/have} {n_bad} non-finite value{?s}.", "i" = "Replicate weights must be finite: no NA, NaN, Inf or -Inf."` |

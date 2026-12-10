@@ -1768,22 +1768,25 @@ test_that("a nonprob get_totals() cell whose replicates are all NA gets an NA ro
   df <- make_survey_data(n = 100L, design = "replicate", seed = 4L)
   rep_cols <- grep("^repwt_", names(df), value = TRUE)
   df$f2 <- factor(rep(c("x", "y"), length.out = nrow(df)))
-  # A row with NA in every replicate makes every replicate total NA
-  df[1L, rep_cols] <- NA
+  # With na.rm = FALSE, an NA in y1 on row 1 (group "x") makes every
+  # replicate total of the "x" cell NA. This block once put the NA in the
+  # replicate weights; the survey_nonprob validator now refuses that with
+  # surveycore_error_repweights_nonfinite.
+  df$y1[[1L]] <- NA
   d <- as_survey_nonprob(df, weights = wt, repweights = all_of(rep_cols))
 
   expect_warning(
-    expect_warning(
-      r <- get_totals(d, f2, variance = "se"),
-      class = "surveycore_warning_domain_replicates_na"
-    ),
+    r <- get_totals(d, y1, group = f2, variance = "se", na.rm = FALSE),
     class = "surveycore_warning_domain_replicates_na"
   )
   v <- vcov(r)
 
   expect_identical(dim(v), c(2L, 2L))
-  expect_true(all(is.na(v)))
-  expect_identical(r$se, c(NA_real_, NA_real_))
+  expect_true(all(is.na(v[1L, ])))
+  expect_true(all(is.na(v[, 1L])))
+  expect_false(is.na(v[2L, 2L]))
+  expect_true(is.na(r$se[[1L]]))
+  expect_equal(v[2L, 2L], r$se[[2L]]^2, tolerance = 1e-8)
 })
 
 # ── 13. Joint covariance stored by get_means() and get_ratios() (issue #200) ──

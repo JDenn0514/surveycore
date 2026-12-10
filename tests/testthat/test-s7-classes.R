@@ -492,6 +492,160 @@ test_that("survey_replicate validator: non-numeric repweight column", {
 })
 
 
+# ── Replicate weights must be finite (NF-1) ────────────────────────────────────
+#
+# The survey_replicate and survey_nonprob validators refuse NA, NaN, Inf and
+# -Inf in a replicate weight column, on every route that builds or writes a
+# design. Layer 1: class = only, no snapshot. A zero replicate weight, an NA
+# in a non-design column and an NA main weight stay valid.
+
+# A replicate frame with `value` at row `row` of replicate column `col`.
+.df_rep_with <- function(value, col = "repwt_2", row = 3L) {
+  df <- make_survey_data(design = "replicate", seed = 11L)
+  df[[col]][[row]] <- value
+  df
+}
+
+.as_rep_brr <- function(df) {
+  as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = starts_with("repwt_"),
+    type = "BRR"
+  )
+}
+
+.as_np_rep <- function(df) {
+  as_survey_nonprob(df, weights = wt, repweights = starts_with("repwt_"))
+}
+
+test_that("as_survey_replicate() refuses an NA replicate weight", {
+  expect_error(
+    .as_rep_brr(.df_rep_with(NA_real_)),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+})
+
+test_that("as_survey_replicate() refuses a NaN replicate weight", {
+  expect_error(
+    .as_rep_brr(.df_rep_with(NaN)),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+})
+
+test_that("as_survey_replicate() refuses an Inf replicate weight", {
+  expect_error(
+    .as_rep_brr(.df_rep_with(Inf)),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+})
+
+test_that("as_survey_replicate() refuses a -Inf replicate weight", {
+  expect_error(
+    .as_rep_brr(.df_rep_with(-Inf)),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+})
+
+test_that("as_survey_nonprob() refuses an NA replicate weight", {
+  expect_error(
+    .as_np_rep(.df_rep_with(NA_real_)),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+})
+
+test_that("as_survey_nonprob() refuses an Inf replicate weight", {
+  expect_error(
+    .as_np_rep(.df_rep_with(Inf)),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+})
+
+test_that("from_svydesign() refuses an Inf in the replicate weight matrix", {
+  skip_if_not_installed("survey")
+  set.seed(399L)
+  n <- 24L
+  df <- data.frame(wt = runif(n, 1, 3), y1 = rnorm(n))
+  rep_mat <- df$wt * matrix(runif(n * 4L, 0.5, 1.5), ncol = 4L)
+  sv <- survey::svrepdesign(
+    data = df,
+    weights = ~wt,
+    repweights = rep_mat,
+    type = "BRR",
+    combined.weights = TRUE
+  )
+  # survey::svrepdesign() refuses an Inf at construction, so the value goes
+  # on the built object. from_svydesign() reads the field.
+  sv$repweights[3L, 2L] <- Inf
+
+  expect_error(
+    from_svydesign(sv),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+})
+
+test_that("writing an NA replicate weight into a survey_replicate @data errors", {
+  d <- .as_rep_brr(.df_rep_with(1))
+  new_data <- d@data
+  new_data$repwt_2[[3L]] <- NA_real_
+  expect_error(
+    d@data <- new_data,
+    class = "surveycore_error_repweights_nonfinite"
+  )
+})
+
+test_that("writing an Inf replicate weight into a survey_nonprob @data errors", {
+  d <- .as_np_rep(.df_rep_with(1))
+  new_data <- d@data
+  new_data$repwt_2[[3L]] <- Inf
+  expect_error(
+    d@data <- new_data,
+    class = "surveycore_error_repweights_nonfinite"
+  )
+})
+
+test_that("the non-finite replicate weight error names each column and the count", {
+  df <- .df_rep_with(NA_real_, row = 3L)
+  df$repwt_2[[5L]] <- NaN
+  df$repwt_4[[1L]] <- Inf
+  expect_error(
+    .as_rep_brr(df),
+    regexp = "columns .*repwt_2.* and .*repwt_4.* have 3 non-finite values",
+    class = "surveycore_error_repweights_nonfinite"
+  )
+  expect_error(
+    .as_rep_brr(.df_rep_with(-Inf, col = "repwt_1")),
+    regexp = "column .*repwt_1.* has 1 non-finite value\\.",
+    class = "surveycore_error_repweights_nonfinite"
+  )
+})
+
+test_that("as_survey_replicate() accepts a zero replicate weight", {
+  expect_no_error(d <- .as_rep_brr(.df_rep_with(0)))
+  test_invariants(d)
+  expect_identical(d@data$repwt_2[[3L]], 0)
+})
+
+test_that("as_survey_nonprob() accepts a zero replicate weight", {
+  expect_no_error(d <- .as_np_rep(.df_rep_with(0)))
+  expect_identical(d@data$repwt_2[[3L]], 0)
+})
+
+test_that("as_survey_replicate() accepts an NA in a non-design column", {
+  df <- .df_rep_with(1)
+  df$y1[[3L]] <- NA
+  expect_no_error(d <- .as_rep_brr(df))
+  expect_true(is.na(d@data$y1[[3L]]))
+})
+
+test_that("as_survey_replicate() accepts an NA main weight", {
+  df <- .df_rep_with(1)
+  df$wt[[3L]] <- NA
+  expect_no_error(d <- .as_rep_brr(df))
+  expect_true(is.na(d@data$wt[[3L]]))
+})
+
+
 # ── survey_replicate validator: FPC record keys (issue #320, RF-4) ─────────────
 
 test_that("survey_replicate() validator rejects an fpc_applied outside the three states [RF-4]", {

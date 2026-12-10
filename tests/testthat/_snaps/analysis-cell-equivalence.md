@@ -1,4 +1,4 @@
-# get_variance() errors when every replicate weight is NA on a row inside a cell
+# get_variance() errors when every replicate weight in a cell is 0
 
     Code
       get_variance(d, y1, group = group, variance = .cg_variance, n_weighted = TRUE,
@@ -41,7 +41,7 @@
       Error in `.svy_onestrat()`:
       x Stratum 6 has only one PSU at stage 1.
 
-# get_freqs() errors when every replicate weight is NA on a row outside the domain
+# get_freqs() errors when every replicate weight in the domain is 0
 
     Code
       get_freqs(d, f5, variance = .cg_variance, n_weighted = TRUE, min_cell_n = 0L)
@@ -75,7 +75,7 @@
       x All values of y_allna are `NA`.
       i Cannot compute estimate with `na.rm = FALSE`. Set `na.rm = TRUE` to exclude `NA` values.
 
-# get_covariance() errors when every replicate weight is NA on a row inside a cell
+# get_covariance() errors when every replicate weight in a cell is 0
 
     Code
       get_covariance(d, c(y1, y2), group = group, variance = .cg_variance,
@@ -143,10 +143,11 @@
       Error in `.svy_onestrat()`:
       x Unknown `lonely.psu` value: "unknown_value".
 
-# get_totals() errors when every replicate weight is NA on a row outside the domain
+# get_totals() errors when the variable is NA in a cell and na.rm is FALSE
 
     Code
-      get_totals(d, y1, variance = .cg_variance, n_weighted = TRUE, min_cell_n = 0L)
+      get_totals(d, y1_na, group = group, na.rm = FALSE, variance = .cg_variance,
+        n_weighted = TRUE, min_cell_n = 0L)
     Condition
       Error in `.svy_rep_var()`:
       x All replicates produced NA estimates.

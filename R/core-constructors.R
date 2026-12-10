@@ -1877,7 +1877,8 @@ as_survey_twophase <- function(
 #'   nonresponse sets some weights to 0.
 #' @param repweights <[`tidy-select`][tidyselect::language]> Replicate weight
 #'   columns (bootstrap or jackknife; at least 2). Each column must be numeric
-#'   and represents one set of calibrated weights re-estimated on one replicate
+#'   and finite (no `NA`, `NaN`, `Inf` or `-Inf`; `0` is allowed), and
+#'   represents one set of calibrated weights re-estimated on one replicate
 #'   draw (calibration already applied within each replicate). Supply `NULL`
 #'   (the default) to use SRS-based variance approximation. See `type` for
 #'   supported replicate schemes.
