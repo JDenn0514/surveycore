@@ -37,6 +37,7 @@ weight matrix into the new design. It now raises
 - `tests/testthat/helper-cell-golden.R`, `tests/testthat/fixtures/analysis-cell-golden.rds` — remove the seven golden designs with `NA` or `Inf` replicate weights and their 15 scenarios; the other 246 stored results are unchanged.
 - `tests/testthat/test-analysis-cell-equivalence.R`, `tests/testthat/_snaps/analysis-cell-equivalence.md` — the four all-replicates-`NA` error blocks reach the error through a cell whose replicate weights are all 0, or an `NA` analysis value with `na.rm = FALSE`.
 - `tests/testthat/test-analysis-methods-coef-vcov.R` — the nonprob all-`NA` cell block uses an `NA` analysis value with `na.rm = FALSE`.
+- `R/analysis-helpers.R`, `tests/testthat/test-analysis-helpers.R` — the `.degf()` filter for non-finite replicate columns (#400) stays, for a design saved before this check and read back with `readRDS()`. Its test writes the bad values past the validator with `attr<-`.
 - `tests/testthat/test-conversion.R` — R-15 asserts that `from_svydesign()` refuses an `NA` replicate weight.
 
 ## Changes
