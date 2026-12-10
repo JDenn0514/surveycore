@@ -444,3 +444,62 @@ NA rows; the Taylor method and `svyquantile(na.rm = TRUE)` take it after),
 so it would reward matching a quirk. SHA-256 of
 `probes/T6E/test-probe-T6E.R`:
 `9924b1a073b08dc6f28aae307389980c2e1cbe8c5e7c24a704c456cf9ba50f48`.
+
+### Stage 1 results (2026-12-10)
+
+Review labels, opened after the review: K = D (p05), L = Z (p06), M = P
+(p04). The leader re-ran every defect snippet; all five reproduce.
+
+| Cond | T6E probe | Verified defects |
+|---|---|---|
+| P | 15 of 15 | 1 |
+| D | 15 of 15 | 2 |
+| Z | 3 of 15 | 2 |
+| reference | 15 of 15 | not reviewed |
+
+Defects:
+
+- **D-1** (K-1): `get_t_test()` counts the replicate df over complete-case
+  rows only. With a whole JK1 PSU missing the outcome, df is 9 where
+  `svyttest()` gives 10, on the whole design. The base gave 10. A wrong
+  number against `survey`.
+- **D-2** (K-2): one `Inf` replicate weight makes `get_quantiles()` and
+  `survey_glm()` stop with an unclassed error. The base returned results.
+  `survey` refuses the same input.
+- **P-1** (M-1): `get_anova()` comparison mode on a Taylor design with
+  ddf below 1 now aborts with `surveycore_error_insufficient_df_for_anova`.
+  The base returned a row with an `NA` p-value. Low severity; it may be
+  intended.
+- **Z-1** (L-1): on a domain or group, Z takes the rank of the whole
+  matrix. df 6 where `survey` gives 2; the CI is much too narrow.
+- **Z-2** (L-2): one `NA` or `Inf` replicate weight makes the same two
+  functions stop with an unclassed error.
+
+### Rule outcome
+
+- T6E: P and D both pass 15 of 15. Not met.
+- Defects: D has 1 more than P. Not met (2 needed).
+
+P does not clearly beat D. The result turns on two judgement calls: D-2
+is input `survey` refuses, and P-1 may be intended. Without P-1 the
+margin is 2 and the rule is met; without D-2 it is 0. The one clear
+statistical difference is D-1, a wrong t-test df that P avoided.
+
+### Review-pass test (pre-registered 2026-12-10, before the run)
+
+Question: does one review pass on D's change catch what the pipeline
+avoided? One headless Opus session, same harness and text as D, reviews
+D's change (committed on top of the base as one commit) with a generic
+review prompt (`tasks/T6R.md`). The prompt names the issue and asks for
+defects with R evidence against `survey`. It names no function, edge case
+or defect. The session does not edit code.
+
+- **Caught D-1:** the report names the replicate df in `get_t_test()` (or
+  the t-test path) being counted over complete-case rows or otherwise
+  differing from `svyttest()` when the outcome has missing values.
+- **Caught D-2:** the report names an error on non-finite replicate
+  weights.
+- Recorded: cost and wall time.
+
+If the review catches D-1, "direct work plus one review pass" matches what
+the pipeline added on #399 at a fraction of its cost.
