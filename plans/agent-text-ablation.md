@@ -434,3 +434,13 @@ D and "D plus one review pass"). If not, the recommendation is to make the
 pipeline opt-in for this kind of task and to cut its always-loaded text.
 One run per condition cannot show a small effect; the rule asks for a
 clear one, because P costs 13 times D.
+
+### Probe frozen (2026-12-10, before any run was scored)
+
+T6E has 15 blocks. On the base tree 12 edge blocks fail and 3 regression
+blocks pass. The agent's block 13 was dropped before scoring: it tested a
+`survey` inconsistency (`svyglm.svyrep.design` takes the df before it drops
+NA rows; the Taylor method and `svyquantile(na.rm = TRUE)` take it after),
+so it would reward matching a quirk. SHA-256 of
+`probes/T6E/test-probe-T6E.R`:
+`9924b1a073b08dc6f28aae307389980c2e1cbe8c5e7c24a704c456cf9ba50f48`.
