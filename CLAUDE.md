@@ -18,7 +18,8 @@ restate its rule in prose.
   `DESCRIPTION`, `vignettes/` or `inst/` change.
 - `.github/workflows/test-coverage.yaml`: tests, the 95% coverage floor,
   the warning count against `.claude/scripts/warning-baseline`, document
-  drift. `R-CMD-check.yaml`: `R CMD check` on four operating systems.
+  drift. `R-CMD-check.yaml`: `R CMD check` on ubuntu and Windows; macOS
+  only on pushes to `develop` and `main` and on PRs into `main`.
 - `.github/workflows/lint.yaml`: `air` and `lintr` on changed files; PR base
   branch, branch prefix and Conventional Commit title; on PRs into
   `develop`, a new `changelog/{type}-{slug}.md` and no `NEWS.md` change.

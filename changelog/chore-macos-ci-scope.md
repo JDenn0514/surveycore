@@ -42,6 +42,8 @@ code failure.
   runner cancel before it writes a handoff
 - `.claude/skills/merge-main/SKILL.md` — a Known CI Issues row: re-run until
   macOS passes, because a release needs it
+- `CLAUDE.md`, `.claude/skills/pipeline-shared/references/r-package-profile.md`
+  — say which operating systems R-CMD-check runs on, and when
 - `changelog/chore-macos-ci-scope.md` — this entry
 
 ## Changes
