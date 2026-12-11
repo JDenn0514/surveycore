@@ -144,6 +144,7 @@ jobs:
           fi
           if [ "$nwarn" != "$baseline" ]; then
             echo "::error::${nwarn} test warnings, baseline is ${baseline} (.claude/scripts/warning-baseline). Assert a new warning with expect_warning(class = ); update the file when a PR removes one."
+            grep '^WARN_FILE' "$log" || true
             status=1
           else
             echo "test warnings ${nwarn} = baseline"

@@ -10,6 +10,7 @@
 #   TEST_FAILURES=<n> TEST_WARNINGS=<n> TEST_SKIPS=<n> TEST_PASSES=<n>
 #   [ FAIL n | WARN n | SKIP n | PASS n ]  the same shape as testthat's summary
 #   FAILED_TEST <file>: <test>            one line per failing test block
+#   WARN_FILE <file>=<n>                  one line per test file with warnings
 #   COVERAGE_PCT=<pct>                    the package total
 #   CHANGED_FILE_PCT <file>=<pct>         one line per changed R/ file
 #   UNCOVERED_LINE <file>:<line>          one line per zero-hit line in those files
@@ -69,6 +70,8 @@ code <- c(
   "bad <- df$failed > 0 | df$error",
   "n <- c(sum(df$failed) + sum(df$error), sum(df$warning),",
   "  sum(df$skipped), sum(df$passed))",
+  "wf <- tapply(df$warning, df$file, sum)",
+  "wf <- wf[wf > 0]",
   sprintf(
     paste(
       "writeLines(c(",
@@ -76,7 +79,8 @@ code <- c(
       "TEST_PASSES=%%d\", n[1], n[2], n[3], n[4]),",
       "sprintf(\"[ FAIL %%d | WARN %%d | SKIP %%d | PASS %%d ]\",",
       "n[1], n[2], n[3], n[4]),",
-      "sprintf(\"FAILED_TEST %%s: %%s\", df$file[bad], df$test[bad])), %s)"
+      "sprintf(\"FAILED_TEST %%s: %%s\", df$file[bad], df$test[bad]),",
+      "sprintf(\"WARN_FILE %%s=%%d\", names(wf), as.integer(wf))), %s)"
     ),
     q(status_file)
   )
