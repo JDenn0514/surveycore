@@ -9,7 +9,6 @@
 #   6. .extract_me_estimates() — ME path extraction helper
 #   7. .build_diffs_output() — unified output builder
 
-
 # -- Category 1: .stars_pval() ------------------------------------------------
 
 test_that(".stars_pval() returns '***' for p < 0.001", {
@@ -37,7 +36,6 @@ test_that(".stars_pval() returns '' for NA p-values", {
 })
 
 test_that(".stars_pval() boundary: p = 0.001 returns '**' (not '***')", {
-
   expect_identical(.stars_pval(0.001), "**")
 })
 
@@ -50,7 +48,6 @@ test_that(".stars_pval() boundary: p = 0.05 returns '.' (not '*')", {
 })
 
 test_that(".stars_pval() boundary: p = 0.1 returns '' (not '.')", {
-
   expect_identical(.stars_pval(0.1), "")
 })
 
@@ -74,15 +71,19 @@ test_that(".stars_pval() returns '' for p = 1", {
 test_that('.apply_name_style() exclude = NULL preserves default behavior', {
   result <- structure(
     tibble::tibble(
-      mean     = 10.0,
-      se       = 1.0,
-      ci_low   = 8.0,
-      ci_high  = 12.0,
-      n        = 100L
+      mean = 10.0,
+      se = 1.0,
+      ci_low = 8.0,
+      ci_high = 12.0,
+      n = 100L
     ),
     .meta = list(design_type = "taylor"),
     class = c(
-      "survey_means", "survey_result", "tbl_df", "tbl", "data.frame"
+      "survey_means",
+      "survey_result",
+      "tbl_df",
+      "tbl",
+      "data.frame"
     )
   )
   out <- .apply_name_style(result, "broom", exclude = NULL)
@@ -97,15 +98,19 @@ test_that('.apply_name_style() exclude = NULL preserves default behavior', {
 test_that('.apply_name_style() exclude = "mean" keeps mean, renames others', {
   result <- structure(
     tibble::tibble(
-      mean     = 10.0,
-      se       = 1.0,
-      ci_low   = 8.0,
-      ci_high  = 12.0,
-      n        = 100L
+      mean = 10.0,
+      se = 1.0,
+      ci_low = 8.0,
+      ci_high = 12.0,
+      n = 100L
     ),
     .meta = list(design_type = "taylor"),
     class = c(
-      "survey_means", "survey_result", "tbl_df", "tbl", "data.frame"
+      "survey_means",
+      "survey_result",
+      "tbl_df",
+      "tbl",
+      "data.frame"
     )
   )
   out <- .apply_name_style(result, "broom", exclude = "mean")
@@ -121,7 +126,11 @@ test_that('.apply_name_style() exclude with surveycore style is no-op', {
     tibble::tibble(mean = 10.0, se = 1.0, n = 100L),
     .meta = list(design_type = "taylor"),
     class = c(
-      "survey_means", "survey_result", "tbl_df", "tbl", "data.frame"
+      "survey_means",
+      "survey_result",
+      "tbl_df",
+      "tbl",
+      "data.frame"
     )
   )
   out <- .apply_name_style(result, "surveycore", exclude = "mean")
@@ -133,7 +142,11 @@ test_that(".apply_name_style() exclude preserves .meta and class", {
     tibble::tibble(mean = 10.0, se = 1.0, n = 100L),
     .meta = list(design_type = "taylor", n_respondents = 100L),
     class = c(
-      "survey_means", "survey_result", "tbl_df", "tbl", "data.frame"
+      "survey_means",
+      "survey_result",
+      "tbl_df",
+      "tbl",
+      "data.frame"
     )
   )
   out <- .apply_name_style(result, "broom", exclude = "mean")
@@ -147,77 +160,93 @@ test_that(".apply_name_style() exclude preserves .meta and class", {
 test_that("print.survey_diffs() renders expected header", {
   mock_diffs <- tibble::tibble(
     message_arm = factor(c("Control", "Msg A", "Msg B")),
-    estimate    = c(0, 0.082, 0.103),
-    mean        = c(0.401, 0.483, 0.504),
-    n           = c(752L, 748L, 751L),
-    ci_low      = c(NA, 0.042, 0.063),
-    ci_high     = c(NA, 0.122, 0.143),
-    p_value     = c(NA, 0.001, 0.000),
-    stars       = c("", "**", "***")
+    estimate = c(0, 0.082, 0.103),
+    mean = c(0.401, 0.483, 0.504),
+    n = c(752L, 748L, 751L),
+    ci_low = c(NA, 0.042, 0.063),
+    ci_high = c(NA, 0.122, 0.143),
+    p_value = c(NA, 0.001, 0.000),
+    stars = c("", "**", "***")
   )
   attr(mock_diffs, ".meta") <- list(
-    design_type     = "taylor",
-    conf_level      = 0.95,
-    call            = quote(get_diffs(d, agree_trope, message_arm)),
-    n_respondents   = 2251L,
-    group           = list(),
-    x               = list(agree_trope = list(
-      variable_label = "Agree with trope",
-      question_preface = NULL,
-      value_labels = NULL
-    )),
-    treats          = list(
+    design_type = "taylor",
+    conf_level = 0.95,
+    call = quote(get_diffs(d, agree_trope, message_arm)),
+    n_respondents = 2251L,
+    group = list(),
+    x = list(
+      agree_trope = list(
+        variable_label = "Agree with trope",
+        question_preface = NULL,
+        value_labels = NULL
+      )
+    ),
+    treats = list(
       variable_label = "Message arm",
       question_preface = NULL,
       value_labels = NULL,
       name = "message_arm",
       ref_level = "Control"
     ),
-    covariates      = NULL,
-    family          = "gaussian",
-    link            = "identity",
-    pval_adj        = NULL,
+    covariates = NULL,
+    family = "gaussian",
+    link = "identity",
+    pval_adj = NULL,
     estimate_method = "coefficient",
-    mean_method     = "intercept",
-    estimate_scale  = "coefficient"
+    mean_method = "intercept",
+    estimate_scale = "coefficient"
   )
   class(mock_diffs) <- c(
-    "survey_diffs", "survey_result", "tbl_df", "tbl", "data.frame"
+    "survey_diffs",
+    "survey_result",
+    "tbl_df",
+    "tbl",
+    "data.frame"
   )
   expect_snapshot(print(mock_diffs))
 })
 
 test_that("print.survey_diffs() shows replicate design type", {
   mock_diffs <- tibble::tibble(
-    arm      = factor(c("Ctrl", "T1")),
+    arm = factor(c("Ctrl", "T1")),
     estimate = c(0, 0.05),
-    mean     = c(0.5, 0.55),
-    n        = c(100L, 100L)
+    mean = c(0.5, 0.55),
+    n = c(100L, 100L)
   )
   attr(mock_diffs, ".meta") <- list(
-    design_type     = "replicate",
-    conf_level      = 0.95,
-    call            = quote(get_diffs(d, y, arm)),
-    n_respondents   = 200L,
-    group           = list(),
-    x               = list(y = list(
-      variable_label = NULL, question_preface = NULL,
-      value_labels = NULL
-    )),
-    treats          = list(
-      variable_label = NULL, question_preface = NULL,
-      value_labels = NULL, name = "arm", ref_level = "Ctrl"
+    design_type = "replicate",
+    conf_level = 0.95,
+    call = quote(get_diffs(d, y, arm)),
+    n_respondents = 200L,
+    group = list(),
+    x = list(
+      y = list(
+        variable_label = NULL,
+        question_preface = NULL,
+        value_labels = NULL
+      )
     ),
-    covariates      = NULL,
-    family          = "gaussian",
-    link            = "identity",
-    pval_adj        = NULL,
+    treats = list(
+      variable_label = NULL,
+      question_preface = NULL,
+      value_labels = NULL,
+      name = "arm",
+      ref_level = "Ctrl"
+    ),
+    covariates = NULL,
+    family = "gaussian",
+    link = "identity",
+    pval_adj = NULL,
     estimate_method = "coefficient",
-    mean_method     = "intercept",
-    estimate_scale  = "coefficient"
+    mean_method = "intercept",
+    estimate_scale = "coefficient"
   )
   class(mock_diffs) <- c(
-    "survey_diffs", "survey_result", "tbl_df", "tbl", "data.frame"
+    "survey_diffs",
+    "survey_result",
+    "tbl_df",
+    "tbl",
+    "data.frame"
   )
   out <- capture.output(print(mock_diffs))
   expect_true(any(grepl("Replicate weights", out)))
@@ -225,35 +254,45 @@ test_that("print.survey_diffs() shows replicate design type", {
 
 test_that("print.survey_diffs() returns invisible(x)", {
   mock_diffs <- tibble::tibble(
-    arm      = factor(c("Ctrl", "T1")),
+    arm = factor(c("Ctrl", "T1")),
     estimate = c(0, 0.05),
-    mean     = c(0.5, 0.55),
-    n        = c(100L, 100L)
+    mean = c(0.5, 0.55),
+    n = c(100L, 100L)
   )
   attr(mock_diffs, ".meta") <- list(
-    design_type     = "taylor",
-    conf_level      = 0.95,
-    call            = quote(get_diffs(d, y, arm)),
-    n_respondents   = 200L,
-    group           = list(),
-    x               = list(y = list(
-      variable_label = NULL, question_preface = NULL,
-      value_labels = NULL
-    )),
-    treats          = list(
-      variable_label = NULL, question_preface = NULL,
-      value_labels = NULL, name = "arm", ref_level = "Ctrl"
+    design_type = "taylor",
+    conf_level = 0.95,
+    call = quote(get_diffs(d, y, arm)),
+    n_respondents = 200L,
+    group = list(),
+    x = list(
+      y = list(
+        variable_label = NULL,
+        question_preface = NULL,
+        value_labels = NULL
+      )
     ),
-    covariates      = NULL,
-    family          = "gaussian",
-    link            = "identity",
-    pval_adj        = NULL,
+    treats = list(
+      variable_label = NULL,
+      question_preface = NULL,
+      value_labels = NULL,
+      name = "arm",
+      ref_level = "Ctrl"
+    ),
+    covariates = NULL,
+    family = "gaussian",
+    link = "identity",
+    pval_adj = NULL,
     estimate_method = "coefficient",
-    mean_method     = "intercept",
-    estimate_scale  = "coefficient"
+    mean_method = "intercept",
+    estimate_scale = "coefficient"
   )
   class(mock_diffs) <- c(
-    "survey_diffs", "survey_result", "tbl_df", "tbl", "data.frame"
+    "survey_diffs",
+    "survey_result",
+    "tbl_df",
+    "tbl",
+    "data.frame"
   )
   expect_invisible(print(mock_diffs))
 })
@@ -263,8 +302,16 @@ test_that("print.survey_diffs() returns invisible(x)", {
 
 test_that("DIFFS_META_KEYS contains all required keys", {
   expected <- c(
-    "group", "x", "treats", "covariates", "family", "link",
-    "pval_adj", "estimate_method", "mean_method", "estimate_scale"
+    "group",
+    "x",
+    "treats",
+    "covariates",
+    "family",
+    "link",
+    "pval_adj",
+    "estimate_method",
+    "mean_method",
+    "estimate_scale"
   )
   expect_identical(DIFFS_META_KEYS, expected)
 })
@@ -283,7 +330,10 @@ test_that("DIFFS_META_KEYS contains all required keys", {
   )
   df$dv <- rnorm(200, mean = 50, sd = 10)
   d <- as_survey(df, ids = psu, weights = wt, strata = strata)
-  d@data[[paste0("treats")]] <- stats::relevel(d@data[["treats"]], ref = "Control")
+  d@data[[paste0("treats")]] <- stats::relevel(
+    d@data[["treats"]],
+    ref = "Control"
+  )
   survey_glm(d, dv ~ treats)
 }
 
@@ -292,9 +342,16 @@ test_that(".extract_clean_estimates() returns all 10 expected keys", {
   result <- .extract_clean_estimates(fit, "treats", 0.95)
 
   expected_keys <- c(
-    "result_levels", "result_estimates", "result_ses",
-    "result_ci_lows", "result_ci_highs", "result_p_values",
-    "result_means", "result_groups", "reference_mean", "preds_df"
+    "result_levels",
+    "result_estimates",
+    "result_ses",
+    "result_ci_lows",
+    "result_ci_highs",
+    "result_p_values",
+    "result_means",
+    "result_groups",
+    "reference_mean",
+    "preds_df"
   )
   expect_identical(sort(names(result)), sort(expected_keys))
 })
@@ -393,7 +450,10 @@ test_that(".extract_clean_estimates() missing intercept error has correct snapsh
   d2 <- as_survey(df2, ids = psu, weights = wt, strata = strata)
   d2@data[["treats2"]] <- stats::relevel(d2@data[["treats2"]], ref = "A")
   fit_noint <- survey_glm(d2, dv2 ~ 0 + treats2)
-  expect_snapshot(error = TRUE, .extract_clean_estimates(fit_noint, "treats2", 0.95))
+  expect_snapshot(
+    error = TRUE,
+    .extract_clean_estimates(fit_noint, "treats2", 0.95)
+  )
 })
 
 
@@ -423,7 +483,13 @@ test_that(".extract_me_estimates() no-group: result_groups = NULL, reference_mea
   skip_if_not_installed("marginaleffects")
   fit <- .make_me_fit()
   result <- .extract_me_estimates(
-    fit, "arm", character(0), "Control", "ame", FALSE, 0.95
+    fit,
+    "arm",
+    character(0),
+    "Control",
+    "ame",
+    FALSE,
+    0.95
   )
 
   expect_null(result$result_groups)
@@ -434,7 +500,13 @@ test_that(".extract_me_estimates() no-group: returns correct number of result le
   skip_if_not_installed("marginaleffects")
   fit <- .make_me_fit()
   result <- .extract_me_estimates(
-    fit, "arm", character(0), "Control", "ame", FALSE, 0.95
+    fit,
+    "arm",
+    character(0),
+    "Control",
+    "ame",
+    FALSE,
+    0.95
   )
 
   # 3 levels -> 2 non-reference
@@ -446,7 +518,13 @@ test_that(".extract_me_estimates() no-group: result_means populated from preds_d
   skip_if_not_installed("marginaleffects")
   fit <- .make_me_fit()
   result <- .extract_me_estimates(
-    fit, "arm", character(0), "Control", "ame", FALSE, 0.95
+    fit,
+    "arm",
+    character(0),
+    "Control",
+    "ame",
+    FALSE,
+    0.95
   )
 
   expect_false(is.null(result$result_means))
@@ -460,7 +538,13 @@ test_that(".extract_me_estimates() with groups: result_groups is a data.frame", 
   fit <- .make_me_fit(with_group = TRUE)
   result <- suppressWarnings(
     .extract_me_estimates(
-      fit, "arm", "gender", "Control", "ame", FALSE, 0.95
+      fit,
+      "arm",
+      "gender",
+      "Control",
+      "ame",
+      FALSE,
+      0.95
     )
   )
 
@@ -474,7 +558,13 @@ test_that(".extract_me_estimates() suppress_mean = TRUE: preds_df = NULL, result
   skip_if_not_installed("marginaleffects")
   fit <- .make_me_fit()
   result <- .extract_me_estimates(
-    fit, "arm", character(0), "Control", "ame", TRUE, 0.95
+    fit,
+    "arm",
+    character(0),
+    "Control",
+    "ame",
+    TRUE,
+    0.95
   )
 
   expect_null(result$preds_df)
@@ -485,7 +575,13 @@ test_that(".extract_me_estimates() contrast parsing strips ref level correctly",
   skip_if_not_installed("marginaleffects")
   fit <- .make_me_fit()
   result <- .extract_me_estimates(
-    fit, "arm", character(0), "Control", "ame", FALSE, 0.95
+    fit,
+    "arm",
+    character(0),
+    "Control",
+    "ame",
+    FALSE,
+    0.95
   )
 
   # Level names should be "A" and "B", not "A - Control" etc.
@@ -500,7 +596,13 @@ test_that(".extract_me_estimates() scale = 'link' accepts parameter and returns 
   fit <- .make_me_fit()
 
   result_link <- .extract_me_estimates(
-    fit, "arm", character(0), "Control", "link", TRUE, 0.95
+    fit,
+    "arm",
+    character(0),
+    "Control",
+    "link",
+    TRUE,
+    0.95
   )
 
   # Function should succeed and return correct structure
@@ -545,20 +647,20 @@ test_that(".build_diffs_output() no-group clean path: col_vecs has correct struc
   wt_var <- design@variables$weights
 
   out <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = TRUE,
     use_marginaleffects = FALSE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = FALSE,
     suppress_mean = FALSE,
     min_cell_n = 30L,
-    variance   = "ci",
+    variance = "ci",
     n_weighted = FALSE
   )
 
@@ -588,27 +690,33 @@ test_that(".build_diffs_output() no-group ME path: col_vecs has correct structur
   design <- .make_build_design()
   fit <- survey_glm(design, dv ~ treats)
   result <- .extract_me_estimates(
-    fit, "treats", character(0), "Control", "ame", FALSE, 0.95
+    fit,
+    "treats",
+    character(0),
+    "Control",
+    "ame",
+    FALSE,
+    0.95
   )
 
   domain_mask <- .apply_domain(design)
   wt_var <- design@variables$weights
 
   out <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = TRUE,
     use_marginaleffects = TRUE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = FALSE,
     suppress_mean = FALSE,
     min_cell_n = 30L,
-    variance   = "ci",
+    variance = "ci",
     n_weighted = FALSE
   )
 
@@ -625,7 +733,13 @@ test_that(".build_diffs_output() grouped path: groups_df has correct columns and
   fit <- survey_glm(design, dv ~ treats * gender)
   result <- suppressWarnings(
     .extract_me_estimates(
-      fit, "treats", "gender", "Control", "ame", FALSE, 0.95
+      fit,
+      "treats",
+      "gender",
+      "Control",
+      "ame",
+      FALSE,
+      0.95
     )
   )
 
@@ -634,20 +748,20 @@ test_that(".build_diffs_output() grouped path: groups_df has correct columns and
 
   out <- suppressWarnings(
     .build_diffs_output(
-      result     = result,
-      design     = design,
+      result = result,
+      design = design,
       treats_name = "treats",
       group_names = "gender",
-      ref_level  = "Control",
+      ref_level = "Control",
       domain_mask = domain_mask,
-      wt_var     = wt_var,
+      wt_var = wt_var,
       show_means = TRUE,
       use_marginaleffects = TRUE,
-      pval_adj   = NULL,
+      pval_adj = NULL,
       show_pct_change = FALSE,
       suppress_mean = FALSE,
       min_cell_n = 30L,
-      variance   = "ci",
+      variance = "ci",
       n_weighted = FALSE
     )
   )
@@ -675,7 +789,8 @@ test_that(".build_diffs_output() small-cell warning fires for rows with 0 < n < 
     as_survey(df_tiny, weights = wt)
   )
   d_tiny@data[["treats"]] <- stats::relevel(
-    d_tiny@data[["treats"]], ref = "Control"
+    d_tiny@data[["treats"]],
+    ref = "Control"
   )
   fit <- survey_glm(d_tiny, dv ~ treats)
   result <- .extract_clean_estimates(fit, "treats", 0.95)
@@ -684,20 +799,20 @@ test_that(".build_diffs_output() small-cell warning fires for rows with 0 < n < 
 
   expect_warning(
     .build_diffs_output(
-      result     = result,
-      design     = d_tiny,
+      result = result,
+      design = d_tiny,
       treats_name = "treats",
       group_names = character(0),
-      ref_level  = "Control",
+      ref_level = "Control",
       domain_mask = domain_mask,
-      wt_var     = wt_var,
+      wt_var = wt_var,
       show_means = TRUE,
       use_marginaleffects = FALSE,
-      pval_adj   = NULL,
+      pval_adj = NULL,
       show_pct_change = FALSE,
       suppress_mean = FALSE,
       min_cell_n = 30L,
-      variance   = "ci",
+      variance = "ci",
       n_weighted = FALSE
     ),
     class = "surveycore_warning_small_cell"
@@ -721,7 +836,8 @@ test_that(".build_diffs_output() no small-cell warning when n == 0", {
     as_survey(df_zero, weights = wt)
   )
   d_zero@data[["treats"]] <- stats::relevel(
-    d_zero@data[["treats"]], ref = "Control"
+    d_zero@data[["treats"]],
+    ref = "Control"
   )
   fit <- survey_glm(d_zero, dv ~ treats)
   result <- .extract_clean_estimates(fit, "treats", 0.95)
@@ -741,20 +857,20 @@ test_that(".build_diffs_output() no small-cell warning when n == 0", {
   warnings_issued <- character(0)
   withCallingHandlers(
     .build_diffs_output(
-      result     = result,
-      design     = d_zero,
+      result = result,
+      design = d_zero,
       treats_name = "treats",
       group_names = character(0),
-      ref_level  = "Control",
+      ref_level = "Control",
       domain_mask = domain_mask,
-      wt_var     = wt_var,
+      wt_var = wt_var,
       show_means = TRUE,
       use_marginaleffects = FALSE,
-      pval_adj   = NULL,
+      pval_adj = NULL,
       show_pct_change = FALSE,
       suppress_mean = FALSE,
       min_cell_n = 5L,
-      variance   = "ci",
+      variance = "ci",
       n_weighted = FALSE
     ),
     surveycore_warning_small_cell = function(w) {
@@ -779,38 +895,38 @@ test_that(".build_diffs_output() p-value adjustment: no-group adjusts globally",
   wt_var <- design@variables$weights
 
   out_unadj <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = TRUE,
     use_marginaleffects = FALSE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = FALSE,
     suppress_mean = FALSE,
     min_cell_n = 30L,
-    variance   = "ci",
+    variance = "ci",
     n_weighted = FALSE
   )
 
   out_adj <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = TRUE,
     use_marginaleffects = FALSE,
-    pval_adj   = "BH",
+    pval_adj = "BH",
     show_pct_change = FALSE,
     suppress_mean = FALSE,
     min_cell_n = 30L,
-    variance   = "ci",
+    variance = "ci",
     n_weighted = FALSE
   )
 
@@ -834,7 +950,13 @@ test_that(".build_diffs_output() p-value adjustment with groups: adjusts within 
   fit <- survey_glm(design, dv ~ treats * gender)
   result <- suppressWarnings(
     .extract_me_estimates(
-      fit, "treats", "gender", "Control", "ame", FALSE, 0.95
+      fit,
+      "treats",
+      "gender",
+      "Control",
+      "ame",
+      FALSE,
+      0.95
     )
   )
 
@@ -843,20 +965,20 @@ test_that(".build_diffs_output() p-value adjustment with groups: adjusts within 
 
   out_adj <- suppressWarnings(
     .build_diffs_output(
-      result     = result,
-      design     = design,
+      result = result,
+      design = design,
       treats_name = "treats",
       group_names = "gender",
-      ref_level  = "Control",
+      ref_level = "Control",
       domain_mask = domain_mask,
-      wt_var     = wt_var,
+      wt_var = wt_var,
       show_means = TRUE,
       use_marginaleffects = TRUE,
-      pval_adj   = "bonferroni",
+      pval_adj = "bonferroni",
       show_pct_change = FALSE,
       suppress_mean = FALSE,
       min_cell_n = 30L,
-      variance   = "ci",
+      variance = "ci",
       n_weighted = FALSE
     )
   )
@@ -877,20 +999,20 @@ test_that(".build_diffs_output() pct_change: correct value for each treatment ro
   wt_var <- design@variables$weights
 
   out <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = TRUE,
     use_marginaleffects = FALSE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = TRUE,
     suppress_mean = FALSE,
     min_cell_n = 30L,
-    variance   = "ci",
+    variance = "ci",
     n_weighted = FALSE
   )
 
@@ -919,38 +1041,38 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE: uses fallba
   wt_var <- design@variables$weights
 
   out_show <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = TRUE,
     use_marginaleffects = FALSE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = TRUE,
     suppress_mean = FALSE,
     min_cell_n = 30L,
-    variance   = "ci",
+    variance = "ci",
     n_weighted = FALSE
   )
 
   out_hide <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = FALSE,
     use_marginaleffects = FALSE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = TRUE,
     suppress_mean = FALSE,
     min_cell_n = 30L,
-    variance   = "ci",
+    variance = "ci",
     n_weighted = FALSE
   )
 
@@ -976,27 +1098,33 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE: correct on 
   design <- .make_build_design()
   fit <- survey_glm(design, dv ~ treats)
   result <- .extract_me_estimates(
-    fit, "treats", character(0), "Control", "ame", FALSE, 0.95
+    fit,
+    "treats",
+    character(0),
+    "Control",
+    "ame",
+    FALSE,
+    0.95
   )
 
   domain_mask <- .apply_domain(design)
   wt_var <- design@variables$weights
 
   out_hide <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = FALSE,
     use_marginaleffects = TRUE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = TRUE,
     suppress_mean = FALSE,
     min_cell_n = 30L,
-    variance   = "ci",
+    variance = "ci",
     n_weighted = FALSE
   )
 
@@ -1011,7 +1139,13 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE + grouped ME
   fit <- survey_glm(design, dv ~ treats * gender)
   result <- suppressWarnings(
     .extract_me_estimates(
-      fit, "treats", "gender", "Control", "ame", FALSE, 0.95
+      fit,
+      "treats",
+      "gender",
+      "Control",
+      "ame",
+      FALSE,
+      0.95
     )
   )
 
@@ -1023,20 +1157,20 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE + grouped ME
   # Previously returned NA; now must compute pct_change correctly
   out <- suppressWarnings(
     .build_diffs_output(
-      result     = result,
-      design     = design,
+      result = result,
+      design = design,
       treats_name = "treats",
       group_names = "gender",
-      ref_level  = "Control",
+      ref_level = "Control",
       domain_mask = domain_mask,
-      wt_var     = wt_var,
+      wt_var = wt_var,
       show_means = FALSE,
       use_marginaleffects = TRUE,
-      pval_adj   = NULL,
+      pval_adj = NULL,
       show_pct_change = TRUE,
       suppress_mean = FALSE,
       min_cell_n = 30L,
-      variance   = "ci",
+      variance = "ci",
       n_weighted = FALSE
     )
   )
@@ -1062,27 +1196,30 @@ test_that(".build_diffs_output() pct_change zero-ref warning fires once per grou
   d_zm <- suppressWarnings(
     as_survey(df_zero_mean, weights = wt)
   )
-  d_zm@data[["treats"]] <- stats::relevel(d_zm@data[["treats"]], ref = "Control")
+  d_zm@data[["treats"]] <- stats::relevel(
+    d_zm@data[["treats"]],
+    ref = "Control"
+  )
   fit_zm <- survey_glm(d_zm, dv ~ treats)
   result_zm <- .extract_clean_estimates(fit_zm, "treats", 0.95)
   domain_mask_zm <- .apply_domain(d_zm)
 
   expect_warning(
     .build_diffs_output(
-      result     = result_zm,
-      design     = d_zm,
+      result = result_zm,
+      design = d_zm,
       treats_name = "treats",
       group_names = character(0),
-      ref_level  = "Control",
+      ref_level = "Control",
       domain_mask = domain_mask_zm,
-      wt_var     = d_zm@variables$weights,
+      wt_var = d_zm@variables$weights,
       show_means = TRUE,
       use_marginaleffects = FALSE,
-      pval_adj   = NULL,
+      pval_adj = NULL,
       show_pct_change = TRUE,
       suppress_mean = FALSE,
       min_cell_n = 30L,
-      variance   = "ci",
+      variance = "ci",
       n_weighted = FALSE
     ),
     class = "surveycore_warning_pct_change_zero_ref"
@@ -1098,20 +1235,20 @@ test_that(".build_diffs_output() suppress_mean: mean and pct_change columns abse
   wt_var <- design@variables$weights
 
   out <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = TRUE,
     use_marginaleffects = FALSE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = TRUE,
     suppress_mean = TRUE,
     min_cell_n = 30L,
-    variance   = "ci",
+    variance = "ci",
     n_weighted = FALSE
   )
 
@@ -1128,20 +1265,20 @@ test_that(".build_diffs_output() conditional columns: variance = NULL excludes s
   wt_var <- design@variables$weights
 
   out <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = TRUE,
     use_marginaleffects = FALSE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = FALSE,
     suppress_mean = FALSE,
     min_cell_n = 30L,
-    variance   = NULL,
+    variance = NULL,
     n_weighted = FALSE
   )
 
@@ -1159,20 +1296,20 @@ test_that(".build_diffs_output() conditional columns: variance = 'se' includes s
   wt_var <- design@variables$weights
 
   out <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = TRUE,
     use_marginaleffects = FALSE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = FALSE,
     suppress_mean = FALSE,
     min_cell_n = 30L,
-    variance   = "se",
+    variance = "se",
     n_weighted = FALSE
   )
 
@@ -1190,38 +1327,38 @@ test_that(".build_diffs_output() conditional columns: n_weighted = TRUE adds n_w
   wt_var <- design@variables$weights
 
   out_with <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = TRUE,
     use_marginaleffects = FALSE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = FALSE,
     suppress_mean = FALSE,
     min_cell_n = 30L,
-    variance   = "ci",
+    variance = "ci",
     n_weighted = TRUE
   )
 
   out_without <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = TRUE,
     use_marginaleffects = FALSE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = FALSE,
     suppress_mean = FALSE,
     min_cell_n = 30L,
-    variance   = "ci",
+    variance = "ci",
     n_weighted = FALSE
   )
 
@@ -1238,20 +1375,20 @@ test_that(".build_diffs_output() show_means = FALSE excludes reference row", {
   wt_var <- design@variables$weights
 
   out <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = FALSE,
     use_marginaleffects = FALSE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = FALSE,
     suppress_mean = FALSE,
     min_cell_n = 30L,
-    variance   = "ci",
+    variance = "ci",
     n_weighted = FALSE
   )
 
@@ -1270,27 +1407,33 @@ test_that(".build_diffs_output() ME path with show_means = TRUE and suppress_mea
   design <- .make_build_design()
   fit <- survey_glm(design, dv ~ treats)
   result <- .extract_me_estimates(
-    fit, "treats", character(0), "Control", "ame", TRUE, 0.95
+    fit,
+    "treats",
+    character(0),
+    "Control",
+    "ame",
+    TRUE,
+    0.95
   )
 
   domain_mask <- .apply_domain(design)
   wt_var <- design@variables$weights
 
   out <- .build_diffs_output(
-    result     = result,
-    design     = design,
+    result = result,
+    design = design,
     treats_name = "treats",
     group_names = character(0),
-    ref_level  = "Control",
+    ref_level = "Control",
     domain_mask = domain_mask,
-    wt_var     = wt_var,
+    wt_var = wt_var,
     show_means = TRUE,
     use_marginaleffects = TRUE,
-    pval_adj   = NULL,
+    pval_adj = NULL,
     show_pct_change = FALSE,
     suppress_mean = TRUE,
     min_cell_n = 30L,
-    variance   = "ci",
+    variance = "ci",
     n_weighted = FALSE
   )
 
@@ -1308,7 +1451,13 @@ test_that(".build_diffs_output() grouped path with pct_change: group combo loop 
   fit <- survey_glm(design, dv ~ treats * gender)
   result <- suppressWarnings(
     .extract_me_estimates(
-      fit, "treats", "gender", "Control", "ame", FALSE, 0.95
+      fit,
+      "treats",
+      "gender",
+      "Control",
+      "ame",
+      FALSE,
+      0.95
     )
   )
 
@@ -1317,20 +1466,20 @@ test_that(".build_diffs_output() grouped path with pct_change: group combo loop 
 
   out <- suppressWarnings(
     .build_diffs_output(
-      result     = result,
-      design     = design,
+      result = result,
+      design = design,
       treats_name = "treats",
       group_names = "gender",
-      ref_level  = "Control",
+      ref_level = "Control",
       domain_mask = domain_mask,
-      wt_var     = wt_var,
+      wt_var = wt_var,
       show_means = TRUE,
       use_marginaleffects = TRUE,
-      pval_adj   = NULL,
+      pval_adj = NULL,
       show_pct_change = TRUE,
       suppress_mean = FALSE,
       min_cell_n = 30L,
-      variance   = "ci",
+      variance = "ci",
       n_weighted = FALSE
     )
   )
