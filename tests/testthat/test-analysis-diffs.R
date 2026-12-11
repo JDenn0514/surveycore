@@ -1174,3 +1174,15 @@ test_that("get_diffs() .survey_result$df is numeric vector of length p", {
   expect_true(is.numeric(sr$df))
   expect_equal(length(sr$df), nrow(result))
 })
+
+test_that("get_diffs() coefficient path ignores a global contr.sum option", {
+  d <- .make_diffs_design()
+  expected <- get_diffs(d, dv, treats, ref_level = "Control")
+
+  withr::local_options(contrasts = c("contr.sum", "contr.poly"))
+  result <- get_diffs(d, dv, treats, ref_level = "Control")
+
+  expect_identical(meta(result)$estimate_method, "coefficient")
+  expect_equal(result, expected, tolerance = 1e-8)
+  expect_identical(getOption("contrasts"), c("contr.sum", "contr.poly"))
+})

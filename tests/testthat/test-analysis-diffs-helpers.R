@@ -284,8 +284,6 @@ test_that("DIFFS_META_KEYS contains all required keys", {
   df$dv <- rnorm(200, mean = 50, sd = 10)
   d <- as_survey(df, ids = psu, weights = wt, strata = strata)
   d@data[[paste0("treats")]] <- stats::relevel(d@data[["treats"]], ref = "Control")
-  stats::contrasts(d@data[["treats"]]) <-
-    stats::contr.treatment(levels(d@data[["treats"]]))
   survey_glm(d, dv ~ treats)
 }
 
@@ -373,8 +371,6 @@ test_that(".extract_clean_estimates() aborts with surveycore_error_reference_row
       df2$dv2 <- rnorm(100, 50, 10)
       d2 <- as_survey(df2, ids = psu, weights = wt, strata = strata)
       d2@data[["treats2"]] <- stats::relevel(d2@data[["treats2"]], ref = "A")
-      stats::contrasts(d2@data[["treats2"]]) <-
-        stats::contr.treatment(levels(d2@data[["treats2"]]))
       # Remove intercept (0 + treats2 means the intercept row won't appear as
       # "(Intercept)" in clean() output — it will appear as the reference level
       # row or not at all under some conditions. Test the no-intercept case.)
@@ -396,8 +392,6 @@ test_that(".extract_clean_estimates() missing intercept error has correct snapsh
   df2$dv2 <- rnorm(100, 50, 10)
   d2 <- as_survey(df2, ids = psu, weights = wt, strata = strata)
   d2@data[["treats2"]] <- stats::relevel(d2@data[["treats2"]], ref = "A")
-  stats::contrasts(d2@data[["treats2"]]) <-
-    stats::contr.treatment(levels(d2@data[["treats2"]]))
   fit_noint <- survey_glm(d2, dv2 ~ 0 + treats2)
   expect_snapshot(error = TRUE, .extract_clean_estimates(fit_noint, "treats2", 0.95))
 })
@@ -418,8 +412,6 @@ test_that(".extract_clean_estimates() missing intercept error has correct snapsh
   df$gender <- factor(sample(c("M", "F"), 300, replace = TRUE))
   d <- as_survey(df, ids = psu, weights = wt, strata = strata)
   d@data[["arm"]] <- stats::relevel(d@data[["arm"]], ref = "Control")
-  stats::contrasts(d@data[["arm"]]) <-
-    stats::contr.treatment(levels(d@data[["arm"]]))
   if (with_group) {
     survey_glm(d, dv ~ arm * gender)
   } else {
@@ -537,8 +529,6 @@ test_that(".extract_me_estimates() scale = 'link' accepts parameter and returns 
   df$gender <- factor(sample(c("M", "F"), n, replace = TRUE))
   d <- as_survey(df, ids = psu, weights = wt, strata = strata)
   d@data[["treats"]] <- stats::relevel(d@data[["treats"]], ref = "Control")
-  stats::contrasts(d@data[["treats"]]) <-
-    stats::contr.treatment(levels(d@data[["treats"]]))
   d
 }
 
@@ -687,8 +677,6 @@ test_that(".build_diffs_output() small-cell warning fires for rows with 0 < n < 
   d_tiny@data[["treats"]] <- stats::relevel(
     d_tiny@data[["treats"]], ref = "Control"
   )
-  stats::contrasts(d_tiny@data[["treats"]]) <-
-    stats::contr.treatment(levels(d_tiny@data[["treats"]]))
   fit <- survey_glm(d_tiny, dv ~ treats)
   result <- .extract_clean_estimates(fit, "treats", 0.95)
   domain_mask <- .apply_domain(d_tiny)
@@ -735,8 +723,6 @@ test_that(".build_diffs_output() no small-cell warning when n == 0", {
   d_zero@data[["treats"]] <- stats::relevel(
     d_zero@data[["treats"]], ref = "Control"
   )
-  stats::contrasts(d_zero@data[["treats"]]) <-
-    stats::contr.treatment(levels(d_zero@data[["treats"]]))
   fit <- survey_glm(d_zero, dv ~ treats)
   result <- .extract_clean_estimates(fit, "treats", 0.95)
   domain_mask <- .apply_domain(d_zero)
@@ -1077,8 +1063,6 @@ test_that(".build_diffs_output() pct_change zero-ref warning fires once per grou
     as_survey(df_zero_mean, weights = wt)
   )
   d_zm@data[["treats"]] <- stats::relevel(d_zm@data[["treats"]], ref = "Control")
-  stats::contrasts(d_zm@data[["treats"]]) <-
-    stats::contr.treatment(levels(d_zm@data[["treats"]]))
   fit_zm <- survey_glm(d_zm, dv ~ treats)
   result_zm <- .extract_clean_estimates(fit_zm, "treats", 0.95)
   domain_mask_zm <- .apply_domain(d_zm)

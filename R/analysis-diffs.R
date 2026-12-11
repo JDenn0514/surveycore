@@ -358,14 +358,17 @@ get_diffs <- function(
   na_action <- if (na.rm) stats::na.omit else stats::na.fail
 
   # ── Step 7: Relevel + force contr.treatment ───────────────────────────────
+  # Treatment coding comes from the contrasts option, set here for the rest
+  # of the call, and not from a contrasts attribute on the column. The fit,
+  # clean() and marginaleffects all read the option. An attribute on the
+  # column makes predict.glm() warn "contrasts dropped from factor" on every
+  # prediction marginaleffects asks for (issue #374).
+  old_contrasts <- options(contrasts = c("contr.treatment", "contr.poly"))
+  on.exit(options(old_contrasts), add = TRUE)
   design@data[[treats_name]] <- stats::relevel(
     design@data[[treats_name]],
     ref = ref_level
   )
-  stats::contrasts(design@data[[treats_name]]) <-
-    stats::contr.treatment(
-      levels(design@data[[treats_name]])
-    )
 
   # ── Step 8: Build formula ─────────────────────────────────────────────────
   rhs_terms <- treats_name

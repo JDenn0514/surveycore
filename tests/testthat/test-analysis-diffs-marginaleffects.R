@@ -221,3 +221,27 @@ test_that("get_diffs() ME path with link scale + covariates suppresses mean", {
   m <- meta(result)
   expect_identical(m$estimate_scale, "coefficient")
 })
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 5. CONTRASTS (issue #374)
+# ═══════════════════════════════════════════════════════════════════════════
+
+test_that("get_diffs() ME path ignores a global contr.sum option", {
+  d <- .make_me_design()
+  expected <- get_diffs(d, dv, arm, group = gender, ref_level = "Control")
+
+  withr::local_options(contrasts = c("contr.sum", "contr.poly"))
+  result <- get_diffs(d, dv, arm, group = gender, ref_level = "Control")
+
+  expect_identical(meta(result)$estimate_method, "avg_slopes")
+  expect_equal(result, expected, tolerance = 1e-8)
+  expect_identical(getOption("contrasts"), c("contr.sum", "contr.poly"))
+})
+
+test_that("get_diffs() ME path raises no 'contrasts dropped' warning", {
+  d <- .make_me_design()
+  expect_no_warning(
+    get_diffs(d, dv, arm, group = gender, covariates = "age"),
+    message = "contrasts dropped"
+  )
+})
