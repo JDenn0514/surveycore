@@ -21,6 +21,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The full history gives the merge base with the PR's base branch,
+          # for the list of changed R/ files below.
+          fetch-depth: 0
 
       - uses: r-lib/actions/setup-r@v2
         with:
@@ -31,34 +35,54 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::covr, any::xml2
+          extra-packages: any::covr, any::xml2, any::roxygen2
           needs: coverage
 
-      - name: Test coverage
-        id: coverage
+      # man/ and NAMESPACE must be what roxygen2 writes from the R/ comments.
+      # This was gate 1 of the local run-gates.sh; the local gate still runs,
+      # and this step catches a push that skipped it. A different roxygen2
+      # version writes different Rd text, so the step compares only when the
+      # installed version is the one DESCRIPTION records.
+      - name: Check man/ and NAMESPACE against roxygen2
+        run: |
+          want=$(sed -n 's/^Config\/roxygen2\/version: *//p' DESCRIPTION)
+          have=$(Rscript -e 'cat(as.character(packageVersion("roxygen2")))')
+          if [ "$want" != "$have" ]; then
+            echo "::notice::roxygen2 $have is installed and DESCRIPTION records $want, so the drift check is skipped."
+            exit 0
+          fi
+          Rscript -e 'roxygen2::roxygenise()'
+          untracked=$(git ls-files --others --exclude-standard -- man)
+          if ! git diff --quiet -- NAMESPACE man || [ -n "$untracked" ]; then
+            echo "::error::man/ or NAMESPACE is not what roxygen2 writes. Run devtools::document() and commit the result."
+            git status --short -- NAMESPACE man
+            exit 1
+          fi
+          echo "man/ and NAMESPACE match roxygen2 $have"
+        shell: bash
+
+      # .claude/scripts/covr-report.R runs the whole suite once under covr and
+      # prints the test counts, the coverage and, on a PR, the uncovered
+      # lines of the R/ files the PR changes. Its header lists the output.
+      - name: Tests and coverage
         env:
-          # Pins a value the job already had: r-lib/actions/setup-r exports
-          # NOT_CRAN=true, so this changes nothing today. It is here so the
-          # floor check below cannot start reading a false number if that
+          # r-lib/actions/setup-r exports NOT_CRAN=true already. It is pinned
+          # here so the checks below cannot read a false number if that
           # default ever changes. Eleven test files carry a file-level
           # skip_on_cran(); covr does not set the variable itself, and without
           # it their source reads as untested (issue #159).
           NOT_CRAN: true
+          COBERTURA_FILE: cobertura.xml
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          cov <- covr::package_coverage(
-            quiet = FALSE,
-            clean = FALSE,
-            install_path = file.path(normalizePath(Sys.getenv("RUNNER_TEMP"), winslash = "/"), "package")
-          )
-          print(cov)
-          covr::to_cobertura(cov)
-          pct <- covr::percent_coverage(cov)
-          cat(
-            sprintf("percent=%.4f\n", pct),
-            file = Sys.getenv("GITHUB_OUTPUT"),
-            append = TRUE
-          )
-        shell: Rscript {0}
+          CHANGED_R_FILES=""
+          if [ -n "$BASE_REF" ]; then
+            base=$(git merge-base "origin/$BASE_REF" HEAD)
+            CHANGED_R_FILES=$(git diff --name-only --diff-filter=AMR "$base" -- 'R/*.R' | paste -sd, -)
+          fi
+          export CHANGED_R_FILES
+          Rscript .claude/scripts/covr-report.R | tee covr-report.log
+        shell: bash
 
       - uses: codecov/codecov-action@v5
         with:
@@ -70,34 +94,67 @@ jobs:
           skip_validation: true
           token: ${{ secrets.CODECOV_TOKEN }}
 
-      - name: Check the coverage floor
+      # Fails on a failed test, coverage below the floor, or a test warning
+      # count that differs from .claude/scripts/warning-baseline. A PR that
+      # adds a warning asserts it with expect_warning(class = ), so the count
+      # stays the same; a PR that removes a pre-existing warning updates the
+      # file. The job summary lists the uncovered lines of changed R/ files.
+      - name: Check tests, coverage floor and warning count
         env:
           # The 95% floor comes from .claude/rules/testing-standards.md.
           COVERAGE_FLOOR: "95"
-          COVERAGE_PERCENT: ${{ steps.coverage.outputs.percent }}
         run: |
-          if [ -z "$COVERAGE_PERCENT" ]; then
+          log=covr-report.log
+          summary=$(grep -E '^\[ FAIL [0-9]+' "$log" | tail -1 || true)
+          nfail=$(grep -oE '^TEST_FAILURES=[0-9]+' "$log" | cut -d= -f2 || true)
+          nwarn=$(grep -oE 'TEST_WARNINGS=[0-9]+' "$log" | cut -d= -f2 || true)
+          pct=$(grep -oE '^COVERAGE_PCT=[0-9.]+' "$log" | cut -d= -f2 || true)
+          baseline=$(tr -d '[:space:]' < .claude/scripts/warning-baseline)
+          {
+            echo "## Tests and coverage"
+            echo "${summary:-no test result line}"
+            echo
+            echo "Coverage ${pct:-?}% (floor ${COVERAGE_FLOOR}%). Test warnings ${nwarn:-?} (baseline ${baseline})."
+            if grep -q '^CHANGED_FILE_PCT' "$log"; then
+              echo
+              echo "### Changed R/ files"
+              echo '```'
+              grep -E '^(CHANGED_FILE_PCT|UNCOVERED_LINE|UNCOVERED_COUNT)' "$log"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          if [ -z "$nfail" ]; then
+            echo "::error::no test counts found; the test run did not finish"
+            exit 1
+          fi
+          if [ "$nfail" != "0" ]; then
+            echo "::error::${summary}"
+            grep '^FAILED_TEST' "$log" || true
+            status=1
+          fi
+          if [ -z "$pct" ]; then
             echo "::error::coverage did not run"
-            exit 1
-          fi
-          if awk "BEGIN { exit !($COVERAGE_PERCENT >= $COVERAGE_FLOOR) }"; then
-            echo "coverage ${COVERAGE_PERCENT}% meets the ${COVERAGE_FLOOR}% floor"
+            status=1
+          elif awk "BEGIN { exit !($pct >= $COVERAGE_FLOOR) }"; then
+            echo "coverage ${pct}% meets the ${COVERAGE_FLOOR}% floor"
           else
-            echo "::error::coverage ${COVERAGE_PERCENT}% is below the ${COVERAGE_FLOOR}% floor"
-            exit 1
+            echo "::error::coverage ${pct}% is below the ${COVERAGE_FLOOR}% floor"
+            status=1
           fi
+          if [ "$nwarn" != "$baseline" ]; then
+            echo "::error::${nwarn} test warnings, baseline is ${baseline} (.claude/scripts/warning-baseline). Assert a new warning with expect_warning(class = ); update the file when a PR removes one."
+            grep '^WARN_FILE' "$log" || true
+            status=1
+          else
+            echo "test warnings ${nwarn} = baseline"
+          fi
+          exit $status
         shell: bash
 
-      - name: Show testthat output
-        if: always()
-        run: |
-          ## --------------------------------------------------------------------
-          find '${{ runner.temp }}/package' -name 'testthat.Rout*' -exec cat '{}' \; || true
-        shell: bash
-
-      - name: Upload test results
+      - name: Upload the test and coverage report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-test-failures
-          path: ${{ runner.temp }}/package
+          name: covr-report
+          path: covr-report.log

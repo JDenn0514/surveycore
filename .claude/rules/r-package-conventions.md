@@ -2,8 +2,9 @@
 
 Checks that enforce these rules: `tests/testthat/test-source-conventions.R`
 (no `@importFrom`, no `globalVariables()`), gate 1 of
-`.claude/scripts/run-gates.sh` (`man/` and `NAMESPACE` in sync with
-roxygen), gate 5 and CI (`R CMD check`, which also runs every example).
+`.claude/scripts/run-gates.sh` and the test-coverage CI job (`man/` and
+`NAMESPACE` in sync with roxygen), CI and gate 5 when it runs
+(`R CMD check`, which also runs every example).
 
 ## Imports and exports
 
@@ -40,5 +41,6 @@ roxygen), gate 5 and CI (`R CMD check`, which also runs every example).
   Accept it; do not silence it with `globalVariables()` or `.data$`.
 - `checking CRAN incoming feasibility`.
 
-Gate 5 runs `R CMD check --as-cran --no-manual --no-tests`; CI uses
-`--as-cran --no-manual`. Neither counts NOTEs, so read them.
+CI runs `R CMD check --as-cran --no-manual`. Gate 5 runs it with
+`--no-tests`, only when `man/`, `NAMESPACE`, `DESCRIPTION`, `vignettes/` or
+`inst/` change. Neither counts NOTEs, so read them.

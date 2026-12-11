@@ -62,7 +62,6 @@ On the 3rd BLOCK for the same PR (see cycle limit above), the orchestrating skil
 - A test in the PR skips a required check (e.g., `skip_if_not_installed()` on a non-optional gate)
 - Builder implemented behavior not in the spec (scope creep introducing behavioral change)
 - The gate summary shows a regression in a test outside this PR's scope
-- Coverage dropped below 95% and the uncovered lines are in new code
 - A profile gate failed and the gate summary labels it non-blocking (reviewer disagrees)
 
 ### Required body

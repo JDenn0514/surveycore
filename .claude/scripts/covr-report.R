@@ -1,4 +1,5 @@
-# Test and coverage report for the pipeline's gate 2.
+# Test and coverage report. The test-coverage CI job runs it on every PR;
+# the coverage-gap-finder agent runs it locally on chosen files.
 #
 # One covr run that also runs the whole test suite. covr::package_coverage()
 # installs the instrumented package and runs `code` in a fresh process. The
@@ -9,6 +10,7 @@
 #   TEST_FAILURES=<n> TEST_WARNINGS=<n> TEST_SKIPS=<n> TEST_PASSES=<n>
 #   [ FAIL n | WARN n | SKIP n | PASS n ]  the same shape as testthat's summary
 #   FAILED_TEST <file>: <test>            one line per failing test block
+#   WARN_FILE <file>=<n>                  one line per test file with warnings
 #   COVERAGE_PCT=<pct>                    the package total
 #   CHANGED_FILE_PCT <file>=<pct>         one line per changed R/ file
 #   UNCOVERED_LINE <file>:<line>          one line per zero-hit line in those files
@@ -27,6 +29,9 @@
 #
 # Run with NOT_CRAN=true. Eleven test files carry a file-level skip_on_cran();
 # without it they skip and coverage is understated.
+#
+# When COBERTURA_FILE is set, the script also writes the coverage to that
+# path in Cobertura XML, for the Codecov upload in CI.
 
 # --- Read inputs ---------------------------------------------------------------
 changed <- Sys.getenv("CHANGED_R_FILES")
@@ -65,6 +70,8 @@ code <- c(
   "bad <- df$failed > 0 | df$error",
   "n <- c(sum(df$failed) + sum(df$error), sum(df$warning),",
   "  sum(df$skipped), sum(df$passed))",
+  "wf <- tapply(df$warning, df$file, sum)",
+  "wf <- wf[wf > 0]",
   sprintf(
     paste(
       "writeLines(c(",
@@ -72,7 +79,8 @@ code <- c(
       "TEST_PASSES=%%d\", n[1], n[2], n[3], n[4]),",
       "sprintf(\"[ FAIL %%d | WARN %%d | SKIP %%d | PASS %%d ]\",",
       "n[1], n[2], n[3], n[4]),",
-      "sprintf(\"FAILED_TEST %%s: %%s\", df$file[bad], df$test[bad])), %s)"
+      "sprintf(\"FAILED_TEST %%s: %%s\", df$file[bad], df$test[bad]),",
+      "sprintf(\"WARN_FILE %%s=%%d\", names(wf), as.integer(wf))), %s)"
     ),
     q(status_file)
   )
@@ -84,6 +92,11 @@ if (file.exists(status_file)) {
   cat("TEST_STATUS=missing (the status file was not written)\n")
 }
 cat(sprintf("COVERAGE_PCT=%.2f\n", covr::percent_coverage(cov)))
+
+cobertura <- Sys.getenv("COBERTURA_FILE")
+if (nzchar(cobertura)) {
+  covr::to_cobertura(cov, filename = cobertura)
+}
 
 # --- Per-file detail for the changed files -------------------------------------
 if (length(files) == 0L) {

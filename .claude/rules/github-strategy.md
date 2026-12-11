@@ -59,4 +59,5 @@ The evidence for this split is section 13 of
    Do not give it your own conclusions.
 4. Run each reported defect again yourself. Fix each confirmed defect and
    add a test for it.
-5. Run `.claude/scripts/run-gates.sh`, then ship with `commit-and-pr`.
+5. Run `.claude/scripts/run-gates.sh <log-dir> --tests`, then ship with
+   `commit-and-pr`.
