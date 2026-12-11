@@ -38,8 +38,8 @@ unless a code-level decision has introduced a new statistical error.
 
 ## Input Requirement
 
-First, attempt to locate the spec at `plans/spec-{id}.md` (infer `{id}` from
-context). If found, read it directly. Only ask the user to provide the spec if
+First, attempt to locate the spec at `{run-dir}/spec.md` (the leader gives `{run-dir}` in the
+dispatch). If found, read it directly. Only ask the user to provide the spec if
 the file cannot be found.
 
 Read the full spec once before generating any output. Do not start reporting
@@ -221,7 +221,7 @@ Options:
 
 ## If a Review File Already Exists
 
-Before writing any output, check for `plans/spec-review-{id}.md`.
+Before writing any output, check for `{run-dir}/spec-review.md`.
 
 **If it exists:**
 1. Read the full existing file
@@ -325,10 +325,9 @@ honest, not performatively negative.
 
 ## After Completing the Review
 
-1. Determine `{id}` from the spec filename if not already known.
-2. Append the new pass section to `plans/spec-review-{id}.md` (create on Pass 1).
-3. End the session with:
-
-   > "Pass [N] complete: {N} new issues ({X} blocking, {Y} required, {Z}
-   > suggestions). Start a new session with `/pipeline-spec` Stage 3r to resolve
-   > these interactively. Review appended to `plans/spec-review-{id}.md`."
+1. Take `{id}` from the run directory name (`{YYYY-MM-DD-slug}`) if not
+   already known.
+2. Append the new pass section to `{run-dir}/spec-review.md` (create on Pass 1).
+3. Report to the leader: the pass number, the count of new issues by
+   severity (blocking, required, suggestion), and the path of
+   `spec-review.md`. The leader runs Stage 3r.

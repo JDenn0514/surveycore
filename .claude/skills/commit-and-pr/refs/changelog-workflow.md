@@ -114,7 +114,7 @@ signalled that the answer was wrong.
 
 ## Files Modified
 
-- `R/methods-base.R` — registers the `dim()` method the three functions read
+- `R/methods-compat.R` — registers the `dim()` method the three functions read
 
 ## Changes
 

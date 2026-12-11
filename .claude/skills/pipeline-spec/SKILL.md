@@ -47,9 +47,7 @@ Route every other change to `pipeline-simplified`.
 | 4 | Freeze and advance | copies in `plans/`; status SPEC_READY | SPEC_READY |
 
 All artifacts live in the workspace run directory
-(`.claude/skills/pipeline-shared/references/workspace-layout.md`). The
-protocol files in `references/` use legacy `plans/…-{id}.md` names; the
-run-directory names in this file win.
+(`.claude/skills/pipeline-shared/references/workspace-layout.md`).
 
 ## Stage selection
 
@@ -100,12 +98,14 @@ When the work is not methods-heavy and no paper is attached, append
    > `.claude/skills/pipeline-spec/references/stage-0-comprehension.md`.
    > Write `comprehension.md` to the workspace run directory.
    > If a paper was attached, read it in full before writing.
-   > Stop after `comprehension.md`; Stage 1 drafts the spec.
+   > Stop after `comprehension.md`. Skip §Adversarial Verification and
+   > §After Stage 0: the leader runs the check, and Stage 1 drafts the spec.
    > Paper/attachment: {path or content}
 2. Check that `comprehension.md` restates the problem, gives formulas with
    symbol bindings, and lists at least one gotcha, one reference mapping and
    the assumptions. Re-dispatch with the gap named when it does not.
-3. Append `COMPREHENDED` to `status.md`.
+3. Run §Verify comprehension.md below, then append `COMPREHENDED` to
+   `status.md`.
 
 ### Two or more papers
 
@@ -130,11 +130,21 @@ them. Extract first:
    > - citations: merge every Citation section into one, and keep each
    >   [NOT FOUND] flag as written.
    >
-   > Work from the extractions only.
+   > Work from the extractions only. Skip §Adversarial Verification and
+   > §After Stage 0: the leader runs the check.
 4. Run the coherence check from the single-paper path. Write each
    cross-paper conflict the planner could not settle to `decisions.md` as a
    HOLD, and settle it with the user before Stage 1.
-5. Append `COMPREHENDED` to `status.md`.
+5. Run §Verify comprehension.md below, then append `COMPREHENDED` to
+   `status.md`.
+
+### Verify comprehension.md
+
+The planner cannot spawn agents, so the leader runs
+`stage-0-comprehension.md` §Adversarial Verification: one Explore agent
+(`model: "sonnet"`) per section, then one `planner` fix pass, at most 2
+rounds. Give each agent its section, the source papers or the extractions,
+and the task framing from that section.
 
 ## Stage 1 — Draft
 
@@ -251,9 +261,8 @@ each of the 11 lines.
 
 ## Stage 3r — Resolve spec findings
 
-Read `.claude/skills/pipeline-spec/references/stage-4-resolve.md` (it keeps
-the old stage numbers). Use BIG mode above 8 findings and SMALL mode
-at 8 or fewer.
+Read `.claude/skills/pipeline-spec/references/stage-4-resolve.md`. Use BIG
+mode above 8 findings and SMALL mode at 8 or fewer.
 
 1. Ask the user about each judgment call with `AskUserQuestion`, and record
    each answer in `decisions.md`.
@@ -273,7 +282,9 @@ user as a HOLD.
 
 ## Stage 4 — Freeze and advance
 
-Run on PASS from Stage 3 and, when it applied, Stage 2.
+Run on PASS from Stage 3 and, when it applied, Stage 2. Every finding is
+resolved and `decisions.md` is complete before the freeze: an edge case
+found during implementation is a spec bug.
 
 1. Copy the durable artifacts into `plans/` with the `-{slug}` suffix
    (`workspace-layout.md` §Lifecycle): `plans/spec-{slug}.md`,
@@ -286,14 +297,6 @@ Run on PASS from Stage 3 and, when it applied, Stage 2.
 
 Done when the `plans/` copies match the run directory and `status.md` ends
 in `SPEC_READY`.
-
-## Shortcuts to resist
-
-| Rationalization | Why it fails |
-|-----------------|-------------|
-| "The spec is clear, Stage 3 would just nitpick" | Stage 3 catches missing error paths, wrong PR order, and DRY violations. |
-| "We can find the edge cases during implementation" | An edge case found in implementation is a spec bug. Resolve it here. |
-| "Some findings are minor, I'll resolve them later" | `decisions.md` is complete before the hand-off. |
 
 ## Signal handling
 

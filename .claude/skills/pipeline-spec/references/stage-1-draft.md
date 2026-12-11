@@ -7,17 +7,6 @@ anything:
 
 ```
 questions:
-  - question: "Which feature or phase is this spec for?"
-    header: "Phase"
-    multiSelect: false
-    options:
-      - label: "Current phase / next up"
-        description: "The next logical addition to surveycore. Check CLAUDE.md and git log for context."
-      - label: "Later phase"
-        description: "A subsequent phase not yet started."
-      - label: "Feature / bug fix"
-        description: "A targeted feature or fix outside the main phase structure."
-
   - question: "Is there an existing roadmap or upstream spec to reference?"
     header: "Reference docs"
     multiSelect: false
@@ -27,24 +16,23 @@ questions:
       - label: "No — draft from scratch based on this conversation"
         description: "This spec is self-contained."
 
-  - question: "Are there upstream phase specs that constrain this one?"
+  - question: "Do earlier specs in plans/ constrain this one?"
     header: "Upstream specs"
     multiSelect: false
     options:
       - label: "Yes — I'll share them"
         description: "Share before drafting so constraints are captured."
       - label: "No upstream constraints"
-        description: "This phase is self-contained."
+        description: "This spec is self-contained."
 ```
 
 Wait for the user to provide any referenced documents. If a `comprehension.md`
 exists from Stage 0, read it before drafting. Read all provided context before
 writing a single line of the spec.
 
-Confirm the `{id}` with the user if not obvious from context. Default patterns:
-"phase 2" → `phase-2`, "survey-glm" → `survey-glm`. Stage 1 produces ONE
-output file, `spec.md` in the run directory (frozen later to
-`plans/spec-{id}.md`).
+Stage 1 produces one output file, `spec.md` in the run directory (frozen
+later to `plans/spec-{slug}.md`). The slug comes from `pipeline-spec`
+§Setup.
 
 ---
 
@@ -53,29 +41,11 @@ output file, `spec.md` in the run directory (frozen later to
 The spec holds the contracts, §Test scenarios, §Not tested and §PR map in
 one document. The section list is in
 `.claude/skills/pipeline-shared/references/artifact-schemas.md` §`spec.md`.
-Where this file differs from that schema, `artifact-schemas.md` wins. The
-two-artifact rule (a separate `test-spec.md` for a tester) is retired.
+Where this file differs from that schema, `artifact-schemas.md` wins.
 
 ---
 
-## `spec-{id}.md` structure
-
-Model every spec on this structure. Required sections:
-
-| Section | Content |
-|---|---|
-| Header block | Version, date, status |
-| Document Purpose | One paragraph: this is the source of truth |
-| I. Scope | What this phase delivers (table), what it does NOT deliver, class/design support matrix |
-| II. Architecture | File organization tree, shared helpers with signatures |
-| III–N. Function specs | One section per function or component: signature, argument table, output contract, behavior rules, error table |
-| Testing section | Per-function test categories, edge cases, invariant helpers |
-| Quality Gates | Checklist of what "done" means — must be objectively verifiable |
-| Integration section | Contracts with other packages (e.g. surveytidy) |
-
----
-
-## `spec-{id}.md` writing rules
+## `spec.md` writing rules
 
 - Every public function gets a full argument table: name, type, default,
   one-sentence description. Argument order must follow `code-style.md`:
@@ -95,7 +65,7 @@ Model every spec on this structure. Required sections:
   `> ⚠️ GAP: [description]` so they're easy to find.
 - Domain estimation and grouping behavior must be specified for every analysis
   function.
-- Do NOT restate rules already defined in `code-style.md` or
+- Do not restate rules already defined in `code-style.md` or
   `r-package-conventions.md`. Reference them.
 
 ---
@@ -117,9 +87,9 @@ These subsections go in `spec.md` §Test scenarios (schema in
 
 ## §Test scenarios writing rules
 
-- Every error class in the spec gets: `expect_error(class = ...)` AND
+- Every error class in the spec gets: `expect_error(class = ...)` and
   `expect_snapshot(error = TRUE)` (dual pattern from `testing-surveycore.md` §Error layers)
-- S7 validator errors (Layer 1) get `expect_error(class = ...)` ONLY — no snapshot
+- S7 validator errors (Layer 1) get `expect_error(class = ...)` only, no snapshot
 - Every edge case in the spec gets a test row
 - `test_invariants(obj)` runs once per constructor per test FILE — in the
   first block that builds with `as_survey()`, `as_survey_replicate()`,
@@ -135,13 +105,5 @@ These subsections go in `spec.md` §Test scenarios (schema in
 
 ## After the Draft
 
-Tell the user:
-
-> "spec-{id}.md is drafted. I expect there are gaps.
-> Next steps:
-> - If this spec contains variance estimation, estimators, or statistical
->   inference: run Stage 2 (methodology review) in a new session. The
->   Literature Lens will cross-check formulas against comprehension.md if
->   it exists.
-> - Otherwise: run Stage 3 (code/architecture review) in a new session.
-> Either way, do not resolve anything until the review is complete."
+Return to the leader per `.claude/agents/planner.md` §Output. The leader
+runs the reviews; resolve nothing before they are complete.

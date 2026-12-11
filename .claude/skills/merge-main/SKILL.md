@@ -124,7 +124,7 @@ If a PR exists, report its URL and skip to Step 7.
 
 Draft the body from `refs/release-pr-template.md`, with the new NEWS.md
 section under "What's in this release". **Show the draft to the user.** Do
-NOT create the PR until the user approves.
+not create the PR until the user approves.
 
 ```bash
 gh pr create \

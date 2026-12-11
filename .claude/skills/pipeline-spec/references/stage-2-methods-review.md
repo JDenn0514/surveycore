@@ -82,17 +82,17 @@ definition):**
 
 ```
 You are a senior survey methodologist performing a statistical spec review.
-Your job: apply Lens [N] — [Lens Name] — to the surveycore Phase 2 spec.
+Your job: apply Lens [N] — [Lens Name] — to the surveycore spec named below.
 
-Read the full spec at: plans/spec-{id}.md
+Read the full spec at: {run-dir}/spec.md
 
-Apply ONLY the checks listed under Lens [N] (copied below). Do not assess
+Apply only the checks listed under Lens [N] (copied below). Do not assess
 other lenses — those are handled by parallel agents.
 
 Lens [N] — [Lens Name]:
 [paste the full lens definition from the Five Review Lenses section]
 
-Return ALL issues you find, using this exact format for each:
+Return every issue you find, in this format:
 
 **Issue: [Short title]**
 Lens: [N]
@@ -254,7 +254,7 @@ between what the paper says and what the spec specifies — before code is writt
 
 5. **Open question resolution** — For each open question in `comprehension.md
    §Open questions`, did the spec resolve it? If not, is it logged in
-   `decisions-{id}.md`?
+   `decisions.md`?
 
 **Issue format for Lens 6:**
 
@@ -308,7 +308,7 @@ or "survey::svyglm() source, R/survey.R". Mark uncertain citations as
 
 ## If a Review File Already Exists
 
-Before writing any output, check for `plans/spec-methods-review-{id}.md`.
+Before writing any output, check for `{run-dir}/methods-review.md`.
 
 **If it exists:**
 1. Read the full existing file
@@ -406,7 +406,7 @@ implementation and the methodology lock needs a targeted update.
 1. Read only the affected section of the spec, not the full document.
 2. Apply only the relevant lenses to that section.
 3. Write a `### Mini-Pass [N] ([YYYY-MM-DD])` section and **append** it to
-   the existing `plans/spec-methods-review-{id}.md` — never overwrite.
+   the existing `{run-dir}/methods-review.md` — never overwrite.
 4. End with: `"Mini-pass complete: {N} issues found. Resolve via Stage 2
    Resolve targeting these issues only."`
 
@@ -414,12 +414,9 @@ implementation and the methodology lock needs a targeted update.
 
 ## After Completing the Review
 
-1. Determine `{id}` from the spec filename.
-2. Append the new pass section to `plans/spec-methods-review-{id}.md` (create on Pass 1).
-3. End the session with:
-
-   > "Methodology review Pass [N] complete: {N} issues ({X} blocking, {Y} required,
-   > {Z} advisory). Lenses applied: {list of lenses 1–5 that were applicable +
-   > 'Lens 6 (Literature)' if comprehension.md was present}. Start a new session
-   > with `/pipeline-spec` Stage 2r to lock the methodology. Review saved to
-   > `plans/spec-methods-review-{id}.md`."
+1. Take `{id}` from the run directory name (`{YYYY-MM-DD-slug}`).
+2. Append the new pass section to `{run-dir}/methods-review.md` (create on Pass 1).
+3. Report the pass number, the count of issues by severity (blocking,
+   required, advisory), the lenses applied (Lens 6 when `comprehension.md`
+   exists), and the path of `methods-review.md`. `pipeline-spec` routes the
+   verdict to Stage 2r or Stage 3.

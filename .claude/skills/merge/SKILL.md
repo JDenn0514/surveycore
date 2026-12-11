@@ -9,8 +9,6 @@ description: >
 
 # Merge Skill
 
-**Announce at start:** "Running merge skill."
-
 ## Limits
 
 - **Never merge to `main`.** If the PR targets `main`, abort immediately and
@@ -98,7 +96,7 @@ Show and wait for explicit user approval:
 >
 > Squash-merge this PR?"
 
-Do NOT proceed until the user says yes (or equivalent affirmative). If the
+Do not proceed until the user says yes (or equivalent affirmative). If the
 user says no or asks to cancel, stop and report: "Merge cancelled."
 
 ---

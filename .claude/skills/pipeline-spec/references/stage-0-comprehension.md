@@ -2,7 +2,7 @@
 
 ## When to run
 
-Run Stage 0 before Stage 1 when ANY of the following is true:
+Run Stage 0 before Stage 1 when any of the following is true:
 
 - The user has attached a paper, PDF, or markdown file of a journal article
 - The feature involves a new statistical estimator or variance formulation
@@ -49,7 +49,7 @@ Also read:
 
 ## Six comprehension sub-steps
 
-Work through ALL of these before writing `comprehension.md`:
+Work through all of these before writing `comprehension.md`:
 
 ### 1. Restate the problem
 
@@ -82,7 +82,7 @@ For each formula relevant to the feature:
 ### 3. List gotchas
 
 For each formula or algorithm, enumerate the failure modes and boundary
-conditions. Think like someone who has debugged this in production.
+conditions.
 
 **Survey-specific gotchas to check (not exhaustive — add others as relevant):**
 
@@ -272,12 +272,5 @@ advance.
 
 ## After Stage 0
 
-Tell the user:
-
-> "comprehension.md is written and adversarially verified. Next: Stage 1 will
-> use it to draft spec.md and its test scenarios. The Literature Lens in Stage
-> 2 will cross-check the spec's formulas against this comprehension document."
-
-Do NOT draft the spec in the same session as Stage 0 unless the user explicitly
-asks to continue. Stage 0 is a research pass; Stage 1 is a writing pass. Keep
-them separate so the drafting process starts with a clear head.
+Return to the leader per `.claude/agents/planner.md` §Output. Stage 1 drafts
+the spec in a separate planner dispatch.

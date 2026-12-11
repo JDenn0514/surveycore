@@ -11,8 +11,6 @@ description: >
 
 # Commit and PR Skill
 
-**Announce at start:** "Running commit-and-pr skill."
-
 ## Write scope
 
 **Your write surface is exactly one file:**
@@ -132,7 +130,7 @@ If a PR exists: report its URL and skip to Step 8.
 
 Draft a Conventional Commit title and a body from
 `.github/PULL_REQUEST_TEMPLATE.md`. **Show the draft to the user.** Revise if
-asked. Do NOT create the PR until the user approves.
+asked. Do not create the PR until the user approves.
 
 ---
 

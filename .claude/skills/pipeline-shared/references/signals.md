@@ -1,8 +1,8 @@
 # Signal System
 
-Three named signals govern all inter-agent and agent-to-user communication during pipeline execution. Every pause, block, or halt in the pipeline MUST use one of these.
+Three named signals govern all inter-agent and agent-to-user communication during pipeline execution. Every pause, block, or halt in the pipeline uses one of these.
 
-Planning-stage reviews (methods review, spec review) do NOT use these signals as verdicts — they use the review verdicts defined at the bottom of this file.
+Planning-stage reviews (methods review, spec review) do not use these signals as verdicts — they use the review verdicts defined at the bottom of this file.
 
 ## HOLD
 
@@ -18,7 +18,7 @@ Planning-stage reviews (methods review, spec review) do NOT use these signals as
 
 ### Required body
 
-Write to `decisions.md` AND return to leader:
+Write to `decisions.md` and return to the leader:
 
 ```
 ## HOLD — {agent} — {YYYY-MM-DD HH:MM}
@@ -61,8 +61,8 @@ On the 3rd BLOCK for the same PR (see cycle limit above), the orchestrating skil
 - A test in the PR uses a tolerance looser than `spec.md` §Test scenarios fixes (Tolerance Integrity violation)
 - A test in the PR skips a required check (e.g., `skip_if_not_installed()` on a non-optional gate)
 - Builder implemented behavior not in the spec (scope creep introducing behavioral change)
-- The gate summary shows a regression in a test NOT in scope for this PR
-- Coverage dropped below 95% AND the uncovered lines are in new code
+- The gate summary shows a regression in a test outside this PR's scope
+- Coverage dropped below 95% and the uncovered lines are in new code
 - A profile gate failed and the gate summary labels it non-blocking (reviewer disagrees)
 
 ### Required body

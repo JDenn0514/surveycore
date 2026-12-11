@@ -31,7 +31,7 @@ six extractions in order:
    exist, note which one the paper uses — they may differ numerically.
 
 2. **Gotchas** — failure modes and boundary conditions this paper describes or
-   implies. Think like someone who has debugged this in production:
+   implies. Check at least these:
    - Zero-weight rows — what does the formula do?
    - Non-convergence — for iterative methods, what triggers it?
    - Negative outputs — can the formula produce them? Are they valid?

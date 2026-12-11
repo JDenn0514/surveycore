@@ -1,4 +1,4 @@
-# Stage 4: Resolve Issues + Log Decisions
+# Stage 3r: Resolve Issues + Log Decisions
 
 ## Contents
 - Before Starting
@@ -13,19 +13,19 @@
 
 ## Before Starting
 
-Check for a code review file at `plans/spec-review-{id}.md`.
+Check for a code review file at `{run-dir}/spec-review.md`.
 
 **If the file exists:** Work through those issues in order. Do not do a fresh
 review pass — the adversarial review is already done.
 
-Note: methodology issues (from `plans/spec-methods-review-{id}.md`) should
+Note: methodology issues (from `{run-dir}/methods-review.md`) should
 already be resolved by Stage 2 Resolve and are not re-raised here. If a
 code-level decision has introduced a new statistical error, flag it and
 suggest running a targeted Stage 2 pass on that section only.
 
 **If no file exists:** Tell the user:
 
-> "No code review file found at `plans/spec-review-{id}.md`.
+> "No code review file found at `{run-dir}/spec-review.md`.
 > Run Stage 3 first to get a saved issue list, then come back here to
 > resolve them. Alternatively, confirm you want an informal review pass
 > without a saved issue list."
@@ -65,7 +65,7 @@ deepens the analysis for its issue:
 You are a senior R package engineer reviewing an issue from a spec review.
 Your job: research this issue and enrich the options analysis.
 
-Spec file: plans/spec-{id}.md
+Spec file: {run-dir}/spec.md
 Codebase root: [working directory]
 
 Issue to research:
@@ -75,7 +75,7 @@ Do the following:
 1. Read the relevant section(s) of the spec this issue references.
 2. Search the codebase for any existing code related to this issue
    (e.g., if it concerns variance estimation, read the relevant R/ files).
-3. Check plans/decisions-{id}.md for any prior decisions touching this issue.
+3. Check {run-dir}/decisions.md for any prior decisions touching this issue.
 4. Return a short enrichment block (3–8 sentences) covering:
    - What the spec currently says (quote it)
    - Whether any existing code already handles or conflicts with the options
@@ -85,7 +85,7 @@ Do the following:
    - Confirm or update the effort/risk estimates for each option based on
      what you found in the codebase
 
-Do NOT rewrite the issue or change the recommendation — just add the
+Do not rewrite the issue or change the recommendation. Add only the
 enrichment. Return nothing else.
 ```
 
@@ -158,7 +158,7 @@ changed in one sentence.
 
 ## Decisions Log
 
-After all issues are resolved, write a decisions log entry if ANY of these
+After all issues are resolved, write a decisions log entry if any of these
 are true:
 
 - You asked the user a question during this session
@@ -169,7 +169,7 @@ are true:
 **If every decision is already fully captured in the updated spec, skip the
 log entry.**
 
-The log lives at `plans/decisions-{id}.md`. This file is **append-only** —
+The log lives at `{run-dir}/decisions.md`. This file is **append-only** —
 never overwrite or delete existing entries. If the file exists, add the new
 entry below all previous entries. Create the file with this header only if
 it doesn't exist yet:
@@ -215,9 +215,5 @@ or a rule file. If the answer was predetermined, there is no decision to log.
 
 ## After Resolution
 
-1. Update the spec version in the header block.
-2. End the session with:
-
-   > "Code review resolved. {N} issues resolved ({X} blocking, {Y} required,
-   > {Z} suggestions). Spec at version [X.Y] is approved. Start
-   > `pipeline-ship` to build the PRs in its §PR map."
+Report the count of issues resolved by severity (blocking, required,
+suggestion). `pipeline-spec` then runs the optional delta pass and Stage 4.

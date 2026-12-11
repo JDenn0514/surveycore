@@ -12,14 +12,14 @@
 
 ## Before Starting
 
-Check for `plans/spec-methods-review-{id}.md`.
+Check for `{run-dir}/methods-review.md`.
 
 **If the file exists:** Work through those issues. Do not do a fresh review —
 the methodology pass is already done.
 
 **If no file exists:** Tell the user:
 
-> "No methodology review file found at `plans/spec-methods-review-{id}.md`.
+> "No methodology review file found at `{run-dir}/methods-review.md`.
 > Run Stage 2 first to get the issue list, then come back here."
 
 ---
@@ -110,10 +110,10 @@ After all issues are resolved, the spec is **methodology-locked**:
 ## Decisions Log
 
 After all issues are resolved, append a decisions log entry to
-`plans/decisions-{id}.md` if ANY judgment call was resolved. If every fix
+`{run-dir}/decisions.md` if any judgment call was resolved. If every fix
 was unambiguous, skip the log entry.
 
-The log lives at `plans/decisions-{id}.md` and is **append-only**. Create it
+The log lives at `{run-dir}/decisions.md` and is **append-only**. Create it
 with this header only if it does not exist yet:
 
 ```markdown
@@ -154,10 +154,6 @@ Entry format:
 
 ## After Resolution
 
-1. Update the spec version in the header block (bump the minor version, e.g.
-   `1.0` → `1.1`).
-2. End the session with:
-
-   > "Methodology locked. {N} issues resolved ({X} unambiguous fixes, {Y}
-   > judgment calls). Spec is at version [X.Y]. Start Stage 3 in a new session
-   > to run the code/architecture review."
+Report the count of issues resolved, split into unambiguous fixes and
+judgment calls. `pipeline-spec` then re-runs the affected lenses, and runs
+Stage 3 once the methods review reads PASS.
