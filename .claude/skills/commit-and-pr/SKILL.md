@@ -13,7 +13,7 @@ description: >
 
 **Announce at start:** "Running commit-and-pr skill."
 
-## HARD CONSTRAINT — READ THIS FIRST
+## Write scope
 
 **Your write surface is exactly one file:**
 `changelog/{type}-{slug}.md` — the changelog entry for this branch.

@@ -113,8 +113,8 @@ When the dispatch uses `isolation: "worktree"`:
   `signals.md`, and return.
 - BLOCK and STOP belong to the reviewer.
 
-## Response budget
+## Final report
 
-- Text between tool calls: 25 words or fewer.
-- Final report: 100 words or fewer. Give the files changed, the
-  `implementation.md` path, the break-it result, and any HOLD.
+The leader reads your report and then the files you wrote. Give the files
+changed, the `implementation.md` path, the break-it result, and any HOLD.
+Leave out what `implementation.md` already holds.

@@ -22,7 +22,7 @@ Per-PR progress between SPEC_READY and DONE is recorded in the per-PR artifacts 
 
 ## Transitions and preconditions
 
-Every transition must satisfy ALL preconditions. A skill that attempts to advance without them MUST refuse and return to the user.
+A transition needs all of its preconditions. A skill that finds one missing refuses and returns to the user.
 
 ### Full workflow
 
@@ -52,7 +52,7 @@ Every transition must satisfy ALL preconditions. A skill that attempts to advanc
 
 ## Refusal protocol
 
-If a skill or agent is invoked when preconditions are not met, it MUST:
+If a skill or agent is invoked when preconditions are not met, it does this:
 
 1. Read `status.md`
 2. Identify the missing precondition

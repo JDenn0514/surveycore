@@ -6,15 +6,15 @@ description: >
   bump, develop → main PR, CI monitoring, merge, tagging, and post-release
   dev version bump. Trigger when the user says "merge to main", "release time",
   "prepare release", "release vX.Y.Z", or "merge develop to main".
-  CRITICAL: This skill only edits NEWS.md and DESCRIPTION. It does NOT write
-  or edit R source files, test files, or any other source code.
+  This skill edits only NEWS.md and DESCRIPTION, never R source files, test
+  files or other source code.
 ---
 
 # Merge-Main Skill
 
-## HARD CONSTRAINT — READ THIS FIRST
+## Write scope
 
-The ONLY files you may edit are `NEWS.md` and the `Version:` field of
+The only files you may edit are `NEWS.md` and the `Version:` field of
 `DESCRIPTION`. If a `.R` file needs a change, stop, report what you found,
 and ask the user how to proceed.
 

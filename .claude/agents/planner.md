@@ -70,8 +70,9 @@ Contracts:
 - List each case you leave untested, with the reason it needs no test.
   Test the reason first. Name the line that a broken version of the case
   would change, and the scenario that would still turn red. When no
-  scenario would turn red, the case needs a scenario, not a reason. Why:
-  nonprob-warn-once T2 R-2.
+  scenario would turn red, the case needs a scenario, not a reason. Why: a
+  stated reason has been wrong before, and the case was then the only real
+  test gap.
 
 §PR map:
 

@@ -1,6 +1,6 @@
 # Signal System
 
-Three named signals govern all inter-agent and agent-to-user communication during pipeline execution. Every pause, block, or halt in the pipeline MUST use one of these. No ad-hoc `AskUserQuestion` calls.
+Three named signals govern all inter-agent and agent-to-user communication during pipeline execution. Every pause, block, or halt in the pipeline MUST use one of these.
 
 Planning-stage reviews (methods review, spec review) do NOT use these signals as verdicts — they use the review verdicts defined at the bottom of this file.
 

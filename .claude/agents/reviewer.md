@@ -80,8 +80,8 @@ a BLOCK, with two exceptions:
 - the user accepts the gap.
 
 You cannot accept the gap yourself. Write the gap, the line and the change
-in §Break-it check, and the leader asks the user. Why: nonprob-warn-once
-T2, where a moved flag left every test green.
+in §Break-it check, and the leader asks the user. Why: a moved flag once
+left every test green.
 
 ## Step 6 — Comprehension (methods-heavy only)
 
@@ -102,8 +102,8 @@ to the planner.
 Emit no HOLD. When the inputs are not enough, STOP with category
 `insufficient-inputs`.
 
-## Response budget
+## Final report
 
-Final report: 150 words or fewer. Give the verdict, the `review.md` path
-and the break-it result. For a BLOCK, name the agent to re-dispatch and
-why. For a STOP, give the category and what must change.
+Give the verdict, the `review.md` path and the break-it result. For a
+BLOCK, name the agent to re-dispatch and why. For a STOP, give the category
+and what must change. Leave out what `review.md` already holds.

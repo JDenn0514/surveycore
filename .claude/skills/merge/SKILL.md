@@ -11,7 +11,7 @@ description: >
 
 **Announce at start:** "Running merge skill."
 
-## HARD CONSTRAINTS — READ THIS FIRST
+## Limits
 
 - **Never merge to `main`.** If the PR targets `main`, abort immediately and
   redirect the user to `/merge-main`.

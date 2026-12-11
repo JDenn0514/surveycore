@@ -178,8 +178,7 @@ The BLOCK cycle limit is in `signals.md` §BLOCK.
    changed any file, re-run 2b. This saves a CI cycle each time `develop`
    moves while the PR waits.
 2. Commit the `Config/roxygen2/version` bump that gate 1 writes to
-   `DESCRIPTION`, as its own `chore:` commit (analysis-cell-performance
-   D26). Do not revert it.
+   `DESCRIPTION`, as its own `chore:` commit. Do not revert it.
 3. Invoke the `commit-and-pr` skill without merge intent. Your gate run
    covers its Step 3 pre-flight unless a file changed after the gates.
 4. When CI passes, ask the user to approve the merge. On yes, invoke the

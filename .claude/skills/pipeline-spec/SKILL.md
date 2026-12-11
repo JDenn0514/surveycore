@@ -138,15 +138,18 @@ them. Extract first:
 
 ## Stage 1 — Draft
 
-Dispatch `planner`:
+Ask the user the questions in `stage-1-draft.md` §Before Writing Anything,
+with `AskUserQuestion`. The planner has no tool to ask them. Then dispatch
+`planner`:
 
 > Draft `spec.md` in the workspace run directory per
 > `.claude/skills/pipeline-shared/references/artifact-schemas.md` §spec.md,
 > in one pass: contracts, §Test scenarios, §Not tested and §PR map. Take the
-> pre-draft questions and the section guidance from
+> section guidance from
 > `.claude/skills/pipeline-spec/references/stage-1-draft.md`; where that file
 > describes two artifacts, `artifact-schemas.md` wins and the answer is one
-> document.
+> document. Skip its §Before Writing Anything; the answers are below.
+> Answers to the pre-draft questions: {answers}
 > {If comprehension.md exists: "Read comprehension.md at {path} first."}
 
 On return, check the sections against the schema. This check is mechanical;
