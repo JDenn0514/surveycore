@@ -60,7 +60,10 @@ what only the check sees.
   `--tests`; gates 4 and 5 run only for the listed paths or `--check`;
   `--baseline` and the covr gate are removed; unknown options exit 2
 - `.claude/scripts/covr-report.R` — writes Cobertura XML when
-  `COBERTURA_FILE` is set; the header names its two users
+  `COBERTURA_FILE` is set; prints a `WARN_FILE` line per test file with
+  warnings; the header names its two users
+- `.claude/scripts/warning-baseline` — 222 → 224, the count on the ubuntu
+  CI job
 - `.github/workflows/test-coverage.yaml` — full-history checkout; a
   roxygen2 drift step; the coverage step runs `covr-report.R` with the PR's
   changed `R/` files; one check step for failures, the coverage floor and
@@ -113,7 +116,13 @@ what only the check sees.
 | 5 | The same step on a failed test, coverage 94.10%, a warning count of baseline + 1, and an empty log | exit 1 each, with the matching error |
 | 6 | `air format --check` and `lintr` on `covr-report.R` | pass |
 
+| 7 | The first test-coverage run on GitHub (run 48837441969) | FAIL: 224 warnings against the baseline of 222 |
+| 8 | `WARN_FILE` lines from CI against the same count on Windows | the 2 extra warnings are in `test-analysis-diffs-helpers.R` (29 against 28) and `test-analysis-diffs.R` (20 against 19); all other files match |
+
 Assertions 4 and 5 ran the step's script with bash on hand-written logs, not
-on GitHub. This PR's own test-coverage run is the first real run of the new
-job. It also shows whether the ubuntu warning count matches the baseline,
-which was measured on Windows.
+on GitHub. The 222 came from Windows with R 4.6.1 and data.table 1.18.4. CI
+has R 4.6.2 and data.table 1.18.6.1; marginaleffects and insight are the
+same. Most warnings in the two files are "contrasts dropped from factor"
+from the marginaleffects path, and their count changes with the platform or
+the package versions. Only CI checks the count now, so the baseline is the
+CI count, 224.

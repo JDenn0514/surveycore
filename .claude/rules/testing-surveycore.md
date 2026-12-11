@@ -17,7 +17,8 @@ variance 1e-8, CI bounds 1e-6. A spec may fix another value with a reason.
 - Full run before a push or PR: `Rscript -e "devtools::test()"`.
 - The test-coverage CI job compares the warning count with
   `.claude/scripts/warning-baseline`. A new warning must be asserted with
-  `expect_warning(class = )`.
+  `expect_warning(class = )`. The baseline is the ubuntu CI count; Windows
+  gives 2 fewer. On a mismatch, the job log lists `WARN_FILE` counts per file.
 - On Windows, do not set `LANG` or `LC_ALL` to `C.UTF-8`. R falls back to
   the C locale and 10 UTF-8 snapshot tests fail.
 
