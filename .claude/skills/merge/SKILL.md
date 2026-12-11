@@ -14,7 +14,7 @@ description: >
 - **Never merge to `main`.** If the PR targets `main`, abort immediately and
   redirect the user to `/merge-main`.
 - **Never merge when any CI check is failing.** If CI has failures, stop and
-  hand off to `r-implement`.
+  hand off to `r-implement`. A runner cancel (Step 3) is not a failure.
 - **Always require explicit user confirmation** before executing the merge.
 - Cannot write or edit `.R` source files or test files.
 
@@ -60,6 +60,22 @@ Inspect `statusCheckRollup` from Step 1:
 | Any check `IN_PROGRESS` or `QUEUED` | Wait — see below |
 | Any check `FAILURE` | Show failure summary, stop — see CI failure block below |
 | No checks (empty rollup) | Warn user that CI has not run yet; ask whether to proceed or wait |
+| A check `CANCELLED`, or `FAILURE` with no failed step | Check for a runner cancel — see below |
+
+**Runner cancel:** GitHub had no free machine for the job, so no R code ran.
+Read the job's annotations (the job id ends the check's `detailsUrl`):
+
+```bash
+gh api repos/{owner}/{repo}/check-runs/<job-id>/annotations --jq '.[].message'
+```
+
+- The text "The job was not acquired by Runner" is a runner cancel. Run the
+  job again once: `gh run rerun <run-id> --failed`.
+- If the cancelled check is not required (on `develop`, only
+  `ubuntu-latest (release)` is), tell the user which check it is and that
+  no code ran. Merge on the other checks if the user agrees.
+- If it is required, wait for the re-run to pass.
+- Any other annotation text is a failure: use the row above.
 
 **Waiting for in-progress CI:**
 

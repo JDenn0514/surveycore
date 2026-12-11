@@ -226,3 +226,4 @@ at `https://github.com/<owner>/surveycore/releases/tag/vX.Y.Z`.
 |---|---|---|
 | `GPG verification failed` or `error verifying signature` in the Codecov upload step | Codecov signing key rotation | `skip_validation: true` on the `codecov/codecov-action` step in `.github/workflows/test-coverage.yaml` (applied in `8012e5e`); if it recurs, confirm the flag is still there |
 | `pkgdown` build fails with `Error in curl::curl_fetch_memory` | Network timeout during the pkgdown build | Re-trigger the run; if it fails twice, check the URL |
+| A job cancelled with no failed step; its annotation reads `The job was not acquired by Runner of type hosted` | No free GitHub runner, most often for macOS; no R code ran | `gh run rerun <run-id> --failed`. A release ships only after macOS passes, so re-run until it does; if it keeps failing, report it to the user |

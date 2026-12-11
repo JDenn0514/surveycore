@@ -11,7 +11,7 @@ The leader runs the local gates with one foreground command, `bash .claude/scrip
 - **Gates 4 and 5**: `R CMD build`, then `R CMD check --as-cran --no-manual --no-tests`. They run only when the change touches `man/`, `NAMESPACE`, `DESCRIPTION`, `vignettes/`, `inst/` or `_pkgdown.yml`, or with `--check`. An ERROR or WARNING → BLOCK.
 - **Gate 6**: `pkgdown::check_pkgdown()`. An export missing from `_pkgdown.yml` → BLOCK.
 
-CI runs the rest on the PR. `R-CMD-check.yaml` runs the check with tests on four operating systems. `test-coverage.yaml` runs `.claude/scripts/covr-report.R` and fails on a failed test, coverage below 95%, a test warning count that differs from `.claude/scripts/warning-baseline`, or `man/` drift. Its job summary lists the uncovered lines of the PR's changed `R/` files. An uncovered line that the PR added → HOLD.
+CI runs the rest on the PR. `R-CMD-check.yaml` runs the check with tests on ubuntu (release and devel) and Windows; macOS runs only on pushes to `develop` and `main` and on PRs into `main`. `test-coverage.yaml` runs `.claude/scripts/covr-report.R` and fails on a failed test, coverage below 95%, a test warning count that differs from `.claude/scripts/warning-baseline`, or `man/` drift. Its job summary lists the uncovered lines of the PR's changed `R/` files. An uncovered line that the PR added → HOLD.
 
 Read the CI coverage detail with `gh run view <run-id> --log | grep -E "CHANGED_FILE_PCT|UNCOVERED_"`, where `<run-id>` is the PR's test-coverage run.
 

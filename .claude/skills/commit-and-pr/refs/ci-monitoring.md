@@ -35,6 +35,10 @@ gh run view <run-id> --log-failed 2>&1 | tail -40
 gh run view <run-id> --log-failed 2>&1 | grep -A 5 -B 5 "Error\|FAIL\|failed"
 ```
 
+A job that GitHub cancelled with no failed step is usually a runner cancel,
+not a code failure. Check it first with the `merge` skill's Step 3 "Runner
+cancel" block; do not hand it off.
+
 Classify the failure before writing the handoff block. This helps r-implement
 diagnose faster:
 - **Test failure** (`devtools::test()` failing): logic issue in R source or test
