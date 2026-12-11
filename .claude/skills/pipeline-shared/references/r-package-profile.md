@@ -4,14 +4,16 @@ Gate meanings and R-specific rules that `.claude/rules/` does not hold. The lead
 
 ## Validation commands
 
-The leader runs every gate with one foreground command, `bash .claude/scripts/run-gates.sh <log-dir> [--skip-pkgdown]`. The script header lists the gates and their logs. What each gate means:
+The leader runs the local gates with one foreground command, `bash .claude/scripts/run-gates.sh <log-dir> [--tests] [--check] [--skip-pkgdown]`. The script header lists the gates and their logs. What each gate means:
 
 - **Gate 1**: NAMESPACE and `man/` are byte-identical before and after `devtools::document()`. A change means the builder did not run `document()` → BLOCK.
-- **Gate 2**: one covr run of the whole test suite, against the installed package. A failed test or package coverage below 95% → BLOCK. An uncovered line that the PR added → HOLD.
-- **Gate 5**: `R CMD check --as-cran --no-manual --no-tests`. Gate 2 already ran the tests. An ERROR or WARNING → BLOCK.
+- **Gate 2** (only with `--tests`): `devtools::test()`, the whole suite. A failed test → BLOCK. Run it once per change, on the tree you will push.
+- **Gates 4 and 5**: `R CMD build`, then `R CMD check --as-cran --no-manual --no-tests`. They run only when the change touches `man/`, `NAMESPACE`, `DESCRIPTION`, `vignettes/`, `inst/` or `_pkgdown.yml`, or with `--check`. An ERROR or WARNING → BLOCK.
 - **Gate 6**: `pkgdown::check_pkgdown()`. An export missing from `_pkgdown.yml` → BLOCK.
 
-Gate 2 needs covr 4.0.0 or later. covr 4.0.0 counts lines differently from 3.6.5 (96.33% against 96.66% on one tree), so measure Before and After on the same covr version.
+CI runs the rest on the PR. `R-CMD-check.yaml` runs the check with tests on four operating systems. `test-coverage.yaml` runs `.claude/scripts/covr-report.R` and fails on a failed test, coverage below 95%, a test warning count that differs from `.claude/scripts/warning-baseline`, or `man/` drift. Its job summary lists the uncovered lines of the PR's changed `R/` files. An uncovered line that the PR added → HOLD.
+
+Read the CI coverage detail with `gh run view <run-id> --log | grep -E "CHANGED_FILE_PCT|UNCOVERED_"`, where `<run-id>` is the PR's test-coverage run.
 
 Bring into context only `tail -25` of a gate log and `grep -E "FAIL|ERROR|WARNING|NOTE"` of it. Read a full log only to diagnose that gate's failure.
 

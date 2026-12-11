@@ -13,8 +13,12 @@ restate its rule in prose.
 - `tests/testthat/test-source-conventions.R`: error and warning classes,
   `plans/error-messages.md` rows, no bare `stop()`, imports, class tests,
   `describe()`.
-- `.claude/scripts/run-gates.sh`: document drift, tests, coverage, the
-  warning count against `.claude/scripts/warning-baseline`, `R CMD check`.
+- `.claude/scripts/run-gates.sh`: document drift, `check_pkgdown()`, the
+  full suite with `--tests`, and `R CMD check` when `man/`, `NAMESPACE`,
+  `DESCRIPTION`, `vignettes/` or `inst/` change.
+- `.github/workflows/test-coverage.yaml`: tests, the 95% coverage floor,
+  the warning count against `.claude/scripts/warning-baseline`, document
+  drift. `R-CMD-check.yaml`: `R CMD check` on four operating systems.
 - `.github/workflows/lint.yaml`: `air` and `lintr` on changed files; PR base
   branch, branch prefix and Conventional Commit title; on PRs into
   `develop`, a new `changelog/{type}-{slug}.md` and no `NEWS.md` change.

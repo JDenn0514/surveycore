@@ -26,13 +26,13 @@ Write `review.md` per `artifact-schemas.md` §review.md.
 
 ## Step 1 — Gate results
 
-Copy into §Gate results read each gate's result, the `R CMD check` Status
-line, the WARN count against the baseline, and the coverage, with the log
-path of each.
+Copy into §Gate results read each gate's result, with its log path, and the
+`R CMD check` Status line when gate 5 ran. The leader's gate run has no
+coverage or warning count: CI checks those after the PR opens, and the
+leader reads them (`pipeline-ship` 2d).
 
 - A gate FAIL → BLOCK. Say that the leader should not have dispatched you.
 - A NOTE outside the pre-approved list in `r-package-profile.md` → STOP.
-- A line this PR added that no test reaches → STOP.
 
 ## Step 2 — Spec coverage
 
