@@ -47,7 +47,7 @@ confidence bounds, p-values and the `.meta` attributes match the old code to
   old step 7 by hand; they no longer set the attribute
 - `tests/testthat/test-survey-collection-dispatch.R` — removes a comment
   that said the grouped path raises the warning
-- `.claude/scripts/warning-baseline` — 224 → 102
+- `.claude/scripts/warning-baseline` — 224 → 103
 
 ## Verification
 
@@ -63,12 +63,13 @@ confidence bounds, p-values and the `.meta` attributes match the old code to
   1.0.0, insight 1.7.0: 0 failures, 102 warnings. The run before the
   helper-test fixtures changed had 127; `test-analysis-diffs-helpers.R` went
   from 28 warnings to 3.
-- The earlier gap of 2 warnings between Windows and ubuntu was in
-  `test-analysis-diffs-helpers.R` and `test-analysis-diffs.R`
-  (`changelog/chore-slim-local-gates.md`), both "contrasts dropped"
-  warnings. This change removes that warning, so the baseline is set to the
-  Windows count. The CI count is the authority; if it differs, the file
-  takes the CI count.
+- CI (ubuntu, test-coverage job) counts 103, and the baseline is the CI
+  count. Before this change the gap between Windows and ubuntu was 2: one in
+  `test-analysis-diffs.R` and one in `test-analysis-diffs-helpers.R`
+  (`changelog/chore-slim-local-gates.md`). The gap in
+  `test-analysis-diffs.R` is gone (1 on both). The gap in
+  `test-analysis-diffs-helpers.R` stays (4 on CI, 3 on Windows), so it does
+  not come from the contrasts warning. Its cause is not known.
 
 ## Out of scope
 

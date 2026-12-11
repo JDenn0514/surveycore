@@ -437,9 +437,10 @@ test_that("get_pairwise() forwards `conf_level` to every survey", {
 
 test_that("get_diffs() forwards `pval_adj` to every survey", {
   # No `group` and no `covariates`, so get_diffs() reads the model
-  # coefficients and does not call marginaleffects. 300 rows per survey keep every treat cell at 30 or more rows, so the
-  # small-cell warning does not fire. Three treat levels give two
-  # comparisons, so the Bonferroni adjustment moves the p-values.
+  # coefficients and does not call marginaleffects. 300 rows per survey keep
+  # every treat cell at 30 or more rows, so the small-cell warning does not
+  # fire. Three treat levels give two comparisons, so the Bonferroni
+  # adjustment moves the p-values.
   coll <- .make_dispatch_collection(n = 300L)
   .expect_forwarded(
     get_diffs(coll, outcome, treats = treat, pval_adj = "bonferroni"),
