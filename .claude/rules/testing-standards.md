@@ -1,7 +1,7 @@
 # Testing standards
 
-`tests/testthat/test-source-conventions.R` fails on `describe()`. CI and
-gate 2 fail below 95% line coverage and on any snapshot mismatch.
+`tests/testthat/test-source-conventions.R` fails on `describe()`. CI fails
+below 95% line coverage and on any snapshot mismatch.
 
 ## Structure
 

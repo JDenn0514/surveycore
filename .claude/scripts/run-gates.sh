@@ -1,35 +1,44 @@
 #!/usr/bin/env bash
-# Run all surveycore validation gates in order, log full output per gate,
-# and print one compact summary. Built for the leader: ONE foreground
-# call, one summary read, zero polling turns. A dead R CMD check (no
-# Status: line in its log) is a gate 5 FAIL.
+# Run the local surveycore gates, log full output per gate, and print one
+# compact summary. Built for the leader: ONE foreground call, one summary
+# read, zero polling turns.
 #
 # Usage:
-#   bash .claude/scripts/run-gates.sh <log-dir> [--skip-pkgdown] [--baseline]
+#   bash .claude/scripts/run-gates.sh <log-dir> [--tests] [--check] [--skip-pkgdown]
 #
+#   --tests         Also run gate 2, the full test suite (about 7.5 min).
+#                   Use it once per change, on the tree you will push.
+#   --check         Run gates 4 and 5 even when the scope rule below says
+#                   to skip them.
 #   --skip-pkgdown  Skip gate 6. Allowed ONLY under the skip conditions in
 #                   r-package-profile.md (never when NAMESPACE changes).
-#   --baseline      Run only gate 2 (tests and coverage with the 95%
-#                   floor). For the orchestrator's Before-column capture
-#                   on a clean tree.
 #
-# Gates: 1 document(), 2 tests + covr in one run, 4 R CMD build,
-# 5 R CMD check (no tests), 6 check_pkgdown().
-# Gate 3 (run_examples()) is removed: R CMD check runs the examples.
-# Gate 7 (covr) is removed: gate 2 is now the covr run.
+# Gates: 1 document() drift, 2 devtools::test() (only with --tests),
+# 4 R CMD build and 5 R CMD check --no-tests (only when the change can
+# break what only R CMD check sees), 6 check_pkgdown().
+#
+# CI runs the rest on every PR: R CMD check with tests on four operating
+# systems (R-CMD-check.yaml), and covr with the 95% floor, the warning
+# count against .claude/scripts/warning-baseline, the document drift check
+# and the uncovered lines of changed R/ files (test-coverage.yaml). The
+# local gates used to repeat those runs; each run took 14 to 17 minutes in
+# the nonprob-warn-once ship (2026-12-07).
 #
 # Exit code 0 = all gates PASS. The summary names the log file of any FAIL.
 # Gate definitions live in r-package-profile.md §Validation commands.
 
 set -u
-LOGDIR="${1:?usage: run-gates.sh <log-dir> [--skip-pkgdown] [--baseline]}"
+LOGDIR="${1:?usage: run-gates.sh <log-dir> [--tests] [--check] [--skip-pkgdown]}"
 shift || true
+RUN_TESTS=0
+FORCE_CHECK=0
 SKIP_PKGDOWN=0
-BASELINE=0
 for a in "$@"; do
   case "$a" in
+    --tests)        RUN_TESTS=1 ;;
+    --check)        FORCE_CHECK=1 ;;
     --skip-pkgdown) SKIP_PKGDOWN=1 ;;
-    --baseline)     BASELINE=1 ;;
+    *) echo "run-gates: unknown option $a" >&2; exit 2 ;;
   esac
 done
 mkdir -p "$LOGDIR"
@@ -57,8 +66,6 @@ trap 'rm -rf "$LOCK"' EXIT
 
 SUMMARY=""
 OVERALL=0
-# The expected test warning count: one integer, read by gate 2.
-WARNING_BASELINE_FILE="$(dirname "$0")/warning-baseline"
 
 row() { SUMMARY="${SUMMARY}${1}\n"; }
 
@@ -71,29 +78,11 @@ pass_gate() { # name note
   row "| $1 | PASS | $2 |"
 }
 
-# --- Gate 2: tests and coverage in one covr run -------------------------
-# covr-report.R runs the whole test suite once under covr. One run gives
-# the test counts, the package total and the per-file detail. With covr
-# 4.0.0 the full covr run took 574 s and devtools::test() took 557 s on the
-# same tree, so a separate test gate cost a second run for no new answer.
-#
-# NOT_CRAN=true: eleven test files carry a file-level skip_on_cran();
-# without the variable they skip and coverage reads low.
-#
-# The gate fails when a test fails, when covr did not run, when the
-# package total is below 95%, or when the warning count differs from the
-# integer in .claude/scripts/warning-baseline. A PR that adds a warning must
-# assert it with expect_warning(class = ), so the count stays the same; a
-# PR that removes a pre-existing warning updates the file. It runs on every
-# PR, also when no R/ file changed.
-#
-# The changed-file list feeds the per-file report only. The gates run
-# before the leader commits, so the list takes committed, uncommitted and
-# untracked R/ files, measured from the merge base with develop. A deleted
-# file has nothing to cover and drops out. The base is the newer of the
+# The files this change touches: committed, uncommitted and untracked,
+# measured from the merge base with develop. The base is the newer of the
 # merge bases with develop and origin/develop, so a stale local develop does
 # not count develop's own commits as changes.
-changed_r_files() {
+changed_files() {
   local base b2
   base=$(git merge-base develop HEAD 2>/dev/null)
   b2=$(git merge-base origin/develop HEAD 2>/dev/null)
@@ -103,88 +92,71 @@ changed_r_files() {
     base=$b2
   fi
   {
-    git diff --name-only "$base" -- 'R/*.R'
-    git ls-files --others --exclude-standard -- 'R/*.R'
-  } 2>/dev/null | sort -u | while read -r f; do
-    [ -f "$f" ] && printf '%s,' "$f"
-  done
+    git diff --name-only "$base"
+    git ls-files --others --exclude-standard
+  } 2>/dev/null | sort -u
 }
 
-gate_test_covr() {
-  local name="tests + covr"
-  local log="$LOGDIR/gate-2-test-covr.log"
-  local changed
-  changed=$(changed_r_files)
-  NOT_CRAN=true CHANGED_R_FILES="$changed" \
-    Rscript .claude/scripts/covr-report.R > "$log" 2>&1
-  local summary nfail nwarn baseline pct nunc
-  summary=$(grep -E '^\[ FAIL [0-9]+' "$log" | tail -1)
-  nfail=$(grep -oE '^TEST_FAILURES=[0-9]+' "$log" | tail -1 | cut -d= -f2)
-  nwarn=$(grep -oE 'TEST_WARNINGS=[0-9]+' "$log" | tail -1 | cut -d= -f2)
-  baseline=$(tr -d '[:space:]' < "$WARNING_BASELINE_FILE" 2>/dev/null)
-  pct=$(grep -oE '^COVERAGE_PCT=[0-9.]+' "$log" | tail -1 | cut -d= -f2)
-  nunc=$(grep -oE '^UNCOVERED_COUNT=[0-9]+' "$log" | tail -1 | cut -d= -f2)
-  local detail="${summary}; coverage ${pct}%"
-  if [ -n "$nunc" ]; then
-    detail="${detail}; changed R/ files: $(grep -c '^CHANGED_FILE_PCT' "$log"), uncovered lines in them: ${nunc}"
-  fi
-  if [ -z "$pct" ]; then
-    fail_gate "$name" "$log" "covr did not run"
-  elif [ -z "$nfail" ]; then
-    fail_gate "$name" "$log" "no test result line found"
-  elif [ "$nfail" != "0" ]; then
-    fail_gate "$name" "$log" "$summary"
-  elif ! awk "BEGIN{exit !($pct >= 95)}"; then
-    fail_gate "$name" "$log" "coverage ${pct}% is below the 95% floor; ${summary}"
-  elif ! printf '%s' "$baseline" | grep -qE '^[0-9]+$'; then
-    fail_gate "$name" "$WARNING_BASELINE_FILE" "warning baseline file is missing or not one integer"
-  elif [ -z "$nwarn" ]; then
-    fail_gate "$name" "$log" "no TEST_WARNINGS count found"
-  elif [ "$nwarn" != "$baseline" ]; then
-    fail_gate "$name" "$log" "${nwarn} test warnings, baseline is ${baseline} (.claude/scripts/warning-baseline); ${summary}"
-  else
-    pass_gate "$name" "${detail}; warnings ${nwarn} = baseline"
-  fi
-}
-
-if [ "$BASELINE" = "1" ]; then
-  gate_test_covr
+# --- Gate 1: document() + drift check ------------------------------------
+# Hash NAMESPACE and man/ before and after document(), then compare the two
+# snapshots. The gate asks "did document() write anything", not "does man/
+# differ from HEAD". Those two agree only on a committed tree, and every
+# pipeline run measures the gates before the leader commits, so a builder
+# who regenerates an .Rd correctly leaves it uncommitted and the old
+# `git diff -- NAMESPACE man/` test failed every correct roxygen change
+# (issue #233). Hashing the file list, not only the contents, also catches
+# an added or a deleted .Rd.
+log="$LOGDIR/gate-1-document.log"
+# sort by path (field 2), so a rewritten file shows as one adjacent pair
+# in the diff below rather than two entries a hash-order apart.
+snapshot_docs() { find NAMESPACE man -type f -exec md5sum {} + 2>/dev/null | sort -k 2; }
+before=$(snapshot_docs)
+Rscript -e 'devtools::document()' > "$log" 2>&1
+after=$(snapshot_docs)
+if [ "$before" = "$after" ]; then
+  pass_gate "devtools::document()" "document() wrote nothing"
 else
-  # --- Gate 1: document() + drift check --------------------------------
-  # Hash NAMESPACE and man/ before and after document(), then compare the two
-  # snapshots. The gate asks "did document() write anything", not "does man/
-  # differ from HEAD". Those two agree only on a committed tree, and every
-  # pipeline run measures the gates before the leader commits, so a builder
-  # who regenerates an .Rd correctly leaves it uncommitted and the old
-  # `git diff -- NAMESPACE man/` test failed every correct roxygen change
-  # (issue #233). Hashing the file list, not only the contents, also catches
-  # an added or a deleted .Rd.
-  log="$LOGDIR/gate-1-document.log"
-  # sort by path (field 2), so a rewritten file shows as one adjacent pair
-  # in the diff below rather than two entries a hash-order apart.
-  snapshot_docs() { find NAMESPACE man -type f -exec md5sum {} + 2>/dev/null | sort -k 2; }
-  before=$(snapshot_docs)
-  Rscript -e 'devtools::document()' > "$log" 2>&1
-  after=$(snapshot_docs)
-  if [ "$before" = "$after" ]; then
-    pass_gate "devtools::document()" "document() wrote nothing"
+  {
+    echo
+    echo "--- files document() added, removed or rewrote ---"
+    diff <(echo "$before") <(echo "$after")
+  } >> "$log" 2>&1
+  fail_gate "devtools::document()" "$log" "document() rewrote NAMESPACE/man (builder forgot document())"
+fi
+
+# Read the change set after document(), so a regenerated .Rd counts.
+CHANGED=$(changed_files)
+
+# --- Gate 2: full test suite (only with --tests) -------------------------
+# devtools::test() sets NOT_CRAN=true, so the files with a file-level
+# skip_on_cran() run too. The suite took 446 s on 2026-12-11. CI runs it
+# again under covr, which also checks the warning count; this gate gives
+# the leader a pass or fail before the push, on the tree after the merge
+# of develop. That is where the one real catch of the old gates came from
+# (PR #401, a test that failed only after the merge).
+if [ "$RUN_TESTS" = "1" ]; then
+  log="$LOGDIR/gate-2-test.log"
+  Rscript -e 'devtools::test(stop_on_failure = FALSE)' > "$log" 2>&1
+  summary=$(grep -aoE '\[ FAIL [0-9]+ \| WARN [0-9]+ \| SKIP [0-9]+ \| PASS [0-9]+ \]' "$log" | tail -1)
+  nfail=$(printf '%s' "$summary" | sed -E 's/^\[ FAIL ([0-9]+).*/\1/')
+  if [ -z "$summary" ]; then
+    fail_gate "devtools::test()" "$log" "no test result line found — the run died"
+  elif [ "$nfail" != "0" ]; then
+    fail_gate "devtools::test()" "$log" "$summary"
   else
-    {
-      echo
-      echo "--- files document() added, removed or rewrote ---"
-      diff <(echo "$before") <(echo "$after")
-    } >> "$log" 2>&1
-    fail_gate "devtools::document()" "$log" "document() rewrote NAMESPACE/man (builder forgot document())"
+    pass_gate "devtools::test()" "$summary (CI checks the warning count)"
   fi
+else
+  row "| devtools::test() | SKIPPED | no --tests (run it once, on the tree you push) |"
+fi
 
-  gate_test_covr
-
-  # --- Gate 3: removed -------------------------------------------------
-  # Gate 3 ran devtools::run_examples(). R CMD check (gate 5) runs every
-  # example too, so the gate was a second run of the same code. Gates 4, 5
-  # and 6 keep their numbers and log names.
-
-  # --- Gate 4: R CMD build ----------------------------------------------
+# --- Gates 4 and 5: R CMD build and R CMD check --no-tests ---------------
+# Scope rule: R CMD check finds what the tests cannot (examples, Rd, vignettes,
+# DESCRIPTION and NAMESPACE problems) when the change touches one of the
+# paths below. roxygen edits in R/ show up as man/ or NAMESPACE changes
+# after gate 1. For any other change CI's check is the only check.
+check_scope=$(printf '%s\n' "$CHANGED" | grep -E '^(man/|NAMESPACE$|DESCRIPTION$|vignettes/|inst/|_pkgdown\.yml$)' | head -5)
+if [ "$FORCE_CHECK" = "1" ] || [ -n "$check_scope" ]; then
   log="$LOGDIR/gate-4-build.log"
   rm -f ./*.tar.gz
   if R CMD build . > "$log" 2>&1 && ls ./*.tar.gz >/dev/null 2>&1; then
@@ -195,7 +167,6 @@ else
     fail_gate "R CMD build" "$log" "no tarball produced"
   fi
 
-  # --- Gate 5: R CMD check --as-cran ------------------------------------
   log="$LOGDIR/gate-5-check.log"
   if [ -n "$TARBALL" ]; then
     # --no-manual mirrors CI (.github/workflows/R-CMD-check.yaml passes
@@ -203,10 +174,9 @@ else
     # LaTeX toolchain; where none is installed it raises 1 ERROR + 1 WARNING
     # and leaves surveycore-manual.tex behind as a third NOTE — none of which
     # CI ever sees, and none of which a builder can fix.
-    # --no-tests: gate 2 already ran the full test suite, and CI runs the
-    # check with tests on four operating systems. Inside the check the
-    # suite took 534 of 810 seconds on PR 6. The check still runs the
-    # examples, which replaces the old gate 3.
+    # --no-tests: CI runs the check with tests on four operating systems,
+    # and gate 2 runs the suite when asked. The check still runs the
+    # examples.
     R CMD check --as-cran --no-manual --no-tests "$TARBALL" > "$log" 2>&1
     CHECKDIR=$(ls -dt ./*.Rcheck 2>/dev/null | head -1)
     [ -n "$CHECKDIR" ] && cp "$CHECKDIR/00check.log" "$LOGDIR/gate-5-00check.log" 2>/dev/null
@@ -225,21 +195,23 @@ else
   else
     fail_gate "R CMD check --as-cran" "$LOGDIR/gate-4-build.log" "skipped — build failed"
   fi
+else
+  row "| R CMD check --as-cran | SKIPPED | no man/, NAMESPACE, DESCRIPTION, vignettes/, inst/ or _pkgdown.yml change; CI runs the check |"
+fi
 
-  # --- Gate 6: pkgdown ----------------------------------------------------
-  if [ "$SKIP_PKGDOWN" = "1" ]; then
-    row "| pkgdown | SKIPPED | scope (log skip reason in decisions.md) |"
+# --- Gate 6: pkgdown ----------------------------------------------------
+if [ "$SKIP_PKGDOWN" = "1" ]; then
+  row "| pkgdown | SKIPPED | scope (log skip reason in decisions.md) |"
+else
+  log="$LOGDIR/gate-6-pkgdown.log"
+  # check_pkgdown() checks _pkgdown.yml without building the site: every
+  # exported topic must be in the reference index. That is the failure
+  # that once broke the pkgdown CI job. It takes seconds; build_site()
+  # took 6 minutes on PR 6. CI still builds the full site.
+  if Rscript -e 'pkgdown::check_pkgdown()' > "$log" 2>&1; then
+    pass_gate "pkgdown::check_pkgdown()" "_pkgdown.yml is complete"
   else
-    log="$LOGDIR/gate-6-pkgdown.log"
-    # check_pkgdown() checks _pkgdown.yml without building the site: every
-    # exported topic must be in the reference index. That is the failure
-    # that once broke the pkgdown CI job. It takes seconds; build_site()
-    # took 6 minutes on PR 6. CI still builds the full site.
-    if Rscript -e 'pkgdown::check_pkgdown()' > "$log" 2>&1; then
-      pass_gate "pkgdown::check_pkgdown()" "_pkgdown.yml is complete"
-    else
-      fail_gate "pkgdown::check_pkgdown()" "$log" "_pkgdown.yml check error"
-    fi
+    fail_gate "pkgdown::check_pkgdown()" "$log" "_pkgdown.yml check error"
   fi
 fi
 

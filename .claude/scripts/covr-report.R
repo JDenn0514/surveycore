@@ -1,4 +1,5 @@
-# Test and coverage report for the pipeline's gate 2.
+# Test and coverage report. The test-coverage CI job runs it on every PR;
+# the coverage-gap-finder agent runs it locally on chosen files.
 #
 # One covr run that also runs the whole test suite. covr::package_coverage()
 # installs the instrumented package and runs `code` in a fresh process. The
@@ -27,6 +28,9 @@
 #
 # Run with NOT_CRAN=true. Eleven test files carry a file-level skip_on_cran();
 # without it they skip and coverage is understated.
+#
+# When COBERTURA_FILE is set, the script also writes the coverage to that
+# path in Cobertura XML, for the Codecov upload in CI.
 
 # --- Read inputs ---------------------------------------------------------------
 changed <- Sys.getenv("CHANGED_R_FILES")
@@ -84,6 +88,11 @@ if (file.exists(status_file)) {
   cat("TEST_STATUS=missing (the status file was not written)\n")
 }
 cat(sprintf("COVERAGE_PCT=%.2f\n", covr::percent_coverage(cov)))
+
+cobertura <- Sys.getenv("COBERTURA_FILE")
+if (nzchar(cobertura)) {
+  covr::to_cobertura(cov, filename = cobertura)
+}
 
 # --- Per-file detail for the changed files -------------------------------------
 if (length(files) == 0L) {

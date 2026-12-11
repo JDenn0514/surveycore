@@ -16,7 +16,7 @@ You find coverage gaps in surveycore. You report. You do not write tests.
 3. For each `UNCOVERED_LINE`, name the function, and the branch it is on
    (error path, edge case, or happy path). Name the test file and the
    public call that would reach it.
-4. Report `COVERAGE_PCT`. The floor is 95%. CI and gate 2 enforce it.
+4. Report `COVERAGE_PCT`. The floor is 95%. CI enforces it.
 
 Output one table, grouped by test file:
 

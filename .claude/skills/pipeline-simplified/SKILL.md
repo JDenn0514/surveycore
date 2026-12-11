@@ -67,18 +67,11 @@ Dispatch `planner` with this prompt:
 > - The tests that must still pass, and each new assertion.
 > Write no `spec.md`. Run no comprehension.
 
-When it returns, check that `request.md` has the four sections. Then run the
-baseline in the foreground, while the tree is still clean:
+When it returns, check that `request.md` has the four sections. Then check
+the baseline as `pipeline-ship` Step 0 says.
 
-```bash
-bash .claude/scripts/run-gates.sh {run-dir}/logs-baseline --baseline
-```
-
-A failing test → HOLD `dirty-baseline` (`pipeline-ship` Step 0).
-
-Done when `request.md` has the four sections, the baseline passing count,
-WARN count and coverage are recorded, and `PLANNED` is appended to
-`status.md`.
+Done when `request.md` has the four sections, the baseline is recorded, and
+`PLANNED` is appended to `status.md`.
 
 ## Step 2 — Builder
 
@@ -114,8 +107,9 @@ Done when `review.md` says PASS, or the user accepted every gap it lists.
 
 ## Step 5 — Ship
 
-Run `pipeline-ship` 2d: update from `develop`, commit the roxygen version
-bump, ship with `commit-and-pr`, and ask the user before the merge. Then run
+Run `pipeline-ship` 2d: update from `develop`, run the gates with
+`--tests`, commit the roxygen version bump, ship with `commit-and-pr`, read
+the CI coverage detail, and ask the user before the merge. Then run
 `pipeline-ship` Step 3 (post-merge tests and the ledger row). The ledger row
 has no PR map to count from, so Rows is `—`.
 

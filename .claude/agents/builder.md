@@ -65,7 +65,8 @@ tail -25 .test-fast.log
 ```
 
 Delete `.test-fast.log` before you finish. Do not run the full suite,
-`R CMD check` or pkgdown. The leader runs them with `run-gates.sh`.
+`R CMD check` or pkgdown. The leader runs them with `run-gates.sh`, and CI
+runs them on the PR.
 
 After a roxygen change, run `Rscript -e 'devtools::document()'`. Keep the
 `NAMESPACE` and `man/` changes with the code. Also check the items in

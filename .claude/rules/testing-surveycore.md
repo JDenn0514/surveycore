@@ -15,7 +15,7 @@ variance 1e-8, CI bounds 1e-6. A spec may fix another value with a reason.
   of 4 of those files. `devtools::test()` runs all files, because it
   forces `NOT_CRAN = "true"`.
 - Full run before a push or PR: `Rscript -e "devtools::test()"`.
-- `.claude/scripts/run-gates.sh` compares the warning count with
+- The test-coverage CI job compares the warning count with
   `.claude/scripts/warning-baseline`. A new warning must be asserted with
   `expect_warning(class = )`.
 - On Windows, do not set `LANG` or `LC_ALL` to `C.UTF-8`. R falls back to

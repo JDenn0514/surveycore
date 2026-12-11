@@ -265,8 +265,7 @@ The builder runs the targeted and fast test runs it needs. It does not run
 ## Gate results read
 - Summary: {path of the leader's gate summary}
 - Logs: {log directory}
-- R CMD check Status line: {from gate-5-check.log}
-- Test warnings: {n} against baseline {n}
+- R CMD check Status line: {from gate-5-check.log, or "skipped — scope"}
 
 ## Convergence checks
 - Spec coverage: {the PR covers its §PR map contracts and rows — y/n}

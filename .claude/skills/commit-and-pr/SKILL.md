@@ -76,9 +76,11 @@ Read `refs/changelog-workflow.md` for the name, format and validation rules.
 
 ## Step 3: Pre-flight Checks
 
-When `pipeline-ship` 2b or `pipeline-simplified` Step 3 ran the gates on this
-tree, skip this step. Otherwise run
-`bash .claude/scripts/run-gates.sh <log-dir>` in the foreground.
+When the gates ran with `--tests` on this tree in this session
+(`pipeline-ship` 2d does this), skip this step. Otherwise run
+`bash .claude/scripts/run-gates.sh <log-dir> --tests` in the foreground, with
+a Bash `timeout` of 600000. CI runs the rest (`r-package-profile.md`
+§Validation commands).
 
 **If a gate fails: STOP.** Report the failure and ask the user to invoke
 `r-implement`, then re-invoke `commit-and-pr`.

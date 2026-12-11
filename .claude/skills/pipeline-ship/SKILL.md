@@ -33,16 +33,16 @@ for each PR, one at a time:
 
 ## Step 0 — Baseline
 
-Before any PR starts, run in the foreground:
+Before any PR starts, read CI on the head of `develop`. CI ran the full
+suite and covr there at the last merge, so the baseline needs no local run.
 
 ```bash
-bash .claude/scripts/run-gates.sh {run-dir}/logs-baseline --baseline
+gh run list --branch develop --limit 6 --json workflowName,conclusion,headSha,databaseId
+gh run view <test-coverage run id> --log | grep -E "\[ FAIL|COVERAGE_PCT"
 ```
 
-It runs the test suite and full covr once, without `R CMD check` (CI ran it
-on `develop` at the last merge).
-
-- A test fails → HOLD `dirty-baseline`. Do not begin.
+- An R-CMD-check or test-coverage run on the head of `develop` failed → HOLD
+  `dirty-baseline`. Do not begin.
 - Otherwise record the passing count, the WARN count and the coverage % in
   `decisions.md`.
 
@@ -119,13 +119,13 @@ mkdir -p "$logs"
 bash .claude/scripts/run-gates.sh "$logs" 2>&1 | tee "$logs/gate-summary.txt"
 ```
 
-Use a Bash `timeout` of 600000. If the harness moves a long run to the
-background, wait for it with a foreground until-loop on the summary file.
-Start no second run while one is live: two runs share the `.Rcheck`
-directory and corrupt each other's logs.
+This run has no `--tests`: the builder ran the fast suite, and 2d runs the
+whole suite once on the tree you push. It takes about a minute, or about 6
+minutes when gates 4 and 5 run (`r-package-profile.md` §Validation
+commands). Start no second run while one is live: two runs share the
+`.Rcheck` directory and corrupt each other's logs.
 
-The script checks the `R CMD check` Status line and the test warning count
-against `.claude/scripts/warning-baseline`. Route the result:
+Route the result:
 
 - A gate FAILs because gate 5 has no `Status:` line → the check died, not
   the package. Re-run gate 5 alone (`R CMD build .`, then
@@ -174,15 +174,27 @@ The BLOCK cycle limit is in `signals.md` §BLOCK.
 
 1. Update the branch from `develop`:
    `git fetch origin && git merge origin/develop`. When git refuses because
-   of local changes, commit the PR's files first, then merge. When the merge
-   changed any file, re-run 2b. This saves a CI cycle each time `develop`
-   moves while the PR waits.
-2. Commit the `Config/roxygen2/version` bump that gate 1 writes to
+   of local changes, commit the PR's files first, then merge. This saves a
+   CI cycle each time `develop` moves while the PR waits.
+2. Run the gates once more, with the whole suite, on the tree you will
+   push. Use a Bash `timeout` of 600000:
+
+   ```bash
+   logs={run-dir}/prs/pr-{N}-{slug}/logs-final
+   mkdir -p "$logs"
+   bash .claude/scripts/run-gates.sh "$logs" --tests 2>&1 | tee "$logs/gate-summary.txt"
+   ```
+
+   A FAIL → back to the builder (2a), then 2b to 2d again.
+3. Commit the `Config/roxygen2/version` bump that gate 1 writes to
    `DESCRIPTION`, as its own `chore:` commit. Do not revert it.
-3. Invoke the `commit-and-pr` skill without merge intent. Your gate run
-   covers its Step 3 pre-flight unless a file changed after the gates.
-4. When CI passes, ask the user to approve the merge. On yes, invoke the
-   `merge` skill.
+4. Invoke the `commit-and-pr` skill without merge intent. Your `--tests`
+   gate run covers its Step 3 pre-flight unless a file changed after it.
+5. When CI passes, read the coverage detail of the PR's test-coverage run
+   (`r-package-profile.md` §Validation commands). A line that the PR added
+   and no test reaches → HOLD: ask the user to add a test (back to the
+   builder) or accept the gap in `decisions.md`.
+6. Ask the user to approve the merge. On yes, invoke the `merge` skill.
 
 ## Step 3 — Post-merge
 
@@ -208,7 +220,8 @@ When every PR in §PR map is marked `[x]`, append `DONE` to `status.md`.
 2. When its step 4 finds a cited document that resolves to no file → HOLD
    `unarchived-citation` with the script's output. The user picks each
    name's exit.
-3. Report to the user: the PRs merged, the coverage change, any STOP, the
+3. Report to the user: the PRs merged, the coverage change (Step 0 against
+   the last test-coverage run on `develop`), any STOP, the
    files archived, and any citation marked.
 
 ## Signals
