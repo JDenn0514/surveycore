@@ -1,0 +1,179 @@
+# Style and PR-convention checks for pull requests.
+#
+# The repository is not clean under air or lintr, so the two style jobs
+# check only the .R files this pull request adds or changes:
+#   - air checks each changed file whole (formatting is a property of the
+#     file). A PR that changes a file air would reformat must reformat it.
+#   - lintr lints each changed file but reports only the lints on lines this
+#     PR adds or changes, so older lints in the same file do not fail it.
+# The conventions job checks the base branch, the head branch prefix and
+# the PR title against .claude/rules/github-strategy.md.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+name: lint
+
+permissions: read-all
+
+jobs:
+  pr-conventions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check base branch, head branch and title
+        # The title reaches the script through env, never through ${{ }}
+        # inside the script, so a title cannot inject shell code.
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          status=0
+          case "$BASE" in
+            develop|main|hotfix/*) ;;
+            *)
+              echo "::error::Base branch '$BASE' is not develop, main or hotfix/*."
+              status=1
+              ;;
+          esac
+          if [ "$BASE" = "main" ] && [ "$HEAD" = "develop" ]; then
+            : # the release PR, develop into main
+          elif ! printf '%s' "$HEAD" | grep -qE '^(feature|fix|hotfix|docs|test|chore|refactor)/.+'; then
+            echo "::error::Head branch '$HEAD' has no prefix from feature/ fix/ hotfix/ docs/ test/ chore/ refactor/."
+            status=1
+          fi
+          if ! printf '%s' "$TITLE" | grep -qE '^(feat|fix|docs|test|chore|refactor)(\([^()]+\))?: .+'; then
+            echo "::error::PR title is not a Conventional Commit: 'type(scope): description' with type feat, fix, docs, test, chore or refactor."
+            status=1
+          fi
+          exit $status
+
+  changelog:
+    # A PR into develop adds one changelog/{type}-{slug}.md and leaves
+    # NEWS.md alone; /merge-main writes NEWS.md from those files.
+    if: github.base_ref == 'develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the changelog entry and NEWS.md
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          status=0
+          added=$(git diff --name-only --diff-filter=A "origin/$BASE...HEAD" \
+            | grep -E '^changelog/(feat|fix|docs|test|chore|refactor)-[^/]+\.md$' || true)
+          if [ -z "$added" ]; then
+            echo "::error::The PR adds no changelog/{type}-{slug}.md file. Add one; see .claude/skills/commit-and-pr/refs/changelog-workflow.md."
+            status=1
+          fi
+          if git diff --name-only "origin/$BASE...HEAD" | grep -qx 'NEWS.md'; then
+            echo "::error::The PR changes NEWS.md. Put the release note in the changelog entry; /merge-main writes NEWS.md."
+            status=1
+          fi
+          exit $status
+
+  air:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: posit-dev/setup-air@v1
+
+      - name: air format --check on changed R files
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git diff --name-only --diff-filter=AMR "origin/$BASE...HEAD" \
+            -- '*.R' '*.r' > changed.txt
+          if [ ! -s changed.txt ]; then
+            echo "No R file changed."
+            exit 0
+          fi
+          cat changed.txt
+          xargs -d '\n' air format --check < changed.txt
+
+  lintr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: List changed R files
+        id: changed
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git diff --name-only --diff-filter=AMR "origin/$BASE...HEAD" \
+            -- '*.R' '*.r' > "$RUNNER_TEMP/changed.txt"
+          if [ -s "$RUNNER_TEMP/changed.txt" ]; then
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "any=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: r-lib/actions/setup-r@v2
+        if: steps.changed.outputs.any == 'true'
+        with:
+          use-public-rspm: true
+          # surveytidy is in Suggests but not on CRAN; this r-universe
+          # serves it.
+          extra-repositories: https://jdenn0514.r-universe.dev
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        if: steps.changed.outputs.any == 'true'
+        with:
+          extra-packages: any::lintr, local::.
+          needs: lint
+
+      - name: lintr on changed lines
+        if: steps.changed.outputs.any == 'true'
+        env:
+          BASE: ${{ github.base_ref }}
+        shell: Rscript {0}
+        run: |
+          files <- readLines(file.path(Sys.getenv("RUNNER_TEMP"), "changed.txt"))
+          range <- paste0("origin/", Sys.getenv("BASE"), "...HEAD")
+
+          # Line numbers each file adds or changes, read from the hunk
+          # headers of a zero-context diff: "@@ -a,b +start,count @@".
+          changed_lines <- function(f) {
+            hunks <- grep(
+              "^@@",
+              system2("git", c("diff", "-U0", range, "--", f), stdout = TRUE),
+              value = TRUE
+            )
+            m <- regmatches(hunks, regexec("\\+([0-9]+)(,([0-9]+))?", hunks))
+            unlist(lapply(m, function(x) {
+              start <- as.integer(x[[2]])
+              count <- if (nzchar(x[[4]])) as.integer(x[[4]]) else 1L
+              if (count == 0L) integer(0) else seq(start, length.out = count)
+            }))
+          }
+
+          n_bad <- 0L
+          for (f in files) {
+            keep <- changed_lines(f)
+            lints <- lintr::lint(f)
+            lints <- Filter(function(l) l$line_number %in% keep, lints)
+            for (l in lints) {
+              cat(sprintf(
+                "::error file=%s,line=%d,col=%d::[%s] %s\n",
+                f, l$line_number, l$column_number, l$linter, l$message
+              ))
+            }
+            n_bad <- n_bad + length(lints)
+          }
+          cat(sprintf("%d lint(s) on changed lines.\n", n_bad))
+          if (n_bad > 0L) quit(status = 1L)

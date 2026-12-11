@@ -265,7 +265,7 @@ The builder runs the targeted and fast test runs it needs. It does not run
 ## Gate results read
 - Summary: {path of the leader's gate summary}
 - Logs: {log directory}
-- R CMD check Status line: {as the leader read it}
+- R CMD check Status line: {from gate-5-check.log}
 - Test warnings: {n} against baseline {n}
 
 ## Convergence checks
@@ -319,11 +319,3 @@ Example:
 ## `decisions.md`
 
 Append-only log of HOLD and STOP signals and their resolutions. See `signals.md` for body schemas.
-
-## Retired artifacts
-
-The slim pipeline no longer produces `test-spec.md`,
-`implementation-plan.md`, `plan-review.md`, `audit.md` or `shipper.md`.
-Archives written before it contain them. Their schemas are in the git
-history of this file, and the reasons for the change are in
-`archive/slim-pipeline/proposal-slim-pipeline.md`.

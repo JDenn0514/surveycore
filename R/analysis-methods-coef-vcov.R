@@ -13,6 +13,7 @@
 #   surveycore_error_result_method_unsupported (SCR-1)
 #   surveycore_error_invalid_conf_level        (SCR-2, reuses row 45a class)
 #   surveycore_error_invalid_df                (SCR-3)
+#   surveycore_error_parm_length_mismatch      (SCR-4)
 #   surveycore_warning_vcov_incomplete         (SCR-W1)
 #   surveycore_warning_parm_na                 (SCR-W3)
 #   surveycore_warning_parm_unmatched          (SCR-W4)
@@ -86,13 +87,23 @@
     )
   }
 
-  # Phase guard: multi-estimate-column not yet supported
+  # Template 5: more than one estimate column. Every get_*() function sets
+  # one, so only a hand-edited attribute reaches this guard.
   if (length(sr$estimate_cols) > 1L) {
-    # nocov start
-    # Phase guard: multi-estimate-column support is deferred to a future phase.
-    # Reached only if a get_*() function incorrectly sets multiple estimate_cols.
-    stop("multi-estimate-column coef() not yet supported")
-    # nocov end
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.fn {fn_name}} does not support a result with more than one ",
+          "estimate column."
+        ),
+        "i" = paste0(
+          "The {.code .survey_result} attribute names ",
+          "{length(sr$estimate_cols)} estimate columns: ",
+          "{.field {sr$estimate_cols}}."
+        )
+      ),
+      class = "surveycore_error_result_method_unsupported"
+    )
   }
 
   # Template 3: broom-renamed estimate column
@@ -406,7 +417,7 @@ coef.survey_result <- function(object, ...) {
 #' @export
 #' @method vcov survey_result
 vcov.survey_result <- function(object, ...) {
-  sr <- .check_result_preconditions(object, "vcov")
+  .check_result_preconditions(object, "vcov")
 
   nms <- names(stats::coef(object))
   p <- length(nms)
@@ -420,15 +431,6 @@ vcov.survey_result <- function(object, ...) {
         dimnames = list(character(0), character(0))
       )
     )
-  }
-
-  # Phase guard
-  if (length(sr$estimate_cols) > 1L) {
-    # nocov start
-    # Phase guard: multi-estimate-column support is deferred to a future phase.
-    # Reached only if a get_*() function incorrectly sets multiple estimate_cols.
-    stop("multi-estimate-column vcov() not yet supported")
-    # nocov end
   }
 
   # Joint covariance stored at estimation time, read by name so a filtered
@@ -660,7 +662,19 @@ confint.survey_result <- function(object, parm, level = 0.95, ...) {
     parm_idx <- m
   } else if (is.logical(parm)) {
     if (length(parm) != p) {
-      stop("logical 'parm' must have the same length as coef(object)")
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "A logical {.arg parm} must have the same length as ",
+            "{.code coef(object)}."
+          ),
+          "i" = paste0(
+            "{.arg parm} has length {length(parm)}; {.code coef(object)} has ",
+            "length {p}."
+          )
+        ),
+        class = "surveycore_error_parm_length_mismatch"
+      )
     }
     parm_idx <- which(parm)
   } else {

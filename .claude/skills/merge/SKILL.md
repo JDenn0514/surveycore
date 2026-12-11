@@ -105,8 +105,7 @@ user says no or asks to cancel, stop and report: "Merge cancelled."
 
 ## Step 5 — Squash merge
 
-The squash merge happens via the GitHub API — no local checkout is needed
-for the merge itself, so run it without `--delete-branch`:
+The merge runs through the GitHub API; no local checkout is needed:
 
 ```bash
 gh pr merge <prNumber> --squash
@@ -114,18 +113,14 @@ gh pr merge <prNumber> --squash
 
 If the command fails, report the error verbatim and stop.
 
-**Do not add `--delete-branch` here.** In a multi-worktree checkout it also
-tries to check out the base branch (`develop`) in the current worktree as
-part of local cleanup. If `develop` is already checked out in another
-worktree, that checkout fails with something like `fatal: 'develop' is
-already used by worktree at ...` and the branch cleanup half-fails even
-though the merge itself succeeded.
+**Do not add `--delete-branch`.** It tries to check out `develop` in the
+current worktree, which fails when another worktree holds `develop`, and the
+branch cleanup half-fails after a good merge.
 
 **Branch cleanup** (after a successful merge):
 
-Check `git worktree list` for a worktree other than the main working
-directory that has `headRefName` checked out. If one exists, remove it
-first — this is what's holding the branch checked out:
+When `git worktree list` shows another worktree with `headRefName` checked
+out, remove it first:
 
 ```bash
 git worktree remove <worktree-path>
@@ -138,9 +133,6 @@ git push origin --delete <headRefName>
 git branch -D <headRefName>
 ```
 
-If no worktree is involved, `git branch -D <headRefName>` can run directly
-after the remote delete.
-
 ---
 
 ## Step 6 — Done
@@ -148,11 +140,3 @@ after the remote delete.
 Report:
 
 > "Merged: {prUrl}"
-
-Then check whether an implementation plan exists in `plans/`. If one is
-found, locate the first remaining `- [ ]` section and report:
-
-> "Next section: `{branch-name}` — {description}. Start a new session with
-> `/r-implement` to continue."
-
-If no plan is found, report done with no next-step suggestion.

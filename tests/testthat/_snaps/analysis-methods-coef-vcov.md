@@ -104,6 +104,15 @@
       i Wide-format correlation results do not have an `estimate_cols` mapping.
       v Use `format = "long"` in `get_corr()` before calling `coef()`.
 
+# coef() refuses a result that names two estimate columns
+
+    Code
+      coef(r)
+    Condition
+      Error in `.check_result_preconditions()`:
+      x `coef()` does not support a result with more than one estimate column.
+      i The `.survey_result` attribute names 2 estimate columns: mean and se.
+
 # vcov() on grouped quantiles emits surveycore_warning_vcov_incomplete
 
     Code
@@ -145,6 +154,15 @@
       suppressWarnings(confint(r, parm = c("no_match_1", "no_match_2")))
     Output
            2.5 % 97.5 %
+
+# confint() refuses a logical parm of the wrong length
+
+    Code
+      confint(r, parm = c(TRUE, FALSE))
+    Condition
+      Error in `confint()`:
+      x A logical `parm` must have the same length as `coef(object)`.
+      i `parm` has length 2; `coef(object)` has length 3.
 
 # confint(result, level = 1.1) throws surveycore_error_invalid_conf_level
 

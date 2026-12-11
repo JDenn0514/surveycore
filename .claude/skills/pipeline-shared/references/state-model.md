@@ -20,10 +20,6 @@ NEW → PLANNED → DONE
 
 Per-PR progress between SPEC_READY and DONE is recorded in the per-PR artifacts (`implementation.md`, `review.md`, the gate logs) and the §PR map checkboxes in `spec.md`, not as pipeline states.
 
-### Runs started before the slim pipeline
-
-A run whose `status.md` ends in `PLAN_READY` reads as SPEC_READY. Its `spec.md`, `test-spec.md` and `implementation-plan.md` together stand in for the one `spec.md`, and the plan's PR map is the §PR map. Older archives also hold `audit.md` and `shipper.md`; see `artifact-schemas.md` §Retired artifacts.
-
 ## Transitions and preconditions
 
 Every transition must satisfy ALL preconditions. A skill that attempts to advance without them MUST refuse and return to the user.

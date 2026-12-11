@@ -14,8 +14,10 @@ ship, and you talk to the user.
 Simplified is the default for any change without a statistical decision in
 it. A statistical decision is a choice about an estimator, a variance
 formula, linearization, degrees of freedom, a default that moves a published
-number, or a method from an attached paper. A change that carries one goes to
-the full pipeline: `pipeline-spec`, then `pipeline-ship`.
+number, or a method from an attached paper. A change that carries one uses
+direct work plus one review pass (`.claude/rules/github-strategy.md`). The
+full pipeline, `pipeline-spec` then `pipeline-ship`, runs only when the user
+asks for it.
 
 ### Simplified fits
 
@@ -25,7 +27,7 @@ the full pipeline: `pipeline-spec`, then `pipeline-ship`.
 - `DESCRIPTION`, `_pkgdown.yml`, `.Rbuildignore`, lint and CI config.
 - Refactors that leave every result identical.
 
-### Full pipeline
+### Direct work plus one review pass
 
 - A new or changed estimator, variance or linearization formula.
 - A changed default that moves a standard error or point estimate.
@@ -39,10 +41,11 @@ Ask the user with AskUserQuestion:
 > This change carries no statistical decision. Use the simplified workflow?
 >
 > - **Simplified**: planner-lite → builder → leader gates → reviewer → ship.
+> - **Direct plus review**: direct work, then one opus review pass.
 > - **Full**: pipeline-spec → pipeline-ship, with spec review.
 
 When it is not clear whether the change carries a statistical decision, offer
-Full as the default.
+Direct plus review as the default.
 
 ## Preconditions
 
@@ -71,8 +74,7 @@ baseline in the foreground, while the tree is still clean:
 bash .claude/scripts/run-gates.sh {run-dir}/logs-baseline --baseline
 ```
 
-It runs the test suite once and full covr once, without `R CMD check` (CI ran
-it on `develop` at the last merge). A failing test → HOLD `dirty-baseline`.
+A failing test → HOLD `dirty-baseline` (`pipeline-ship` Step 0).
 
 Done when `request.md` has the four sections, the baseline passing count,
 WARN count and coverage are recorded, and `PLANNED` is appended to
@@ -97,11 +99,9 @@ Done when `implementation.md` exists with §Break-it check filled.
 
 ## Step 3 — Leader gates
 
-Run `pipeline-ship` 2b, with the logs in `{run-dir}/logs`. Read the
-`R CMD check` `Status:` line yourself.
+Run `pipeline-ship` 2b, with the logs in `{run-dir}/logs`.
 
-Done when the Status line shows 0 ERRORs and 0 WARNINGs and the WARN count is
-not above the baseline.
+Done when every gate passes.
 
 ## Step 4 — Reviewer
 
@@ -129,7 +129,6 @@ Escalate when any of these happens:
 - The builder raises a HOLD twice for spec ambiguity.
 - The reviewer's third BLOCK on this PR (the limit is in `signals.md`
   §BLOCK).
-- The change turns out to carry a statistical decision.
 - The change grows past what one person can review in one PR, about 700
   hand-written lines.
 - The acceptance criteria depend on a method the user did not describe.
@@ -143,24 +142,15 @@ To escalate:
 Keep the work done so far. The planner writes a fresh spec from what the run
 learned; the partial code may be discarded.
 
+When the change turns out to carry a statistical decision, do not escalate.
+Append `SWITCHED — statistical decision` to `status.md` and finish with
+direct work plus one review pass (`.claude/rules/github-strategy.md`).
+
 ## Signals
 
 - **HOLD**: pause, ask the user, then resume or escalate.
 - **BLOCK** (reviewer): route per `pipeline-ship` 2c.
 - **STOP** (reviewer): halt; the user overrides in `decisions.md`.
-
-## Workspace
-
-```
-.surveycore-workspace/runs/{request-id}/
-├── status.md
-├── request.md          (planner-lite extends it)
-├── impact.md
-├── decisions.md
-├── implementation.md
-├── review.md
-└── logs/
-```
 
 ## References
 
@@ -169,4 +159,6 @@ learned; the partial code may be discarded.
   workflow
 - `.claude/skills/pipeline-shared/references/signals.md`
 - `.claude/skills/pipeline-shared/references/r-package-profile.md`
+- `.claude/skills/pipeline-shared/references/workspace-layout.md` (run
+  directory layout)
 - `.claude/agents/planner.md`, `builder.md`, `reviewer.md`

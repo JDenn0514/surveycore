@@ -1,29 +1,19 @@
 # Archive Planning Docs
 
-Single procedure for archiving a shipped feature's documents into
-`archive/{slug}/`. Used by `pipeline-ship` (Step 5) and `commit-and-pr`
-(Step 12). Run it only after the final PR for the feature has merged.
+Archives a shipped feature's documents into `archive/{slug}/`. `pipeline-ship` Step 5 and `commit-and-pr` Step 12 use it. Run it only after the feature's final PR has merged.
 
-It draws from two places. `plans/` holds the documents each freeze copies
-out of the run directory. The run directory holds everything else the
-feature produced, and `.gitignore` excludes it, so anything left there is
-lost when the directory goes.
+`plans/` holds the documents each freeze copied out of the run directory. The run directory holds everything else, and `.gitignore` excludes it, so anything left there is lost when the directory goes.
 
 ## Inputs
 
-- `{slug}` — the feature slug. The caller derives it:
-  - pipeline-ship: from `plans/spec-{slug}.md`, or from the run directory
-    name `{YYYY-MM-DD}-{slug}`
-  - commit-and-pr: from the branch name (`feature/get-variance` → `get-variance`)
-- `{run-dir}` — the first match for `.surveycore-workspace/runs/*-{slug}/`.
-  A branch driven by hand has none; steps 2 and 4 then have nothing to do.
+- `{slug}`: from `plans/spec-{slug}.md`, the run directory name `{YYYY-MM-DD}-{slug}`, or the branch name (`feature/get-variance` → `get-variance`).
+- `{run-dir}`: the first match for `.surveycore-workspace/runs/*-{slug}/`. A branch driven by hand has none; steps 2 and 4 then have nothing to do.
 
 ## Procedure
 
 1. **Create** `archive/{slug}/`.
 
-2. **Copy the run documents.** Every `.md` under `{run-dir}`, keeping the
-   `prs/pr-{n}-{slug}/` shape:
+2. **Copy the run documents.** Copy, not move: the run directory stays for forensics. Gate logs and `status.md` stay untracked.
 
    ```bash
    find "$run" -name '*.md' ! -name 'status.md' -print0 |
@@ -34,92 +24,41 @@ lost when the directory goes.
      done
    ```
 
-   This takes `request.md`, `impact.md`, the review documents, every per-PR
-   `implementation.md` and `review.md`, and any measurement document the run
-   wrote. A run from before the slim pipeline also holds per-PR `audit.md`
-   and `shipper.md`; the same command copies them. Gate logs and `status.md`
-   stay untracked.
-
-   Copy, not move: the run directory is gitignored and stays for forensics.
-
-3. **Move the `plans/` documents.** Plain files only, never
-   `error-messages.md`:
+3. **Move the `plans/` documents.** `git mv` each match into `archive/{slug}/`. Never move `error-messages.md`.
 
    ```bash
    find plans/ -maxdepth 1 -type f -name "*$slug*" ! -name "error-messages.md"
    ```
 
-   `git mv` each match into `archive/{slug}/`. This catches
-   `spec-{slug}.md`, `decisions-{slug}.md` and `comprehension-{slug}.md`,
-   and keeps the paths `CLAUDE.md` already points at. For an arc from before
-   the slim pipeline it also catches `test-spec-{slug}.md` and
-   `implementation-plan-{slug}.md`.
-
-4. **Check the citations.**
+4. **Check the citations.** The script holds the resolution rules.
 
    ```bash
    bash .claude/skills/pipeline-shared/scripts/check-citations.sh \
      "archive/$slug" "$slug"
    ```
 
-   The script reports every cited `.md` name that resolves to no file, with
-   the file and line of each citation. It holds the resolution rules; read it
-   there rather than restating them.
-
-   Exit 0 — go to step 5.
-
-   Exit 1 — closeout stops here, before any commit. Each reported name takes
-   one of two exits:
+   Exit 0: go to step 5. Exit 1: closeout stops before any commit. Each reported name takes one of two exits:
 
    | The document | Do this |
    |---|---|
    | exists, and belongs with the feature | put it in `{run-dir}` and run step 2 again |
-   | is gone, or was never written | mark every citation of it (see below) |
+   | is gone, or was never written | mark every citation of it |
 
-   A marker goes on the citation's line, and says which case it is:
+   Put the marker on the citation's line. Use `[not archived]` when the document existed and the pipeline lost it. Use `[no such file]` when the citation names a document to say it is absent. Name the issue that records the loss once per file, in a block below the title. Re-run the script until it exits 0.
 
-   ```
-   See `measurements.md` [not archived] M11, which also records the
-   No `_snaps/s7-classes.md` [no such file]: S-35 to S-37 take
-   ```
-
-   Use `[not archived]` when the document existed and the pipeline lost it.
-   Use `[no such file]` when the citation names a document to say it is
-   absent. Name the issue that records the loss once per file, in a block
-   below the title, rather than at every site.
-
-   A name whose every citation line carries a marker resolves. Re-run the
-   script until it exits 0.
-
-5. **Update `CLAUDE.md`**:
-   - If a status table row says `planning docs in \`plans/\``, replace with
-     `see \`archive/{slug}/\``
-   - Reference Documents section: add
-     `- \`archive/{slug}/\` — {one-line feature description} (shipped; PRs {merged PR numbers})`
+5. **Write `archive/{slug}/README.md`.** Give a one-line feature description, the merged PR numbers, and the facts a later reader needs that the decisions file does not hold. Do not edit `CLAUDE.md`; it points at `archive/` and lists no features.
 
 6. **Commit**:
 
    ```bash
-   git add archive/ CLAUDE.md
+   git add archive/
    git commit -m "chore(plans): archive {slug} planning docs"
    ```
 
-7. **Report** which files were archived, and any citation marked in step 4.
+7. **Report** the files archived and any citation marked in step 4.
 
 ## What the check cannot tell
 
-A citation and a mention of an artifact type look the same: an inline-code
-span ending `.md`. The check reports both.
+A citation and a mention of an artifact type look the same: an inline-code span ending `.md`. A document about the pipeline names `implementation.md` and `status.md` as types, so it stays in `plans/`, unscanned. A feature's own spec, comprehension notes and decisions log cite their sources, so they go in `archive/{slug}/`. Measured in `plans/spec-pipeline-archive-artifacts.md` §Known limit.
 
-This matters for one kind of document only — a document about the pipeline,
-which names `implementation.md` and `status.md` as types rather than citing
-them as sources. Those stay in `plans/`, unscanned. A feature's own spec,
-comprehension notes and decisions log cite their sources, so they
-belong in `archive/{slug}/` where the check holds them honest.
-
-Measured in `plans/spec-pipeline-archive-artifacts.md` §Known limit.
-
-## Completion criterion
-
-`check-citations.sh` exits 0 on `archive/{slug}/`, and every document the
-feature produced is either in `archive/{slug}/` or is a gate log.
+Done when `check-citations.sh` exits 0 on `archive/{slug}/`, and every document the feature produced is in `archive/{slug}/` or is a gate log.

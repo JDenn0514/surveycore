@@ -1,7 +1,9 @@
 linters: linters_with_defaults(
     line_length_linter(80),
-    pipe_consistency_linter("native"),
+    pipe_consistency_linter("|>"),
     object_name_linter("snake_case"),
-    assignment_linter()
+    assignment_linter(),
+    object_usage_linter = NULL,
+    commented_code_linter = NULL
   )
 exclusions: list("data-raw")

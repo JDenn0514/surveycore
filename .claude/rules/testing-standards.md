@@ -1,84 +1,41 @@
-# Surveyverse Testing Standards
+# Testing standards
 
-**Version:** 1.2
-**Status:** Decided — applies to all surveyverse packages
-
-For package-specific testing conventions, see the `testing-{package}.md`
-rule in each package's `.claude/rules/` directory.
-
-## Quick Reference
-
-| Decision | Choice |
-|----------|--------|
-| Test file granularity | At least 1 file per source file; large source files may split |
-| `test_that()` scope | One observable behavior per block |
-| Nesting | Flat — no `describe()` blocks |
-| Coverage target | 98%+ line coverage; PRs blocked below 95% |
-| Test categories | Happy path + error paths + edge cases |
-| Private function testing | Default indirect; direct only when gap can't be closed via public API |
-| Constructor error testing | Dual: `expect_error(class=)` + `expect_snapshot(error=TRUE)` |
-| Structural validator errors | `class=` only — no snapshot (messages not CLI-formatted) |
-| Snapshot failures | Block PRs; update via `snapshot_review()` before opening |
-| Warning capture | `expect_warning()` wrapping call; result from return value |
-| Structural assertions | `expect_identical()` |
-| Numeric assertions | `expect_equal()` |
-| Synthetic test data | Package-specific generator with `seed =`; defined in `helper-*.R` |
-| Edge case data | Inline in tests; never add edge case parameters to a data generator |
-| `skip_if_not_installed` | Block-level, inside affected `test_that()` blocks |
+`tests/testthat/test-source-conventions.R` fails on `describe()`. CI and
+gate 2 fail below 95% line coverage and on any snapshot mismatch.
 
 ## Structure
 
-- Naming: `R/my-thing.R` → `tests/testthat/test-my-thing.R`.
-- Each `test_that()` description is a present-tense assertion naming ONE
-  observable behavior ("rejects data frames with 0 rows"), never a vague
-  category ("validates input").
-- Flat `test_that()` only — no `describe()` nesting.
+- `R/x.R` maps to `tests/testthat/test-x.R` where a same-name file exists.
+  Large source files may split across several test files.
+- One observable behaviour per `test_that()`. The title is a present-tense
+  claim: "rejects data frames with 0 rows", not "validates input".
+- `skip_if_not_installed()` goes inside the block that needs it, never at
+  file level.
 
 ## Coverage
 
-- 98%+ line coverage is the target; CI blocks PRs below 95%.
-- `# nocov` requires an explanatory comment on the preceding line.
-  Acceptable: defensive branches unreachable via the public API,
-  platform-specific paths, documented non-goals. Unacceptable: covering for
-  missing tests, or errors that "feel hard to trigger" — find the trigger.
-- Every exported function has tests in all three categories: happy path,
-  every typed error class, and edge cases (boundaries, NAs, empty inputs,
-  single-row inputs).
-- Test private helpers indirectly via the public API; direct tests only when
-  coverage cannot be achieved indirectly AND the behavior is material.
+- Test every export for the happy path, every typed error class, and edge
+  cases: boundaries, `NA`, empty inputs, single-row inputs.
+- Reach private helpers through the public API. Test one directly only when
+  the public API cannot reach a material branch.
+- `# nocov` needs an explanatory comment on the line before it. Acceptable:
+  a defensive branch the public API cannot reach, a platform path, a
+  documented non-goal. Never use it to skip a hard-to-trigger error.
 
 ## Assertions
 
-- User-facing constructor errors: dual pattern —
-  `expect_error(class = ...)` PLUS `expect_snapshot(error = TRUE, ...)`.
-- Structural/invariant errors (S7 class validators): `class=` only, no
-  snapshot.
-- Snapshot failures block PRs. Update only via `testthat::snapshot_review()`
-  with each diff reviewed; never blind `snapshot_accept()`. Snapshots live
-  in `tests/testthat/_snaps/` and are committed.
-- Warnings: `expect_warning(result <- fn(...), class = ...)`; never
-  `withCallingHandlers()` or `tryCatch()` in tests.
-
-| Use `expect_identical()` for... | Use `expect_equal()` for... |
-|---------------------------------|-----------------------------|
-| Character vectors, names | Floating-point output |
-| `NULL` and `NA` values | Numeric computations with tolerance |
-| Exact string/integer property values | Any calculated numeric result |
-| List structure (keys present/absent) | Weights, proportions, estimates |
+- User-facing constructor errors: `expect_error(class = )` plus
+  `expect_snapshot(error = TRUE)`. S7 validator errors: `class =` only.
+- Accept a snapshot change only after `testthat::snapshot_review()`, one
+  diff at a time. Never a blind `snapshot_accept()`.
+- Capture warnings with `expect_warning(result <- fn(...), class = )`. Do
+  not add new `withCallingHandlers()` or `tryCatch()` to tests.
+- `expect_identical()` for strings, names, `NULL`, `NA`, integers and list
+  structure. `expect_equal()` for any computed number.
 
 ## Test data
 
-- Each package defines a synthetic generator in `tests/testthat/helper-*.R`:
-  accepts `seed =`, returns a plain data structure, produces realistic
-  variation (unequal sizes, imbalanced groups). Use it for all unit tests.
-- Real datasets ONLY for numerical validation against a reference
-  implementation, in a dedicated test file.
-- Edge cases needing specific atypical values are constructed inline in the
-  test — never added as generator parameters.
-- `skip_if_not_installed()` goes inside the `test_that()` block that needs
-  it, never at file level.
-
----
-Worked examples (category examples, dual pattern, warning capture, nocov,
-skip placement): `.claude/references/testing-detail.md`. Read it when
-writing a new test file and the pattern is not obvious from these rules.
+- Unit tests use the seeded generator in `tests/testthat/helper-test-data.R`.
+- Real datasets are for numerical checks against a reference only.
+- Build edge-case data inline in the test. Never add a generator parameter
+  for an edge case.
