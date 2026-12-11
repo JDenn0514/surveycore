@@ -15,6 +15,20 @@ variance 1e-8, CI bounds 1e-6. A spec may fix another value with a reason.
   of 4 of those files. `devtools::test()` runs all files, because it
   forces `NOT_CRAN = "true"`.
 - Full run before a push or PR: `Rscript -e "devtools::test()"`.
+- `devtools::test()` runs the test files in parallel
+  (`Config/testthat/parallel` in `DESCRIPTION`). testthat starts
+  `TESTTHAT_CPUS` workers, or 2 when it is unset. 8 workers run the suite
+  in about 115 s on a Ryzen 7 8840U laptop; 2 workers take far longer.
+  Set `TESTTHAT_CPUS=8` in `~/.Renviron`, or `TESTTHAT_PARALLEL=false` for
+  one process. `Config/testthat/start-first` lists the slowest files first;
+  update it when a file becomes one of the slowest.
+- On Windows a parallel worker sometimes crashes with exit code
+  -1073741819 (an access violation), in a different file each time. It hit
+  2 of 16 runs. Other packages show the same crash in their CRAN Windows
+  checks. Run again; it is not a test failure.
+- Each parallel worker raises marginaleffects' once-per-session warning, so
+  the WARN count of a parallel run varies by 1 or 2. Compare warning counts
+  from a serial run only. `.claude/scripts/covr-report.R` runs serially.
 - The test-coverage CI job compares the warning count with
   `.claude/scripts/warning-baseline`. A new warning must be asserted with
   `expect_warning(class = )`. The baseline is the ubuntu CI count; Windows

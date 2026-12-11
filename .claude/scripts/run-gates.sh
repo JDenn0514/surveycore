@@ -6,7 +6,8 @@
 # Usage:
 #   bash .claude/scripts/run-gates.sh <log-dir> [--tests] [--check] [--skip-pkgdown]
 #
-#   --tests         Also run gate 2, the full test suite (about 7.5 min).
+#   --tests         Also run gate 2, the full test suite (about 2 min with
+#                   TESTTHAT_CPUS=8; see .claude/rules/testing-surveycore.md).
 #                   Use it once per change, on the tree you will push.
 #   --check         Run gates 4 and 5 even when the scope rule below says
 #                   to skip them.

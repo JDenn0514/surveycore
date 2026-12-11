@@ -65,6 +65,12 @@ Suggests:
 Additional_repositories: https://jdenn0514.r-universe.dev
 VignetteBuilder: knitr
 Config/testthat/edition: 3
+Config/testthat/parallel: true
+Config/testthat/start-first: analysis-corr-latent, constructors,
+    analysis-corr-latent-ordinal, methods-print, survey-collection-dispatch,
+    analysis-cell-equivalence, metadata-system, conversion, dataset-metadata,
+    analysis-methods-coef-vcov, analysis-corr-latent-variance,
+    analysis-diffs-helpers, analysis-diffs
 URL: https://github.com/JDenn0514/surveycore, https://jdenn0514.github.io/surveycore/
 BugReports: https://github.com/JDenn0514/surveycore/issues
 LazyData: true

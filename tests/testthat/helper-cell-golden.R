@@ -318,20 +318,23 @@ expect_matches_golden <- function(object, expected, label) {
   # either, by platform (?NA). The fixture was captured on Windows, and
   # Linux and macOS return the other one. The tolerance comparison still
   # asserts that these columns are missing in the same cells.
+  #
+  # One expect_identical() on a named list, not one per column: each
+  # expectation costs testthat about 5 ms of setup, and this helper runs for
+  # 246 scenarios. A failure still names the column, as the list element.
   derived <- c("ci_low", "ci_high", "moe")
-  for (nm in setdiff(names(expected), derived)) {
-    if (is.double(expected[[nm]])) {
-      expect_identical(
-        is.nan(object[[nm]]),
-        is.nan(expected[[nm]]),
-        label = paste0(label, ": is.nan(", nm, ")")
-      )
-    }
+  nan_map <- function(x, cols) {
+    out <- lapply(cols, function(nm) is.nan(x[[nm]]))
+    names(out) <- cols
+    out[[".vcov"]] <- is.nan(attr(x, ".vcov", exact = TRUE))
+    out
   }
+  cols <- setdiff(names(expected), derived)
+  cols <- cols[vapply(cols, function(nm) is.double(expected[[nm]]), logical(1))]
   expect_identical(
-    is.nan(attr(object, ".vcov", exact = TRUE)),
-    is.nan(attr(expected, ".vcov", exact = TRUE)),
-    label = paste0(label, ": is.nan(.vcov)")
+    nan_map(object, cols),
+    nan_map(expected, cols),
+    label = paste0(label, ": is.nan()")
   )
 }
 
