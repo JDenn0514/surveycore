@@ -569,6 +569,55 @@ make_tagged_na <- function(tag) {
 }
 
 # ------------------------------------------------------------------------------
+# .check_holds() and expect_all_checks()
+# ------------------------------------------------------------------------------
+
+# The invariant helpers below run many checks per call. Each check is one
+# element of a named list, and expect_all_checks() turns the list into one
+# expectation. Its failure message names every failed check.
+#
+# One expectation per helper call, not one per check, because each testthat
+# expectation has a fixed cost: about 5 ms of setup on Windows (testthat
+# resets the gettext cache, which makes and deletes a temp directory), and in
+# a parallel run one message to the main process. The helpers made about
+# 3,500 of the suite's 17,000 expectations.
+
+# TRUE when expr is TRUE. FALSE when expr is anything else or raises an
+# error, so a broken object fails its check and the other checks still run.
+.check_holds <- function(expr) {
+  tryCatch(isTRUE(expr), error = function(e) FALSE)
+}
+
+# A collector for those checks. `add(label, expr)` stores the result of
+# .check_holds(expr) under `label`, and `results` is the named list to pass
+# to expect_all_checks().
+.new_checks <- function() {
+  env <- new.env(parent = emptyenv())
+  env$results <- list()
+  env$add <- function(label, expr) {
+    env$results[[label]] <- .check_holds(expr)
+  }
+  env
+}
+
+# One expectation that passes when every element of `checks` is TRUE.
+# `checks` is a named list; the names are the failure labels.
+expect_all_checks <- function(checks, what) {
+  failed <- names(checks)[!vapply(checks, isTRUE, logical(1))]
+  testthat::expect(
+    length(failed) == 0L,
+    paste0(
+      what,
+      ": ",
+      length(failed),
+      " check(s) failed:\n",
+      paste0("  ", failed, collapse = "\n")
+    )
+  )
+  invisible(checks)
+}
+
+# ------------------------------------------------------------------------------
 # test_invariants()
 # ------------------------------------------------------------------------------
 
@@ -583,86 +632,74 @@ make_tagged_na <- function(tag) {
 #'   violated invariant.
 #' @keywords internal
 test_invariants <- function(design) {
+  checks <- .new_checks()
+  check <- checks$add
+
   # All design types must have visible_vars in @variables (may be NULL).
   # Required for surveytidy's select() compatibility.
   if (!S7::S7_inherits(design, survey_nonprob)) {
-    testthat::expect_true(
-      "visible_vars" %in% names(design@variables),
-      label = "@variables has 'visible_vars' key"
+    check(
+      "@variables has 'visible_vars' key",
+      "visible_vars" %in% names(design@variables)
     )
   }
 
+  # Invariant 1: @data is a non-NULL data.frame with >= 1 row, no duplicate
+  # names. The same for every design class.
+  check("@data is a data.frame", is.data.frame(design@data))
+  check("@data is not NULL", !is.null(design@data))
+  check("@data has at least 1 row", nrow(design@data) >= 1L)
+  check(
+    "@data has no duplicate column names",
+    !(anyDuplicated(names(design@data)) > 0L)
+  )
+
   # survey_nonprob has a different @variables structure — handle separately
   if (S7::S7_inherits(design, survey_nonprob)) {
-    testthat::expect_true(is.data.frame(design@data))
-    testthat::expect_false(is.null(design@data))
-    testthat::expect_gte(nrow(design@data), 1L)
-    testthat::expect_false(
-      anyDuplicated(names(design@data)) > 0L,
-      label = "@data has no duplicate column names"
+    check(
+      "@variables has 'weights' key",
+      "weights" %in% names(design@variables)
     )
-
-    testthat::expect_true(
-      "weights" %in% names(design@variables),
-      label = "@variables has 'weights' key"
-    )
-    testthat::expect_true(
-      "probs_provided" %in% names(design@variables),
-      label = "@variables has 'probs_provided' key"
+    check(
+      "@variables has 'probs_provided' key",
+      "probs_provided" %in% names(design@variables)
     )
 
     wt_var <- design@variables$weights
     if (!is.null(wt_var)) {
-      testthat::expect_true(
-        wt_var %in% names(design@data),
-        label = paste0("weight column '", wt_var, "' present in @data")
-      )
       wt_col <- design@data[[wt_var]]
-      testthat::expect_true(
-        is.numeric(wt_col),
-        label = "weight column is numeric"
+      check(
+        paste0("weight column '", wt_var, "' present in @data"),
+        wt_var %in% names(design@data)
       )
-      testthat::expect_true(
-        sum(!is.na(wt_col)) > 0L,
-        label = "weight column has at least one non-NA value"
+      check("weight column is numeric", is.numeric(wt_col))
+      check(
+        "weight column has at least one non-NA value",
+        sum(!is.na(wt_col)) > 0L
       )
-      testthat::expect_true(
-        all(wt_col[!is.na(wt_col)] >= 0),
-        label = "weight column has all non-negative non-NA values"
+      check(
+        "weight column has all non-negative non-NA values",
+        all(wt_col[!is.na(wt_col)] >= 0)
       )
-      testthat::expect_true(
-        any(wt_col[!is.na(wt_col)] > 0),
-        label = "weight column has at least one positive non-NA value"
+      check(
+        "weight column has at least one positive non-NA value",
+        any(wt_col[!is.na(wt_col)] > 0)
       )
     }
 
-    testthat::expect_true(S7::S7_inherits(design@metadata, survey_metadata))
-    meta_vars <- names(design@metadata@variable_labels)
-    if (length(meta_vars) > 0L) {
-      testthat::expect_true(
-        all(meta_vars %in% names(design@data)),
-        label = "all metadata-labelled vars present in @data"
-      )
-    }
+    .check_metadata(check, design)
 
     # All 5 repweight keys must be present (values may be NULL).
     for (key in c("repweights", "type", "scale", "rscales", "mse")) {
-      testthat::expect_true(
-        key %in% names(design@variables),
-        label = paste0("@variables has '", key, "' key")
+      check(
+        paste0("@variables has '", key, "' key"),
+        key %in% names(design@variables)
       )
     }
 
+    expect_all_checks(checks$results, "test_invariants()")
     return(invisible(design))
   }
-  # Invariant 1: @data is a non-NULL data.frame with >= 1 row, no duplicate names
-  testthat::expect_true(is.data.frame(design@data))
-  testthat::expect_false(is.null(design@data))
-  testthat::expect_gte(nrow(design@data), 1L)
-  testthat::expect_false(
-    anyDuplicated(names(design@data)) > 0L,
-    label = "@data has no duplicate column names"
-  )
 
   # Invariant 2: All named design columns exist in @data and are atomic.
   # survey_twophase has a nested variables structure; handle it separately.
@@ -687,13 +724,13 @@ test_invariants <- function(design) {
   }
   design_vars <- design_vars[!is.null(design_vars)]
   for (v in design_vars) {
-    testthat::expect_true(
-      v %in% names(design@data),
-      label = paste0("design var '", v, "' present in @data")
+    check(
+      paste0("design var '", v, "' present in @data"),
+      v %in% names(design@data)
     )
-    testthat::expect_true(
-      is.atomic(design@data[[v]]),
-      label = paste0("design var '", v, "' is atomic")
+    check(
+      paste0("design var '", v, "' is atomic"),
+      is.atomic(design@data[[v]])
     )
   }
 
@@ -706,30 +743,30 @@ test_invariants <- function(design) {
   }
   if (!is.null(wt_var)) {
     wt_col <- design@data[[wt_var]]
-    testthat::expect_true(
-      is.numeric(wt_col),
-      label = paste0("weight column '", wt_var, "' is numeric")
+    check(
+      paste0("weight column '", wt_var, "' is numeric"),
+      is.numeric(wt_col)
     )
-    testthat::expect_true(
-      all(wt_col[!is.na(wt_col)] > 0),
-      label = paste0("weight column '", wt_var, "' has all positive values")
+    check(
+      paste0("weight column '", wt_var, "' has all positive values"),
+      all(wt_col[!is.na(wt_col)] > 0)
     )
   }
 
   # Invariant 4: Replicate weights are numeric (survey_replicate only)
   if (S7::S7_inherits(design, survey_replicate)) {
     for (rw in design@variables$repweights) {
-      testthat::expect_true(
-        is.numeric(design@data[[rw]]),
-        label = paste0("replicate weight column '", rw, "' is numeric")
+      check(
+        paste0("replicate weight column '", rw, "' is numeric"),
+        is.numeric(design@data[[rw]])
       )
     }
     # The FPC record keys (issue #320) are present on every replicate design
     # as_survey_replicate() and from_svydesign() build; values may be NULL.
     for (key in c("fpc", "fpctype", "fpc_applied", "fpc_fraction")) {
-      testthat::expect_true(
-        key %in% names(design@variables),
-        label = paste0("@variables has '", key, "' key")
+      check(
+        paste0("@variables has '", key, "' key"),
+        key %in% names(design@variables)
       )
     }
   }
@@ -738,24 +775,37 @@ test_invariants <- function(design) {
   if (S7::S7_inherits(design, survey_twophase)) {
     subset_var <- design@variables$subset
     if (!is.null(subset_var) && subset_var %in% names(design@data)) {
-      testthat::expect_true(
-        is.logical(design@data[[subset_var]]),
-        label = paste0("subset column '", subset_var, "' is logical")
+      check(
+        paste0("subset column '", subset_var, "' is logical"),
+        is.logical(design@data[[subset_var]])
       )
     }
   }
 
-  # Invariant 5: @metadata is a survey_metadata object; all labelled vars in @data
-  testthat::expect_true(S7::S7_inherits(design@metadata, survey_metadata))
-  meta_vars <- names(design@metadata@variable_labels)
+  # Invariant 5: @metadata is a survey_metadata object; all labelled vars in
+  # @data
+  .check_metadata(check, design)
+
+  expect_all_checks(checks$results, "test_invariants()")
+  invisible(design)
+}
+
+# Invariant 5 of test_invariants(), shared by both branches.
+.check_metadata <- function(check, design) {
+  check(
+    "@metadata is a survey_metadata object",
+    S7::S7_inherits(design@metadata, survey_metadata)
+  )
+  meta_vars <- tryCatch(
+    names(design@metadata@variable_labels),
+    error = function(e) NULL
+  )
   if (length(meta_vars) > 0L) {
-    testthat::expect_true(
-      all(meta_vars %in% names(design@data)),
-      label = "all metadata-labelled vars present in @data"
+    check(
+      "all metadata-labelled vars present in @data",
+      all(meta_vars %in% names(design@data))
     )
   }
-
-  invisible(design)
 }
 
 # ------------------------------------------------------------------------------
@@ -773,50 +823,43 @@ test_invariants <- function(design) {
 #'   violated invariant.
 #' @keywords internal
 test_collection_invariants <- function(coll) {
+  checks <- .new_checks()
+  check <- checks$add
+
   # Invariant 1: inherits survey_collection
-  testthat::expect_true(
-    S7::S7_inherits(coll, survey_collection),
-    label = "inherits from survey_collection"
+  check(
+    "inherits from survey_collection",
+    S7::S7_inherits(coll, survey_collection)
   )
 
   # Invariant 2: @surveys is a list of length >= 1
-  testthat::expect_true(is.list(coll@surveys))
-  testthat::expect_gte(length(coll@surveys), 1L)
+  check("@surveys is a list", is.list(coll@surveys))
+  check("@surveys has at least 1 member", length(coll@surveys) >= 1L)
 
   # Invariant 3: fully named, no empty, no NA, no duplicates
   nms <- names(coll@surveys)
-  testthat::expect_false(is.null(nms), label = "@surveys has names")
-  testthat::expect_false(
-    any(nms == ""),
-    label = "@surveys has no empty names"
-  )
-  testthat::expect_false(
-    any(is.na(nms)),
-    label = "@surveys has no NA names"
-  )
-  testthat::expect_equal(
-    anyDuplicated(nms),
-    0L,
-    label = "@surveys has no duplicate names"
-  )
+  check("@surveys has names", !is.null(nms))
+  check("@surveys has no empty names", !any(nms == ""))
+  check("@surveys has no NA names", !any(is.na(nms)))
+  check("@surveys has no duplicate names", anyDuplicated(nms) == 0L)
 
   # Invariant 4: every element inherits survey_base
-  elem_ok <- vapply(
-    coll@surveys,
-    function(x) S7::S7_inherits(x, survey_base),
-    logical(1L)
-  )
-  testthat::expect_true(
-    all(elem_ok),
-    label = "every element inherits survey_base"
+  check(
+    "every element inherits survey_base",
+    all(vapply(
+      coll@surveys,
+      function(x) S7::S7_inherits(x, survey_base),
+      logical(1L)
+    ))
   )
 
   # Invariant 5: the collection itself does NOT inherit survey_base
-  testthat::expect_false(
-    S7::S7_inherits(coll, survey_base),
-    label = "survey_collection does NOT inherit survey_base"
+  check(
+    "survey_collection does NOT inherit survey_base",
+    !S7::S7_inherits(coll, survey_base)
   )
 
+  expect_all_checks(checks$results, "test_collection_invariants()")
   invisible(coll)
 }
 
@@ -834,13 +877,12 @@ test_collection_invariants <- function(coll) {
 #' @return Invisibly `coll`. Throws testthat failure on any violation.
 #' @keywords internal
 test_collection_groups_invariant <- function(coll) {
+  checks <- list()
   for (nm in names(coll@surveys)) {
-    testthat::expect_identical(
-      coll@surveys[[nm]]@groups,
-      coll@groups,
-      label = paste0("member ", nm, "@groups matches coll@groups")
-    )
+    checks[[paste0("member ", nm, "@groups matches coll@groups")]] <-
+      .check_holds(identical(coll@surveys[[nm]]@groups, coll@groups))
   }
+  expect_all_checks(checks, "test_collection_groups_invariant()")
   invisible(coll)
 }
 
@@ -862,43 +904,38 @@ test_collection_groups_invariant <- function(coll) {
 #'   violated invariant.
 #' @keywords internal
 test_result_invariants <- function(result, expected_class) {
+  checks <- .new_checks()
+  check <- checks$add
+
   # 1. Correct S3 class hierarchy
-  testthat::expect_true(
-    inherits(result, expected_class),
-    label = paste0("result inherits from ", expected_class)
+  check(
+    paste0("result inherits from ", expected_class),
+    inherits(result, expected_class)
   )
-  testthat::expect_true(
-    inherits(result, "survey_result"),
-    label = "result inherits from survey_result"
-  )
-  testthat::expect_true(
-    tibble::is_tibble(result),
-    label = "result is a tibble"
-  )
+  check("result inherits from survey_result", inherits(result, "survey_result"))
+  check("result is a tibble", tibble::is_tibble(result))
 
   # 2. meta() returns a non-NULL list
   m <- meta(result)
-  testthat::expect_false(is.null(m), label = "meta() is not NULL")
-  testthat::expect_type(m, "list")
+  check("meta() is not NULL", !is.null(m))
+  check("meta() is a list", typeof(m) == "list")
 
   # 3. Required meta keys always present (never absent)
   required_common_keys <- c("design_type", "conf_level", "call", "group")
-  testthat::expect_true(
-    all(required_common_keys %in% names(m)),
-    label = "all required meta keys present"
+  check(
+    "all required meta keys present",
+    all(required_common_keys %in% names(m))
   )
 
   # 4. group is always a list (empty list when no groups active)
-  testthat::expect_type(m$group, "list")
+  check("meta()$group is a list", typeof(m$group) == "list")
 
   # 5. n_respondents: always present and a positive integer
-  testthat::expect_true(
-    "n_respondents" %in% names(m),
-    label = "n_respondents key present in meta"
-  )
-  testthat::expect_type(m$n_respondents, "integer")
-  testthat::expect_gt(m$n_respondents, 0L, label = "n_respondents > 0")
+  check("n_respondents key present in meta", "n_respondents" %in% names(m))
+  check("n_respondents is an integer", typeof(m$n_respondents) == "integer")
+  check("n_respondents > 0", m$n_respondents > 0L)
 
+  expect_all_checks(checks$results, "test_result_invariants()")
   invisible(result)
 }
 
@@ -1241,19 +1278,22 @@ get_na_group_rows <- function(result, group_col) {
 #'   violated invariant.
 #' @keywords internal
 test_glm_fit_invariants <- function(fit) {
+  checks <- .new_checks()
+  check <- checks$add
   p <- length(fit@coefficients)
   # 1. Correct S7 class
-  testthat::expect_true(S7::S7_inherits(fit, survey_glm_fit))
+  check("fit is a survey_glm_fit", S7::S7_inherits(fit, survey_glm_fit))
   # 2. Coefficients non-empty
-  testthat::expect_true(p > 0)
+  check("coefficients are non-empty", p > 0)
   # 3. vcov is p x p
-  testthat::expect_identical(dim(fit@vcov), c(p, p))
+  check("vcov is p x p", identical(dim(fit@vcov), c(p, p)))
   # 4. degf > 0
-  testthat::expect_gt(fit@degf, 0)
+  check("degf > 0", fit@degf > 0)
   # 5. converged is logical
-  testthat::expect_type(fit@converged, "logical")
+  check("converged is logical", typeof(fit@converged) == "logical")
   # 6. formula is a formula object
-  testthat::expect_true(inherits(fit@formula, "formula"))
+  check("formula is a formula", inherits(fit@formula, "formula"))
+  expect_all_checks(checks$results, "test_glm_fit_invariants()")
   invisible(fit)
 }
 
@@ -1272,10 +1312,12 @@ test_glm_fit_invariants <- function(fit) {
 #'   violated invariant.
 #' @keywords internal
 test_glm_tidy_invariants <- function(result) {
+  checks <- .new_checks()
+  check <- checks$add
   # 1. Correct S3 class hierarchy
-  testthat::expect_true(inherits(result, "survey_glm_tidy"))
-  testthat::expect_true(inherits(result, "survey_result"))
-  testthat::expect_true(tibble::is_tibble(result))
+  check("result inherits survey_glm_tidy", inherits(result, "survey_glm_tidy"))
+  check("result inherits survey_result", inherits(result, "survey_result"))
+  check("result is a tibble", tibble::is_tibble(result))
   # 2. Required columns always present
   expected_cols <- c(
     "term",
@@ -1289,16 +1331,19 @@ test_glm_tidy_invariants <- function(result) {
     "conf_low",
     "conf_high"
   )
-  testthat::expect_true(all(expected_cols %in% names(result)))
+  check("all required columns present", all(expected_cols %in% names(result)))
   # 3. reference_row is logical, no NAs
-  testthat::expect_type(result$reference_row, "logical")
-  testthat::expect_false(anyNA(result$reference_row))
+  check(
+    "reference_row is logical",
+    typeof(result$reference_row) == "logical"
+  )
+  check("reference_row has no NA", !anyNA(result$reference_row))
   # 4. label is character, never NA
-  testthat::expect_type(result$label, "character")
-  testthat::expect_false(anyNA(result$label))
+  check("label is character", typeof(result$label) == "character")
+  check("label has no NA", !anyNA(result$label))
   # 5. meta() returns non-NULL list with all 15 required keys
   m <- meta(result)
-  testthat::expect_false(is.null(m))
+  check("meta() is not NULL", !is.null(m))
   required_keys <- c(
     "formula",
     "family",
@@ -1316,21 +1361,27 @@ test_glm_tidy_invariants <- function(result) {
     "converged",
     "variables"
   )
-  testthat::expect_true(all(required_keys %in% names(m)))
+  check("all 15 required meta keys present", all(required_keys %in% names(m)))
   # 6. group_names is always character(0) for regression
-  testthat::expect_identical(m$group_names, character(0))
+  check(
+    "group_names is character(0)",
+    identical(m$group_names, character(0))
+  )
   # 7. n_observations is positive integer
-  testthat::expect_type(m$n_observations, "integer")
-  testthat::expect_gt(m$n_observations, 0L)
+  check(
+    "n_observations is an integer",
+    typeof(m$n_observations) == "integer"
+  )
+  check("n_observations > 0", m$n_observations > 0L)
   # 8. n_weighted is positive numeric
-  testthat::expect_type(m$n_weighted, "double")
-  testthat::expect_gt(m$n_weighted, 0)
+  check("n_weighted is a double", typeof(m$n_weighted) == "double")
+  check("n_weighted > 0", m$n_weighted > 0)
   # 9. degf is positive numeric
-  testthat::expect_type(m$degf, "double")
-  testthat::expect_gt(m$degf, 0)
+  check("degf is a double", typeof(m$degf) == "double")
+  check("degf > 0", m$degf > 0)
   # 10. $variables is a named list; each entry has all 7 required sub-keys
   vars <- m$variables
-  testthat::expect_type(vars, "list")
+  check("variables is a list", typeof(vars) == "list")
   var_subkeys <- c(
     "var_label",
     "var_class",
@@ -1340,11 +1391,21 @@ test_glm_tidy_invariants <- function(result) {
     "reference_level",
     "value_labels"
   )
-  for (v in vars) {
-    testthat::expect_true(all(var_subkeys %in% names(v)))
-    testthat::expect_type(v$var_label, "character") # never NULL; falls back to name
-    testthat::expect_false(is.null(v$var_label))
+  for (i in seq_along(vars)) {
+    v <- vars[[i]]
+    nm <- paste0("variables[[", i, "]]")
+    check(
+      paste0(nm, " has all 7 sub-keys"),
+      all(var_subkeys %in% names(v))
+    )
+    # var_label is never NULL; it falls back to the name
+    check(
+      paste0(nm, "$var_label is character"),
+      typeof(v$var_label) == "character"
+    )
+    check(paste0(nm, "$var_label is not NULL"), !is.null(v$var_label))
   }
+  expect_all_checks(checks$results, "test_glm_tidy_invariants()")
   invisible(result)
 }
 

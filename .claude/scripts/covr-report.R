@@ -59,7 +59,14 @@ test_dir <- file.path(root, "tests", "testthat")
 # the number of skipped blocks.
 status_file <- tempfile("covr-test-status-", fileext = ".txt")
 q <- function(x) encodeString(x, quote = "\"")
+#
+# The child runs the files one at a time, not with testthat's parallel
+# workers (Config/testthat/parallel in DESCRIPTION). Each worker raises
+# marginaleffects' once-per-session warning on its own, so a parallel run
+# makes TEST_WARNINGS depend on how files land on workers, and CI compares
+# that count with .claude/scripts/warning-baseline.
 code <- c(
+  "Sys.setenv(TESTTHAT_PARALLEL = \"false\")",
   sprintf(
     paste(
       "res <- testthat::test_dir(%s, package = %s,",

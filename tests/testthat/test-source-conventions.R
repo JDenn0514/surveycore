@@ -43,17 +43,44 @@
 # Parses every top-level .R file in `rel_dir` (relative to the package
 # root). Returns a list with one element per file: `label` (the path used in
 # failure messages) and `pd` (the getParseData() frame, with text).
-.parse_source_dir <- function(rel_dir) {
-  dir <- file.path(.src_root(), rel_dir)
-  files <- sort(list.files(dir, pattern = "\\.[Rr]$", full.names = TRUE))
-  lapply(files, function(f) {
-    exprs <- parse(f, keep.source = TRUE, encoding = "UTF-8")
-    list(
-      label = paste0(rel_dir, "/", basename(f)),
-      pd = utils::getParseData(exprs, includeText = TRUE)
-    )
-  })
-}
+#
+# `pattern`, when given, keeps only the files whose text contains it. A call
+# to `fn()` always has the text `fn` in its file, so a rule that looks for
+# one function name can skip the parse of every other file. Parsing all of
+# tests/testthat/ took 13 s; the text scan takes well under 1 s.
+#
+# The result for a whole directory is cached for the file run, because five
+# blocks read R/.
+.parse_source_dir <- local({
+  cache <- list()
+  function(rel_dir, pattern = NULL) {
+    key <- paste0(rel_dir, "\r", if (is.null(pattern)) "" else pattern)
+    if (!is.null(cache[[key]])) {
+      return(cache[[key]])
+    }
+    dir <- file.path(.src_root(), rel_dir)
+    files <- sort(list.files(dir, pattern = "\\.[Rr]$", full.names = TRUE))
+    if (!is.null(pattern)) {
+      has_text <- vapply(
+        files,
+        function(f) {
+          any(grepl(pattern, readLines(f, encoding = "UTF-8", warn = FALSE)))
+        },
+        logical(1)
+      )
+      files <- files[has_text]
+    }
+    parsed <- lapply(files, function(f) {
+      exprs <- parse(f, keep.source = TRUE, encoding = "UTF-8")
+      list(
+        label = paste0(rel_dir, "/", basename(f)),
+        pd = utils::getParseData(exprs, includeText = TRUE)
+      )
+    })
+    cache[[key]] <<- parsed
+    parsed
+  }
+})
 
 # Finds every call to a function in `fns`, written bare or as `pkg::fn`.
 # Returns a data frame with one row per call: `where` (file:line), `fn`,
@@ -338,7 +365,8 @@ test_that("R/ tests no surveycore S7 class by its name as a string", {
 
 test_that("tests/testthat/ has no describe() block", {
   .skip_without_sources()
-  parsed <- .parse_source_dir("tests/testthat")
+  # This file names describe(), so the text scan always keeps at least it.
+  parsed <- .parse_source_dir("tests/testthat", pattern = "describe")
   expect_gt(length(parsed), 0L)
 
   calls <- .find_calls(parsed, "describe")

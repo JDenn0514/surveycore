@@ -6,7 +6,8 @@
 # Usage:
 #   bash .claude/scripts/run-gates.sh <log-dir> [--tests] [--check] [--skip-pkgdown]
 #
-#   --tests         Also run gate 2, the full test suite (about 7.5 min).
+#   --tests         Also run gate 2, the full test suite (about 100 s with
+#                   TESTTHAT_CPUS=8; see .claude/rules/testing-surveycore.md).
 #                   Use it once per change, on the tree you will push.
 #   --check         Run gates 4 and 5 even when the scope rule below says
 #                   to skip them.
@@ -129,7 +130,8 @@ CHANGED=$(changed_files)
 
 # --- Gate 2: full test suite (only with --tests) -------------------------
 # devtools::test() sets NOT_CRAN=true, so the files with a file-level
-# skip_on_cran() run too. The suite took 446 s on 2026-12-11. CI runs it
+# skip_on_cran() run too. The suite takes about 100 s with 8 parallel
+# workers (542 s serially on develop, 2026-12-12). CI runs it
 # again under covr, which also checks the warning count; this gate gives
 # the leader a pass or fail before the push, on the tree after the merge
 # of develop. That is where the one real catch of the old gates came from
