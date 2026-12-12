@@ -330,6 +330,15 @@ test_that("as_survey() still raises weights_nonpositive for a -Inf weight", {
   )
 })
 
+test_that("as_survey() errors when a probability is 0 [row IW-1]", {
+  # probs = 0 gives the weight 1 / 0 = Inf.
+  df <- data.frame(x = 1:4, p = c(0.5, 0, 0.25, 0.5))
+  expect_error(
+    as_survey(df, probs = p),
+    class = "surveycore_error_weights_nonfinite"
+  )
+})
+
 test_that("as_survey() accepts a NaN weight as a missing weight", {
   df <- data.frame(x = 1:4, wt = c(1, NaN, 2, 3))
   d <- as_survey(df, weights = wt)

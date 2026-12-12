@@ -22,6 +22,13 @@ before. A `-Inf` weight keeps its old class:
 `surveycore_error_weights_nonpositive`, or
 `surveycore_error_weights_negative` in the `survey_nonprob` validator.
 
+### Behaviour change
+
+`as_survey(probs = )` with a probability of 0 used to build a design with an
+`Inf` weight. It now raises `surveycore_error_weights_nonfinite`. The message
+names the internal weight column `..surveycore_wt..`, not the `probs`
+column, as the non-positive error already does for `probs = Inf`.
+
 A design saved with an `Inf` main weight before this change and read back
 with `readRDS()` is not checked, because `readRDS()` does not run the
 validators.
