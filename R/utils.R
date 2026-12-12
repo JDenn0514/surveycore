@@ -1391,3 +1391,23 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   S7::prop(obj, "call", check = FALSE) <- call
   obj
 }
+
+
+# ── .glm_se() ─────────────────────────────────────────────────────────────────
+#
+# Returns the coefficient standard errors of a survey_glm_fit: the square
+# root of the diagonal of `vcov`, with negative entries set to 0 first.
+#
+# The sandwich vcov cannot have a negative diagonal, but a variance that is
+# exactly 0 in theory comes out as a rounding error of either sign. One case
+# is the intercept of `y ~ treats` when every reference-level `y` is the same
+# value. With a negative entry, sqrt() returns NaN and raises "NaNs
+# produced". The sign of the rounding error depends on the BLAS the host
+# uses, so the warning came and went between ubuntu CI runs of one commit.
+# .taylor_cell_se() in R/analysis-helpers.R clamps the same way.
+#
+# Call sites: clean() in R/glm-clean.R, and summary() and confint() for
+# survey_glm_fit in R/glm-methods.R.
+.glm_se <- function(vcov) {
+  sqrt(pmax(diag(vcov), 0))
+}

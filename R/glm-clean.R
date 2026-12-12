@@ -430,7 +430,7 @@ clean <- function(
   mm_assign <- attr(mm, "assign")
   coef_names <- names(model@coefficients)
   estimates <- model@coefficients
-  se_vec <- sqrt(diag(model@vcov))
+  se_vec <- .glm_se(model@vcov)
   p <- length(estimates)
   design <- model@design
 
