@@ -43,3 +43,9 @@ validators.
 - `tests/testthat/test-s7-classes.R` — the three validators refuse `Inf`, including a write to the design data; `NA` and `NaN` pass.
 - `tests/testthat/helper-cell-golden.R`, `tests/testthat/fixtures/analysis-cell-golden.rds` — remove the `infwt` golden design and its two scenarios; the other 244 stored results are unchanged.
 - `tests/testthat/test-analysis-cell-equivalence.R` — remove the four blocks that built the `infwt` design to assert a base R error. That design can no longer be built.
+
+## Changes
+
+- Refuse an `Inf` main weight in `.validate_weights()` and in the `survey_taylor`, `survey_replicate` and `survey_nonprob` validators, with `surveycore_error_weights_nonfinite`.
+- Remove the `infwt` golden design, its two scenarios and the four blocks that built it.
+- Pin that `as_survey(probs = )` with a probability of 0 is refused as an `Inf` weight.
