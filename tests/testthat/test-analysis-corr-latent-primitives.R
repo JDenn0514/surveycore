@@ -10,8 +10,11 @@
 # ── .corr_detect_ordinal() ────────────────────────────────────────────────────
 
 test_that(".corr_detect_ordinal() classifies an ordered vector as 'ordered'", {
-  x <- factor(c("low", "med", "high"), levels = c("low", "med", "high"),
-    ordered = TRUE)
+  x <- factor(
+    c("low", "med", "high"),
+    levels = c("low", "med", "high"),
+    ordered = TRUE
+  )
   expect_identical(.corr_detect_ordinal(x), "ordered")
 })
 
@@ -47,10 +50,14 @@ test_that(".corr_detect_ordinal() classifies logical as 'ambiguous'", {
 
 test_that(".corr_detect_ordinal() respects integer_cardinality_cutoff override", {
   x <- 1:15
-  expect_identical(.corr_detect_ordinal(x, integer_cardinality_cutoff = 20L),
-    "integer_ordinal")
-  expect_identical(.corr_detect_ordinal(x, integer_cardinality_cutoff = 5L),
-    "ambiguous")
+  expect_identical(
+    .corr_detect_ordinal(x, integer_cardinality_cutoff = 20L),
+    "integer_ordinal"
+  )
+  expect_identical(
+    .corr_detect_ordinal(x, integer_cardinality_cutoff = 5L),
+    "ambiguous"
+  )
 })
 
 
@@ -137,16 +144,22 @@ test_that(".corr_estimate_thresholds() returns qnorm(cumsum(w_k)/sum(w_k))", {
 
 test_that(".corr_estimate_thresholds() drops zero-weight interior levels", {
   # Level 2 has zero effective weight (not present in data).
-  x <- factor(c(rep("1", 5), rep("3", 5), rep("4", 5)),
-    levels = c("1", "2", "3", "4"), ordered = TRUE)
+  x <- factor(
+    c(rep("1", 5), rep("3", 5), rep("4", 5)),
+    levels = c("1", "2", "3", "4"),
+    ordered = TRUE
+  )
   w <- rep(1, 15)
   dom <- rep(1, 15)
   out <- .corr_estimate_thresholds(x, w, dom)
   expect_identical(as.character(out$dropped_levels), "2")
   expect_length(out$levels_used, 3L)
   # Retained levels renumber to 1..3; thresholds are qnorm(c(5/15, 10/15)).
-  expect_equal(out$thresholds, stats::qnorm(c(5 / 15, 10 / 15)),
-    tolerance = 1e-12)
+  expect_equal(
+    out$thresholds,
+    stats::qnorm(c(5 / 15, 10 / 15)),
+    tolerance = 1e-12
+  )
 })
 
 test_that(".corr_estimate_thresholds() raises PC-4 with only one level", {
@@ -165,8 +178,10 @@ test_that(".corr_estimate_thresholds() raises PC-4 with only one level", {
 
 test_that(".corr_estimate_thresholds() honors active_domain (0 rows contribute 0)", {
   # 4 levels but level 4 is only present in out-of-domain rows → dropped.
-  x <- factor(c(rep("1", 5), rep("2", 5), rep("3", 5), rep("4", 5)),
-    ordered = TRUE)
+  x <- factor(
+    c(rep("1", 5), rep("2", 5), rep("3", 5), rep("4", 5)),
+    ordered = TRUE
+  )
   w <- rep(1, 20)
   dom <- c(rep(1, 15), rep(0, 5))
   out <- .corr_estimate_thresholds(x, w, dom)
@@ -246,7 +261,7 @@ test_that(".corr_weighted_standardize() uses unequal weights correctly", {
 test_that(".corr_polychoric_loglik() matches hand-computed value at known rho", {
   # 2x2 cell counts; known thresholds.
   cc <- matrix(c(20, 10, 10, 20), nrow = 2)
-  tx <- 0  # single threshold at 0
+  tx <- 0 # single threshold at 0
   ty <- 0
   rho <- 0.3
   out <- .corr_polychoric_loglik(rho, cc, tx, ty)
@@ -262,7 +277,10 @@ test_that(".corr_polychoric_loglik() matches hand-computed value at known rho", 
   pi_12 <- stats::pnorm(0) - pi_11
   pi_21 <- stats::pnorm(0) - pi_11
   pi_22 <- 1 - 2 * stats::pnorm(0) + pi_11
-  expected_ll <- 20 * log(pi_11) + 10 * log(pi_12) + 10 * log(pi_21) +
+  expected_ll <- 20 *
+    log(pi_11) +
+    10 * log(pi_12) +
+    10 * log(pi_21) +
     20 * log(pi_22)
   expect_equal(out$ll, expected_ll, tolerance = 1e-8)
   expect_false(out$any_floor_active)
@@ -271,8 +289,8 @@ test_that(".corr_polychoric_loglik() matches hand-computed value at known rho", 
 test_that(".corr_polychoric_loglik() sets any_floor_active = TRUE at extreme rho", {
   # Force a cell probability to be floored by putting mass in a cell that
   # under near-boundary rho should have essentially zero probability.
-  cc <- matrix(c(0, 1, 0, 0), nrow = 2)  # only (2,1) has weight
-  tx <- -5  # thresholds pushed far out so (2,1) cell is tiny
+  cc <- matrix(c(0, 1, 0, 0), nrow = 2) # only (2,1) has weight
+  tx <- -5 # thresholds pushed far out so (2,1) cell is tiny
   ty <- -5
   # Near perfect-positive rho: (2,1) = low x, high y has ~0 probability.
   rho <- 0.999999
@@ -300,7 +318,7 @@ test_that(".corr_polyserial_loglik() matches hand-computed value at known rho", 
   # 2-level ordinal, standardized continuous
   z <- c(-1, 0, 1)
   m <- c(1L, 1L, 2L)
-  th <- 0  # single threshold
+  th <- 0 # single threshold
   w <- c(1, 1, 1)
   rho <- 0.4
   out <- .corr_polyserial_loglik(rho, z, m, th, w)
@@ -539,7 +557,7 @@ test_that(".corr_polychoric_mle() raises PC-6 via probe-failure sentinel", {
       ord_y_vec = factor(d$y, ordered = TRUE),
       weights = w,
       active_domain = dom,
-      eps = 1.5  # lower > upper → stats::optimize fails → PC-6
+      eps = 1.5 # lower > upper → stats::optimize fails → PC-6
     ),
     class = "surveycore_error_polychoric_optim_failed"
   )
@@ -759,11 +777,11 @@ test_that(".corr_polychoric_loglik() floors cell probabilities at extreme rho", 
   # Mass in a cell that under rho=1e-6-from-boundary has ≈0 modeled prob.
   # Use thresholds that make cell (1,2) very unlikely at near-boundary rho.
   cc <- matrix(0, 2, 2)
-  cc[1, 2] <- 1  # mass in cell (1, 2)
+  cc[1, 2] <- 1 # mass in cell (1, 2)
   cc[2, 1] <- 1
-  tx <- 4   # threshold way out in right tail
-  ty <- -4  # threshold way out in left tail
-  rho <- 0.999999  # near +1 makes (1,2) and (2,1) vanishingly rare
+  tx <- 4 # threshold way out in right tail
+  ty <- -4 # threshold way out in left tail
+  rho <- 0.999999 # near +1 makes (1,2) and (2,1) vanishingly rare
   out <- .corr_polychoric_loglik(rho, cc, tx, ty)
   expect_true(out$any_floor_active)
   expect_true(is.finite(out$ll))
@@ -782,8 +800,8 @@ test_that(".corr_polyserial_loglik() returns (ll = 0) when no in-use rows", {
 test_that(".corr_polyserial_loglik() floors cell probabilities under extreme conditions", {
   # Place mass at extreme z values with thresholds at 0 and near-boundary rho.
   # p_mi should be driven to near-zero at extreme standardized values.
-  z <- c(5, -5)  # far from mean
-  m <- c(1L, 2L)  # one in each category
+  z <- c(5, -5) # far from mean
+  m <- c(1L, 2L) # one in each category
   th <- 0
   w <- c(1, 1)
   rho <- 0.999999
@@ -810,7 +828,7 @@ test_that(".corr_polyserial_mle() raises PC-6 via stats::optimize() failure path
       continuous_vec = d$cont,
       weights = w,
       active_domain = dom,
-      eps = 1.5  # lower > upper → stats::optimize fails → PC-6
+      eps = 1.5 # lower > upper → stats::optimize fails → PC-6
     ),
     class = "surveycore_error_polychoric_optim_failed"
   )
@@ -838,12 +856,16 @@ test_that(".corr_polychoric_mle() weighted correctness: unequal weights change e
   w_tilt <- rep(1, nrow(d))
   w_tilt[d$x == d$y] <- 3
   out_u <- .corr_polychoric_mle(
-    factor(d$x, ordered = TRUE), factor(d$y, ordered = TRUE),
-    w_uniform, dom
+    factor(d$x, ordered = TRUE),
+    factor(d$y, ordered = TRUE),
+    w_uniform,
+    dom
   )
   out_t <- .corr_polychoric_mle(
-    factor(d$x, ordered = TRUE), factor(d$y, ordered = TRUE),
-    w_tilt, dom
+    factor(d$x, ordered = TRUE),
+    factor(d$y, ordered = TRUE),
+    w_tilt,
+    dom
   )
   # Upweighting diagonal should increase ρ̂ (stronger on-diagonal mass).
   expect_true(out_t$rho > out_u$rho)
@@ -871,7 +893,10 @@ test_that(".corr_polyserial_mle() weighted correctness: zero-weight rows do not 
   w_base <- rep(1, nrow(d))
   dom_base <- rep(1, nrow(d))
   out_base <- .corr_polyserial_mle(
-    factor(d$ord, ordered = TRUE), d$cont, w_base, dom_base
+    factor(d$ord, ordered = TRUE),
+    d$cont,
+    w_base,
+    dom_base
   )
 
   # Append 10 rows that are heavily reverse-correlated but with zero weight.
@@ -883,7 +908,10 @@ test_that(".corr_polyserial_mle() weighted correctness: zero-weight rows do not 
   w2 <- c(w_base, rep(0, 10))
   dom2 <- c(dom_base, rep(1, 10))
   out_zero <- .corr_polyserial_mle(
-    factor(d2$ord, ordered = TRUE), d2$cont, w2, dom2
+    factor(d2$ord, ordered = TRUE),
+    d2$cont,
+    w2,
+    dom2
   )
   expect_equal(out_zero$rho, out_base$rho, tolerance = 1e-8)
 })
@@ -979,15 +1007,30 @@ test_that(".corr_count_sparse_cells() matches a scalar per-cell reference on a f
     if (is.na(a) || is.na(b) || is.na(rho)) {
       return(NA_real_)
     }
-    if (is.infinite(a) && a < 0) return(0)
-    if (is.infinite(b) && b < 0) return(0)
-    if (is.infinite(a) && a > 0 && is.infinite(b) && b > 0) return(1)
-    if (is.infinite(a) && a > 0) return(stats::pnorm(b))
-    if (is.infinite(b) && b > 0) return(stats::pnorm(a))
+    if (is.infinite(a) && a < 0) {
+      return(0)
+    }
+    if (is.infinite(b) && b < 0) {
+      return(0)
+    }
+    if (is.infinite(a) && a > 0 && is.infinite(b) && b > 0) {
+      return(1)
+    }
+    if (is.infinite(a) && a > 0) {
+      return(stats::pnorm(b))
+    }
+    if (is.infinite(b) && b > 0) {
+      return(stats::pnorm(a))
+    }
     pbivnorm::pbivnorm(a, b, rho = rho)
   }
-  old_count_sparse <- function(rho, cell_counts, thresholds_x, thresholds_y,
-                                tol = 1e-12) {
+  old_count_sparse <- function(
+    rho,
+    cell_counts,
+    thresholds_x,
+    thresholds_y,
+    tol = 1e-12
+  ) {
     k_x <- nrow(cell_counts)
     k_y <- ncol(cell_counts)
     tx_full <- c(-Inf, thresholds_x, Inf)
