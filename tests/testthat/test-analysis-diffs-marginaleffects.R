@@ -14,8 +14,8 @@ skip_on_cran()
     sample(c("Control", "A", "B"), n, replace = TRUE),
     levels = c("Control", "A", "B")
   )
-  df$dv     <- rnorm(n, 50, 10)
-  df$age    <- rnorm(n, 40, 10)
+  df$dv <- rnorm(n, 50, 10)
+  df$age <- rnorm(n, 40, 10)
   df$gender <- factor(sample(c("M", "F"), n, replace = TRUE))
   df
 }
@@ -36,7 +36,11 @@ test_that("get_diffs() ME path produces correct number of slope rows", {
   # Covariates force ME path
 
   result <- get_diffs(
-    d, dv, arm, covariates = "age", ref_level = "Control"
+    d,
+    dv,
+    arm,
+    covariates = "age",
+    ref_level = "Control"
   )
 
   m <- meta(result)
@@ -56,7 +60,11 @@ test_that("get_diffs() ME path with group produces correct row count", {
 
   result <- suppressWarnings(
     get_diffs(
-      d, dv, arm, group = gender, ref_level = "Control"
+      d,
+      dv,
+      arm,
+      group = gender,
+      ref_level = "Control"
     )
   )
 
@@ -87,7 +95,11 @@ test_that("get_diffs() ME path avg_predictions produces correct means", {
   d <- .make_me_design()
 
   result <- get_diffs(
-    d, dv, arm, covariates = "age", ref_level = "Control"
+    d,
+    dv,
+    arm,
+    covariates = "age",
+    ref_level = "Control"
   )
 
   # Mean column should be present (show_means = TRUE default)
@@ -115,7 +127,11 @@ test_that("get_diffs() ME path with group has correct means per group", {
 
   result <- suppressWarnings(
     get_diffs(
-      d, dv, arm, group = gender, ref_level = "Control"
+      d,
+      dv,
+      arm,
+      group = gender,
+      ref_level = "Control"
     )
   )
 
@@ -155,7 +171,11 @@ test_that("get_diffs() ME path estimates use weighted averages", {
 
   # With covariates → ME path
   result <- get_diffs(
-    d_sc, dv, arm, covariates = "age", ref_level = "Control",
+    d_sc,
+    dv,
+    arm,
+    covariates = "age",
+    ref_level = "Control",
     variance = c("se", "ci")
   )
 
@@ -206,8 +226,12 @@ test_that("get_diffs() ME path with link scale + covariates suppresses mean", {
 
   # With covariates + non-gaussian + scale = "link" → ME path, suppressed
   result <- get_diffs(
-    d, binary_dv, arm, covariates = "age",
-    ref_level = "Control", scale = "link",
+    d,
+    binary_dv,
+    arm,
+    covariates = "age",
+    ref_level = "Control",
+    scale = "link",
     family = quasibinomial()
   )
 
@@ -220,4 +244,28 @@ test_that("get_diffs() ME path with link scale + covariates suppresses mean", {
 
   m <- meta(result)
   expect_identical(m$estimate_scale, "coefficient")
+})
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 5. CONTRASTS (issue #374)
+# ═══════════════════════════════════════════════════════════════════════════
+
+test_that("get_diffs() ME path ignores a global contr.sum option", {
+  d <- .make_me_design()
+  expected <- get_diffs(d, dv, arm, group = gender, ref_level = "Control")
+
+  withr::local_options(contrasts = c("contr.sum", "contr.poly"))
+  result <- get_diffs(d, dv, arm, group = gender, ref_level = "Control")
+
+  expect_identical(meta(result)$estimate_method, "avg_slopes")
+  expect_equal(result, expected, tolerance = 1e-8)
+  expect_identical(getOption("contrasts"), c("contr.sum", "contr.poly"))
+})
+
+test_that("get_diffs() ME path raises no 'contrasts dropped' warning", {
+  d <- .make_me_design()
+  expect_no_warning(
+    get_diffs(d, dv, arm, group = gender, covariates = "age"),
+    message = "contrasts dropped"
+  )
 })
