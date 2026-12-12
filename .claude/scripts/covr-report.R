@@ -11,6 +11,9 @@
 #   [ FAIL n | WARN n | SKIP n | PASS n ]  the same shape as testthat's summary
 #   FAILED_TEST <file>: <test>            one line per failing test block
 #   WARN_FILE <file>=<n>                  one line per test file with warnings
+#   WARN_TEXT <file>:<line>: <test>: <message>
+#                                         one line per test warning; the line
+#                                         is the test call that raised it
 #   COVERAGE_PCT=<pct>                    the package total
 #   CHANGED_FILE_PCT <file>=<pct>         one line per changed R/ file
 #   UNCOVERED_LINE <file>:<line>          one line per zero-hit line in those files
@@ -72,6 +75,14 @@ code <- c(
   "  sum(df$skipped), sum(df$passed))",
   "wf <- tapply(df$warning, df$file, sum)",
   "wf <- wf[wf > 0]",
+  "wt <- character()",
+  "for (r in res) for (e in r$results) {",
+  "  if (!inherits(e, \"expectation_warning\")) next",
+  "  ln <- if (inherits(e$srcref, \"srcref\")) e$srcref[[1]] else NA_integer_",
+  "  msg <- substr(gsub(\"[[:space:]]+\", \" \", conditionMessage(e)), 1, 300)",
+  "  at <- paste0(r$file, \":\", ln)",
+  "  wt <- c(wt, sprintf(\"WARN_TEXT %s: %s: %s\", at, r$test, msg))",
+  "}",
   sprintf(
     paste(
       "writeLines(c(",
@@ -80,7 +91,7 @@ code <- c(
       "sprintf(\"[ FAIL %%d | WARN %%d | SKIP %%d | PASS %%d ]\",",
       "n[1], n[2], n[3], n[4]),",
       "sprintf(\"FAILED_TEST %%s: %%s\", df$file[bad], df$test[bad]),",
-      "sprintf(\"WARN_FILE %%s=%%d\", names(wf), as.integer(wf))), %s)"
+      "sprintf(\"WARN_FILE %%s=%%d\", names(wf), as.integer(wf)), wt), %s)"
     ),
     q(status_file)
   )

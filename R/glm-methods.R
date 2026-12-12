@@ -13,7 +13,6 @@
 #
 # Spec: plans/spec-phase-2.md §V
 
-
 # ── Internal helper: .glm_design_type_label() ─────────────────────────────────
 #
 # Returns the display label for the design type in print/summary output.
@@ -114,7 +113,7 @@ summary.survey_glm_fit <- function(object, ...) {
   .glm_check_fit_(object, "summary")
 
   p <- length(object@coefficients)
-  se <- sqrt(diag(object@vcov))
+  se <- .glm_se(object@vcov)
 
   df_design_resid <- max(1, object@degf - (p - 1L))
   tval <- object@coefficients / se
@@ -339,7 +338,7 @@ confint.survey_glm_fit <- function(object, parm, level = 0.95, ...) {
 
   parm_arg <- if (missing(parm)) NULL else parm
 
-  se <- sqrt(diag(object@vcov))
+  se <- .glm_se(object@vcov)
   ci <- .glm_confint(
     estimates = object@coefficients,
     se = se,

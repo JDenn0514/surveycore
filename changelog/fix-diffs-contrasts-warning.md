@@ -47,7 +47,7 @@ confidence bounds, p-values and the `.meta` attributes match the old code to
   old step 7 by hand; they no longer set the attribute
 - `tests/testthat/test-survey-collection-dispatch.R` — removes a comment
   that said the grouped path raises the warning
-- `.claude/scripts/warning-baseline` — 224 → 104
+- `.claude/scripts/warning-baseline` — 222 → 102
 
 ## Verification
 
@@ -63,17 +63,11 @@ confidence bounds, p-values and the `.meta` attributes match the old code to
   1.0.0, insight 1.7.0: 0 failures, 102 warnings. The run before the
   helper-test fixtures changed had 127; `test-analysis-diffs-helpers.R` went
   from 28 warnings to 3.
-- CI (ubuntu, test-coverage job) counted 103 on the first run and 104 on
-  the second, with identical package versions. The difference is one
-  warning in `test-analysis-diffs.R` (1 against 2). The flip is older than
-  this change: on `develop` at `c921c89` the same file gave 19 (run
-  48864680125, total 223), and on `145270e` it gave 20 (run 48862292905,
-  total 224). That is why `develop`'s job failed at 223. Windows gives 1
-  every time, so the flaky warning is ubuntu-only and its source is not
-  known. The baseline takes the high state, 104, as `develop` took 224.
-- `test-analysis-diffs-helpers.R` gives 4 on CI and 3 on Windows. It had
-  the same +1 gap before this change (29 against 28), so that gap does not
-  come from the contrasts warning either.
+- Baseline: `develop` was at 222 after PR #408, which removed the two
+  ubuntu-only "NaNs produced" warnings in `test-analysis-diffs.R` and
+  `test-analysis-diffs-helpers.R`. This change removes 120 more, so the
+  baseline is 102, the same as the Windows count. Before #408 this branch
+  gave 103 or 104 on CI, because of the "NaNs produced" flip.
 
 ## Out of scope
 
