@@ -277,8 +277,8 @@ get_freqs <- function(
   small_cell_ns <- integer(0) # for small-cell warning
 
   # Work shared by every cell, done once per call: the cluster matrices
-  # (Taylor), the replicate matrix and whether it is finite (replicate).
-  ctx <- .cell_context(design, check_rep_finite = TRUE)
+  # (Taylor) and the replicate matrix (replicate).
+  ctx <- .cell_context(design)
 
   for (vn in var_names) {
     x_col <- design@data[[vn]]
@@ -352,10 +352,9 @@ get_freqs <- function(
       }
 
       # Replicate denominator totals, computed once for every level of this
-      # combination. .freq_rep_total() picks the subset sum or the full
-      # product from ctx$rep_finite, the same form the numerators use.
+      # combination.
       rep_N_d <- if (ctx$replicate) {
-        .freq_rep_total(denom, ctx$rep_mat, ctx$rep_finite)
+        .freq_rep_total(denom, ctx$rep_mat)
       }
 
       # ── Loop over levels ───────────────────────────────────────────────────

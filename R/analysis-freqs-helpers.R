@@ -84,11 +84,9 @@
 # @param denom       Numeric vector (0/1): group/domain membership.
 # @param rep_mat     The replicate weight matrix from the call context
 #                    (ctx$rep_mat).
-# @param rep_finite  ctx$rep_finite. TRUE sums rep_mat over the cell's rows
-#                    only; FALSE uses the full product num %*% rep_mat.
 # @param rep_N_d     The per-replicate denominator totals of `denom`, from
-#                    .freq_rep_total(denom, ...) in the same form as
-#                    `rep_finite`, computed once per group combination.
+#                    .freq_rep_total(denom, rep_mat), computed once per group
+#                    combination.
 #
 # @return Named list: pct, se, se_srs, n, n_weighted, joint (see
 #   .joint_vcov()).
@@ -97,7 +95,6 @@
   num,
   denom,
   rep_mat,
-  rep_finite,
   rep_N_d
 ) {
   data <- design@data
@@ -123,8 +120,8 @@
   n_cell <- as.integer(sum(num))
 
   # Per-replicate proportions using BLAS matrix operations
-  rep_Y <- .freq_rep_total(num, rep_mat, rep_finite) # cell count per replicate
-  rep_p <- ifelse(rep_N_d > 0, rep_Y / rep_N_d, NA_real_)
+  rep_y <- .freq_rep_total(num, rep_mat) # cell count per replicate
+  rep_p <- ifelse(rep_N_d > 0, rep_y / rep_N_d, NA_real_)
 
   R <- ncol(rep_mat)
   na_dropped <- sum(is.na(rep_p))
@@ -173,26 +170,20 @@
 # ── .freq_rep_total() ─────────────────────────────────────────────────────────
 #
 # Per-replicate weighted total of a 0/1 indicator: the replicate denominator
-# totals rep_N_d (indicator `denom`) and the numerator totals rep_Y
-# (indicator `num`) of get_freqs(). With every replicate weight finite, sum
-# the rows where the indicator is 1 only; the dropped terms are exact zeros,
-# so the result equals the full product. With an NA or Inf replicate weight,
-# use the full product: a row outside the cell then gives NA or NaN for that
-# replicate in every cell, and .svy_rep_var() drops it, as on the base code.
-# Keep both forms as BLAS products; colSums() adds in long double and would
-# move the last bit.
+# totals rep_N_d (indicator `denom`) and the numerator totals rep_y
+# (indicator `num`) of get_freqs(). Sum only the rows where the indicator
+# is 1. The dropped terms are exact zeros, because every replicate weight is
+# finite: the class validators refuse a non-finite one, and
+# .check_unsupported_class() refuses a design saved before that check. Keep
+# the sum as a BLAS product; colSums() adds in long double and would move the
+# last bit.
 #
-# @param ind         Numeric vector (0/1), full design length.
-# @param rep_mat     The replicate weight matrix (ctx$rep_mat).
-# @param rep_finite  ctx$rep_finite.
+# @param ind      Numeric vector (0/1), full design length.
+# @param rep_mat  The replicate weight matrix (ctx$rep_mat).
 # @return Numeric vector, one total per replicate.
-.freq_rep_total <- function(ind, rep_mat, rep_finite) {
-  if (rep_finite) {
-    idx <- which(ind > 0)
-    as.numeric(rep(1, length(idx)) %*% rep_mat[idx, , drop = FALSE])
-  } else {
-    as.numeric(ind %*% rep_mat)
-  }
+.freq_rep_total <- function(ind, rep_mat) {
+  idx <- which(ind > 0)
+  as.numeric(rep(1, length(idx)) %*% rep_mat[idx, , drop = FALSE])
 }
 
 
@@ -338,8 +329,7 @@
 # @param num      Numeric 0/1 vector: cell membership (full length).
 # @param denom    Numeric 0/1 vector: group/domain membership (full length).
 # @param ctx      The call context (.cell_context()). ctx$mats goes to the
-#                 Taylor cell; ctx$rep_mat and ctx$rep_finite go to the
-#                 replicate cell.
+#                 Taylor cell; ctx$rep_mat goes to the replicate cell.
 # @param rep_N_d  The replicate denominator totals (.freq_rep_total()), or
 #                 NULL off the replicate route. Goes to the replicate cell.
 #
@@ -349,27 +339,13 @@
     .taylor_freq_cell(design, num, denom, ctx$mats)
   } else if (S7::S7_inherits(design, survey_nonprob)) {
     if (!is.null(design@variables$repweights)) {
-      .replicate_freq_cell(
-        design,
-        num,
-        denom,
-        ctx$rep_mat,
-        ctx$rep_finite,
-        rep_N_d
-      )
+      .replicate_freq_cell(design, num, denom, ctx$rep_mat, rep_N_d)
     } else {
       .warn_nonprob_srs_fallback()
       .calibrated_freq_cell(design, num, denom)
     }
   } else if (S7::S7_inherits(design, survey_replicate)) {
-    .replicate_freq_cell(
-      design,
-      num,
-      denom,
-      ctx$rep_mat,
-      ctx$rep_finite,
-      rep_N_d
-    )
+    .replicate_freq_cell(design, num, denom, ctx$rep_mat, rep_N_d)
   } else if (S7::S7_inherits(design, survey_twophase)) {
     .twophase_freq_cell(design, num, denom)
   } else {

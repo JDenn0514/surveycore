@@ -42,6 +42,15 @@
       x `get_means()` requires a survey design object.
       i Got <data.frame>.
 
+# the non-finite replicate weight error names column and count
+
+    Code
+      get_freqs(d, group)
+    Condition
+      Error in `get_freqs()`:
+      x Replicate weight column repwt_2 has 1 non-finite value.
+      i Replicate weights must be finite: no NA, NaN, Inf or -Inf.
+
 # .validate_shared_args() rejects negative decimals
 
     Code

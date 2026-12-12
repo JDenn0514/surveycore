@@ -852,6 +852,13 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 #' upstream dispatch logic before `.check_unsupported_class()` is called.
 #' Only objects that do not inherit from `survey_base` at all trigger the error.
 #'
+#' On a `survey_replicate` design, or a `survey_nonprob` design with
+#' replicate weights, it also runs `.validate_repweights_finite()` and throws
+#' `surveycore_error_repweights_nonfinite` on an `NA`, `NaN`, `Inf` or `-Inf`
+#' replicate weight. The class validators refuse these values, but
+#' `readRDS()` does not run the validators, so a design saved before #401
+#' can still hold one (#403).
+#'
 #' @param design  The first argument passed to a `get_*()` or fitting function.
 #' @param fn_name Character(1). Calling function name, used in error messages.
 #' @return `invisible(NULL)` on success.
@@ -864,6 +871,16 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
         "i" = "Got {.cls {class(design)[[1L]]}}."
       ),
       class = "surveycore_error_unsupported_class"
+    )
+  }
+  if (
+    S7::S7_inherits(design, survey_replicate) ||
+      S7::S7_inherits(design, survey_nonprob)
+  ) {
+    .validate_repweights_finite(
+      design@data,
+      design@variables$repweights,
+      call = rlang::caller_env()
     )
   }
   invisible(NULL)
@@ -1065,14 +1082,6 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
     rep_mat <- as.matrix(
       design@data[rows, design@variables$repweights, drop = FALSE]
     )
-    # qr() stops on NA, NaN or Inf. The class validator refuses them in
-    # replicate weights, but a design saved before that check and read back
-    # with readRDS() can still hold one. survey refuses them, so there is no
-    # survey rank to match.
-    # .svy_rep_var() drops a replicate whose estimate is NA and keeps every
-    # row, so the rank leaves out the replicate columns that hold a
-    # non-finite value in `rows`, not the rows.
-    rep_mat <- rep_mat[, colSums(!is.finite(rep_mat)) == 0L, drop = FALSE]
     max(1, qr(rep_mat, tol = 1e-5)$rank - 1)
   } else if (S7::S7_inherits(design, survey_twophase)) {
     subset <- design@data[[design@variables$subset]]
@@ -1335,15 +1344,11 @@ TAYLOR_SE_BLOCK <- 32L
 # per call: the cluster matrices on the Taylor route, the replicate weight
 # matrix on the replicate route, and the lonely.psu option.
 #
-# @param design            A survey design object.
-# @param check_rep_finite  TRUE computes rep_finite on the replicate route.
-#                          Only get_freqs() uses it, so the other functions
-#                          skip the pass over rep_mat.
+# @param design  A survey design object.
 # @return Named list: taylor, replicate (logical), mats (the
 #   .build_cluster_matrices() list, or NULL), rep_mat (numeric matrix, or
-#   NULL), rep_finite (TRUE when replicate, check_rep_finite and every
-#   replicate weight is finite; else FALSE), lonely.psu (character).
-.cell_context <- function(design, check_rep_finite = FALSE) {
+#   NULL), lonely.psu (character).
+.cell_context <- function(design) {
   taylor <- S7::S7_inherits(design, survey_taylor)
   replicate <- S7::S7_inherits(design, survey_replicate) ||
     (S7::S7_inherits(design, survey_nonprob) &&
@@ -1359,7 +1364,6 @@ TAYLOR_SE_BLOCK <- 32L
     replicate = replicate,
     mats = mats,
     rep_mat = rep_mat,
-    rep_finite = replicate && check_rep_finite && all(is.finite(rep_mat)),
     lonely.psu = getOption("survey.lonely.psu", "remove")
   )
 }
