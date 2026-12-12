@@ -682,3 +682,35 @@ test_that("update() with @call = NULL errors with surveycore_error_update_no_cal
   )
   expect_snapshot(error = TRUE, update(fit_no_call))
 })
+
+# ---------------------------------------------------------------------------
+# Rounding below zero on the vcov diagonal
+# ---------------------------------------------------------------------------
+
+# A variance that is exactly 0 in theory, such as the intercept of
+# dv ~ treats when every reference-level dv is 0, can come out of the
+# sandwich as a tiny negative number on some BLAS builds. ubuntu CI got it on
+# some runs and not others. The block sets that state directly, because the
+# sign of the rounding error is not reproducible across hosts.
+test_that("clean(), summary() and confint() give SE 0 for a variance rounded below 0", {
+  fit <- .fit_gaussian()
+  v <- fit@vcov
+  v[1L, 1L] <- -1e-18
+  fit@vcov <- v
+
+  expect_no_warning(tidy <- clean(fit))
+  expect_no_warning(s <- summary(fit))
+  expect_no_warning(ci <- confint(fit))
+
+  expect_identical(tidy$std_error[[1L]], 0)
+  expect_identical(unname(s$coefficients[1L, "Std. Error"]), 0)
+  expect_identical(
+    rownames(s$coefficients),
+    names(fit@coefficients)
+  )
+  expect_equal(
+    unname(ci[1L, ]),
+    rep(unname(fit@coefficients[[1L]]), 2L),
+    tolerance = 1e-10
+  )
+})
