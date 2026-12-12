@@ -1445,3 +1445,71 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   }
   invisible(TRUE)
 }
+
+# ── .validate_probs2() ────────────────────────────────────────────────────────
+#
+# Refuses a probs2 column that cannot give a finite, positive phase 2 weight
+# (#414, plans/error-messages.md row TP-4). The column must be numeric, and
+# in phase 2 rows every value must be finite and greater than 0: NA, NaN, Inf
+# and values <= 0 are refused. A value above 1 stays valid, because
+# survey::twophase() 4.5 and as_survey(probs = ) accept it. Phase 1-only rows
+# are not checked: .compute_phase2_probs() sets them to 1.
+# as_survey_twophase() in R/core-constructors.R and the survey_twophase
+# validator in R/core-classes.R call it. The validator raises the missing
+# column and non-logical subset errors first, so this check skips those cases.
+.validate_probs2 <- function(
+  probs2_var,
+  subset_var,
+  data,
+  call = rlang::caller_env()
+) {
+  if (
+    is.null(probs2_var) ||
+      is.null(subset_var) ||
+      !all(c(probs2_var, subset_var) %in% names(data))
+  ) {
+    return(invisible(TRUE))
+  }
+
+  probs2_col <- data[[probs2_var]]
+  if (!is.numeric(probs2_col)) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg probs2} column {.field {probs2_var}} must be numeric, ",
+          "not {.cls {class(probs2_col)}}."
+        ),
+        "i" = "Phase 2 inclusion probabilities must be numbers.",
+        "v" = "Supply a numeric column of phase 2 inclusion probabilities."
+      ),
+      class = "surveycore_error_probs2_invalid",
+      call = call
+    )
+  }
+
+  probs2_phase2 <- probs2_col[data[[subset_var]] %in% TRUE]
+  # !is.finite() is TRUE for NA, so `!is.finite(p) | p <= 0` has no NA.
+  n_bad <- sum(!is.finite(probs2_phase2) | probs2_phase2 <= 0)
+  if (n_bad > 0L) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg probs2} column {.field {probs2_var}} has {n_bad} ",
+          "invalid value{?s} in phase 2 rows."
+        ),
+        "i" = paste0(
+          "Phase 2 inclusion probabilities must be finite and greater ",
+          "than 0: no {.code NA}, {.code NaN}, {.code Inf}, 0 or negative ",
+          "value."
+        ),
+        "v" = paste0(
+          "Remove or replace the phase 2 rows where {.field {probs2_var}} ",
+          "is not a positive number."
+        )
+      ),
+      class = "surveycore_error_probs2_invalid",
+      call = call
+    )
+  }
+  invisible(TRUE)
+}

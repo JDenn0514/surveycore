@@ -866,3 +866,34 @@ same message.
 | # | Function | Condition | Level | Error Class | cli Message Template |
 |---|---|---|---|---|---|
 | IW-1 | `as_survey()`, `as_survey_replicate()`, `as_survey_nonprob()` via `.validate_weights()` (Layer 3); S7 validators `survey_taylor`, `survey_replicate`, `survey_nonprob` (Layer 1) | The main weight column holds `Inf` | ERROR | `surveycore_error_weights_nonfinite` | `"x" = "Weight column {.field {weights_var}} has {n_bad} infinite value{?s}.", "i" = "All non-NA weights must be finite.", "v" = "Remove or replace rows where {.field {weights_var}} is {.code Inf}."` |
+
+### twophase-weight-check rows (2026-12-12)
+
+Issue #414. The `survey_twophase` validator checked no weight, and
+`as_survey_twophase()` checked no `probs2` value. An `Inf` or a non-positive
+phase 1 weight gave `NaN` estimates. A `probs2` of 0 gave a phase 2 weight of
+`Inf` and `NaN` estimates, and a negative `probs2` gave a finite, wrong
+estimate with no condition.
+
+The `survey_twophase` validator now checks the phase 1 weight column
+(`@variables$phase1$weights`) with the `survey_taylor` checks: row 32
+(`surveycore_error_weights_not_numeric`), row 33
+(`surveycore_error_weights_nonpositive`) and row IW-1
+(`surveycore_error_weights_nonfinite`). It adds no new class for that.
+
+Row TP-4 is new. `as_survey_twophase()` (Layer 3) and the `survey_twophase`
+validator (Layer 1) both call `.validate_probs2()` in `R/utils.R`, so they
+raise the same message. Only phase 2 rows are checked: the variance code sets
+the phase 1-only rows to 1. A value above 1 stays valid, because `survey` 4.5
+`twophase()` and `as_survey(probs = )` accept it. `NA` is refused, unlike a
+missing main weight: `survey` 4.5 stops on it, and surveycore stopped later
+with an unclassed base error in `get_means()` and `get_totals()`.
+
+**Variable bindings.** `{probs2_var}` = the `probs2` column;
+`{probs2_col}` = its values; `{n_bad}` = the number of phase 2 rows whose
+value is `NA`, `NaN`, `Inf` or at most 0.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| TP-4 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | The `probs2` column is not numeric | ERROR | `surveycore_error_probs2_invalid` | `"x" = "{.arg probs2} column {.field {probs2_var}} must be numeric, not {.cls {class(probs2_col)}}.", "i" = "Phase 2 inclusion probabilities must be numbers.", "v" = "Supply a numeric column of phase 2 inclusion probabilities."` |
+| TP-4 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | A phase 2 row has a `probs2` value that is `NA`, `NaN`, `Inf` or at most 0 | ERROR | `surveycore_error_probs2_invalid` | `"x" = "{.arg probs2} column {.field {probs2_var}} has {n_bad} invalid value{?s} in phase 2 rows.", "i" = "Phase 2 inclusion probabilities must be finite and greater than 0: no {.code NA}, {.code NaN}, {.code Inf}, 0 or negative value.", "v" = "Remove or replace the phase 2 rows where {.field {probs2_var}} is not a positive number."` |

@@ -516,6 +516,26 @@
       i The phase 2 membership indicator must be fully observed for all phase 1 units.
       v Remove rows with missing `subset` values before calling `as_survey_twophase()`.
 
+# as_survey_twophase() refuses probs2 = 0 in phase 2 [row TP-4]
+
+    Code
+      as_survey_twophase(phase1, probs2 = p2, subset = subset, method = "approx")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `probs2` column p2 has 1 invalid value in phase 2 rows.
+      i Phase 2 inclusion probabilities must be finite and greater than 0: no `NA`, `NaN`, `Inf`, 0 or negative value.
+      v Remove or replace the phase 2 rows where p2 is not a positive number.
+
+# as_survey_twophase() refuses a non-numeric probs2 [row TP-4]
+
+    Code
+      as_survey_twophase(phase1, probs2 = p2, subset = subset, method = "approx")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `probs2` column p2 must be numeric, not <character>.
+      i Phase 2 inclusion probabilities must be numbers.
+      v Supply a numeric column of phase 2 inclusion probabilities.
+
 # as_survey_twophase() refuses a multi-stage ids2
 
     Code

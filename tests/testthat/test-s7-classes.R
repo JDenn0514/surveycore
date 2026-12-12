@@ -1016,6 +1016,190 @@ test_that("survey_twophase validator refuses a multi-stage ids assigned after co
 })
 
 
+# Issue #414: the validator checks the phase 1 weight (rows 32, 33, IW-1) and
+# the probs2 column (row TP-4). Rows 1 and 2 are phase 2, rows 3 and 4 are
+# phase 1 only.
+weight_validator_frame <- function(wt = c(1, 2, 1, 2), p2 = c(0.5, 0.5, 1, 1)) {
+  data.frame(
+    wt = wt,
+    ph2 = c(TRUE, TRUE, FALSE, FALSE),
+    p2 = p2,
+    y = 1:4
+  )
+}
+
+weight_validator_vars <- function() {
+  list(
+    phase1 = .taylor_vars(weights = "wt"),
+    phase2 = list(ids = NULL, strata = NULL, probs = "p2", fpc = NULL),
+    subset = "ph2",
+    method = "approx"
+  )
+}
+
+test_that("survey_twophase validator rejects an Inf weight [row IW-1]", {
+  expect_error(
+    survey_twophase(
+      data = weight_validator_frame(wt = c(1, Inf, 1, 2)),
+      variables = weight_validator_vars()
+    ),
+    class = "surveycore_error_weights_nonfinite"
+  )
+})
+
+test_that("survey_twophase validator rejects a negative weight [row 33]", {
+  expect_error(
+    survey_twophase(
+      data = weight_validator_frame(wt = c(1, 2, -1, 2)),
+      variables = weight_validator_vars()
+    ),
+    class = "surveycore_error_weights_nonpositive"
+  )
+})
+
+test_that("survey_twophase validator raises weights_nonpositive for -Inf", {
+  expect_error(
+    survey_twophase(
+      data = weight_validator_frame(wt = c(1, 2, -Inf, 2)),
+      variables = weight_validator_vars()
+    ),
+    class = "surveycore_error_weights_nonpositive"
+  )
+})
+
+test_that("survey_twophase validator rejects a non-numeric weight [row 32]", {
+  expect_error(
+    survey_twophase(
+      data = weight_validator_frame(wt = c("1", "2", "1", "2")),
+      variables = weight_validator_vars()
+    ),
+    class = "surveycore_error_weights_not_numeric"
+  )
+})
+
+test_that("survey_twophase validator rejects an Inf weight written to @data", {
+  d <- survey_twophase(
+    data = weight_validator_frame(),
+    variables = weight_validator_vars()
+  )
+  new_data <- survey_data(d)
+  new_data$wt[[1L]] <- Inf
+  expect_error(
+    d@data <- new_data,
+    class = "surveycore_error_weights_nonfinite"
+  )
+})
+
+test_that("survey_twophase validator accepts NA and NaN phase 1 weights", {
+  d <- survey_twophase(
+    data = weight_validator_frame(wt = c(1, NA, NaN, 2)),
+    variables = weight_validator_vars()
+  )
+  expect_true(S7::S7_inherits(d, survey_twophase))
+})
+
+test_that("survey_twophase validator rejects probs2 = 0 [row TP-4]", {
+  expect_error(
+    survey_twophase(
+      data = weight_validator_frame(p2 = c(0.5, 0, 1, 1)),
+      variables = weight_validator_vars()
+    ),
+    class = "surveycore_error_probs2_invalid"
+  )
+})
+
+test_that("survey_twophase validator rejects a negative probs2", {
+  expect_error(
+    survey_twophase(
+      data = weight_validator_frame(p2 = c(-0.5, 0.5, 1, 1)),
+      variables = weight_validator_vars()
+    ),
+    class = "surveycore_error_probs2_invalid"
+  )
+})
+
+test_that("survey_twophase validator rejects an Inf probs2 in a phase 2 row", {
+  expect_error(
+    survey_twophase(
+      data = weight_validator_frame(p2 = c(0.5, Inf, 1, 1)),
+      variables = weight_validator_vars()
+    ),
+    class = "surveycore_error_probs2_invalid"
+  )
+})
+
+test_that("survey_twophase validator rejects an NA probs2 in a phase 2 row", {
+  expect_error(
+    survey_twophase(
+      data = weight_validator_frame(p2 = c(0.5, NA, 1, 1)),
+      variables = weight_validator_vars()
+    ),
+    class = "surveycore_error_probs2_invalid"
+  )
+})
+
+test_that("survey_twophase validator rejects a NaN probs2 in a phase 2 row", {
+  expect_error(
+    survey_twophase(
+      data = weight_validator_frame(p2 = c(NaN, 0.5, 1, 1)),
+      variables = weight_validator_vars()
+    ),
+    class = "surveycore_error_probs2_invalid"
+  )
+})
+
+test_that("survey_twophase validator rejects a non-numeric probs2 [row TP-4]", {
+  expect_error(
+    survey_twophase(
+      data = weight_validator_frame(p2 = c("0.5", "0.5", "1", "1")),
+      variables = weight_validator_vars()
+    ),
+    class = "surveycore_error_probs2_invalid"
+  )
+})
+
+test_that("survey_twophase validator rejects probs2 = 0 written to @data", {
+  d <- survey_twophase(
+    data = weight_validator_frame(),
+    variables = weight_validator_vars()
+  )
+  new_data <- survey_data(d)
+  new_data$p2[[1L]] <- 0
+  expect_error(
+    d@data <- new_data,
+    class = "surveycore_error_probs2_invalid"
+  )
+})
+
+test_that("survey_twophase validator rejects a bad probs2 set in @variables", {
+  df <- weight_validator_frame()
+  df$p2_bad <- c(0.5, 0, 1, 1)
+  d <- survey_twophase(data = df, variables = weight_validator_vars())
+  vars <- d@variables
+  vars$phase2$probs <- "p2_bad"
+  expect_error(
+    d@variables <- vars,
+    class = "surveycore_error_probs2_invalid"
+  )
+})
+
+test_that("survey_twophase validator accepts a probs2 above 1", {
+  d <- survey_twophase(
+    data = weight_validator_frame(p2 = c(1.5, 2, 1, 1)),
+    variables = weight_validator_vars()
+  )
+  expect_identical(d@data$p2, c(1.5, 2, 1, 1))
+})
+
+test_that("survey_twophase validator skips probs2 in phase 1-only rows", {
+  d <- survey_twophase(
+    data = weight_validator_frame(p2 = c(0.5, 0.5, 0, NA)),
+    variables = weight_validator_vars()
+  )
+  expect_identical(d@data$p2, c(0.5, 0.5, 0, NA))
+})
+
+
 # ── Cross-class structural tests ───────────────────────────────────────────────
 
 test_that("survey_taylor and survey_replicate are different classes", {

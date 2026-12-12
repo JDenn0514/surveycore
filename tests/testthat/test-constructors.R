@@ -4320,6 +4320,113 @@ test_that("as_survey_twophase() degenerate check uses non-NA count in message [r
   )
 })
 
+# Issue #414 (row TP-4): a phase 1 design whose probs2 column `p2` is 0.5
+# everywhere except `value` in the first phase 2 row, or in the first phase
+# 1-only row when `in_phase2 = FALSE`. A character `value` makes the whole
+# column character.
+probs2_phase1 <- function(value, in_phase2 = TRUE) {
+  df <- make_survey_data(
+    n = 100L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "twophase",
+    seed = 41L
+  )
+  df$p2 <- 0.5
+  df$p2[[which(df$subset == in_phase2)[[1L]]]] <- value
+  as_survey(df, weights = wt, strata = strata)
+}
+
+test_that("as_survey_twophase() refuses probs2 = 0 in phase 2 [row TP-4]", {
+  phase1 <- probs2_phase1(0)
+  expect_error(
+    as_survey_twophase(phase1, probs2 = p2, subset = subset, method = "approx"),
+    class = "surveycore_error_probs2_invalid"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(phase1, probs2 = p2, subset = subset, method = "approx")
+  )
+})
+
+test_that("as_survey_twophase() refuses a negative probs2 in a phase 2 row", {
+  phase1 <- probs2_phase1(-0.5)
+  expect_error(
+    as_survey_twophase(phase1, probs2 = p2, subset = subset, method = "approx"),
+    class = "surveycore_error_probs2_invalid"
+  )
+})
+
+test_that("as_survey_twophase() refuses an Inf probs2 in a phase 2 row", {
+  phase1 <- probs2_phase1(Inf)
+  expect_error(
+    as_survey_twophase(phase1, probs2 = p2, subset = subset, method = "approx"),
+    class = "surveycore_error_probs2_invalid"
+  )
+})
+
+test_that("as_survey_twophase() refuses an NA probs2 in a phase 2 row", {
+  phase1 <- probs2_phase1(NA)
+  expect_error(
+    as_survey_twophase(phase1, probs2 = p2, subset = subset, method = "approx"),
+    class = "surveycore_error_probs2_invalid"
+  )
+})
+
+test_that("as_survey_twophase() refuses a NaN probs2 in a phase 2 row", {
+  phase1 <- probs2_phase1(NaN)
+  expect_error(
+    as_survey_twophase(phase1, probs2 = p2, subset = subset, method = "approx"),
+    class = "surveycore_error_probs2_invalid"
+  )
+})
+
+test_that("as_survey_twophase() refuses a non-numeric probs2 [row TP-4]", {
+  phase1 <- probs2_phase1("0.5")
+  expect_error(
+    as_survey_twophase(phase1, probs2 = p2, subset = subset, method = "approx"),
+    class = "surveycore_error_probs2_invalid"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(phase1, probs2 = p2, subset = subset, method = "approx")
+  )
+})
+
+test_that("as_survey_twophase() accepts a probs2 above 1", {
+  phase1 <- probs2_phase1(1.5)
+  d2 <- as_survey_twophase(
+    phase1,
+    probs2 = p2,
+    subset = subset,
+    method = "approx"
+  )
+  expect_identical(d2@variables$phase2$probs, "p2")
+})
+
+test_that("as_survey_twophase() does not check probs2 in phase 1-only rows", {
+  phase1 <- probs2_phase1(0, in_phase2 = FALSE)
+  d2 <- as_survey_twophase(
+    phase1,
+    probs2 = p2,
+    subset = subset,
+    method = "approx"
+  )
+  expect_identical(d2@variables$phase2$probs, "p2")
+})
+
+test_that("get_means() is finite with probs2 = 0 in a phase 1-only row", {
+  phase1 <- probs2_phase1(0, in_phase2 = FALSE)
+  d2 <- as_survey_twophase(
+    phase1,
+    probs2 = p2,
+    subset = subset,
+    method = "approx"
+  )
+  result <- get_means(d2, y1)
+  expect_true(all(is.finite(c(result$mean, result$ci_low, result$ci_high))))
+})
+
 
 # ── Edge cases ────────────────────────────────────────────────────────────────
 
