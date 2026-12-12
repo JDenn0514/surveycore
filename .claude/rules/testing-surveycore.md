@@ -18,21 +18,25 @@ variance 1e-8, CI bounds 1e-6. A spec may fix another value with a reason.
 - `devtools::test()` runs the test files in parallel
   (`Config/testthat/parallel` in `DESCRIPTION`). testthat starts
   `TESTTHAT_CPUS` workers, or 2 when it is unset. 8 workers run the suite
-  in about 115 s on a Ryzen 7 8840U laptop; 2 workers take far longer.
+  in about 100 s on a Ryzen 7 8840U laptop; 2 workers take far longer.
   Set `TESTTHAT_CPUS=8` in `~/.Renviron`, or `TESTTHAT_PARALLEL=false` for
   one process. `Config/testthat/start-first` lists the slowest files first;
   update it when a file becomes one of the slowest.
 - On Windows a parallel worker sometimes crashes with exit code
   -1073741819 (an access violation), in a different file each time. It hit
-  2 of 16 runs. Other packages show the same crash in their CRAN Windows
+  2 of 22 runs. Other packages show the same crash in their CRAN Windows
   checks. Run again; it is not a test failure.
 - Each parallel worker raises marginaleffects' once-per-session warning, so
-  the WARN count of a parallel run varies by 1 or 2. Compare warning counts
-  from a serial run only. `.claude/scripts/covr-report.R` runs serially.
+  the WARN count of a parallel run is 3 to 5 higher than a serial run.
+  Compare warning counts from a serial run only.
+  `.claude/scripts/covr-report.R` runs serially. Run it with
+  `NOT_CRAN=true`, as CI does: without it, it deletes the same snapshot
+  files as `test_local()` does.
 - The test-coverage CI job compares the warning count with
   `.claude/scripts/warning-baseline`. A new warning must be asserted with
   `expect_warning(class = )`. The baseline is the ubuntu CI count; Windows
-  gives 2 fewer. On a mismatch, the job log lists `WARN_FILE` counts per file.
+  gave the same count (102) on 2026-12-12. On a mismatch, the job log lists
+  `WARN_FILE` counts per file.
 - On Windows, do not set `LANG` or `LC_ALL` to `C.UTF-8`. R falls back to
   the C locale and 10 UTF-8 snapshot tests fail.
 
