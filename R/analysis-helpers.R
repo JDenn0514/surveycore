@@ -859,6 +859,10 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 #' `readRDS()` does not run the validators, so a design saved before #401
 #' can still hold one (#403).
 #'
+#' On every design class it also runs `.validate_weights_not_na()` and throws
+#' `surveycore_error_na_weights` on an `NA` or `NaN` main weight (#413). On a
+#' `survey_twophase` design the main weight is the phase 1 weight.
+#'
 #' @param design  The first argument passed to a `get_*()` or fitting function.
 #' @param fn_name Character(1). Calling function name, used in error messages.
 #' @return `invisible(NULL)` on success.
@@ -883,6 +887,19 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
       call = rlang::caller_env()
     )
   }
+  # A missing main weight (issue #413). The constructors refuse or drop one,
+  # so a design reaches here holding one only if it was saved before #413 or
+  # written to after construction.
+  weights_var <- if (S7::S7_inherits(design, survey_twophase)) {
+    design@variables$phase1$weights
+  } else {
+    design@variables$weights
+  }
+  .validate_weights_not_na(
+    design@data,
+    weights_var,
+    call = rlang::caller_env()
+  )
   invisible(NULL)
 }
 

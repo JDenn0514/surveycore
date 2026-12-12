@@ -13,7 +13,8 @@ as_survey_nonprob(
   rscales = NULL,
   mse = TRUE,
   reference_sample = NULL,
-  calibration = NULL
+  calibration = NULL,
+  na_weights = c("fail", "warn", "allow")
 )
 }
 \arguments{
@@ -92,6 +93,26 @@ for \code{type = "bootstrap"}, \code{calibration$bootstrap} must be \code{TRUE};
 all types, \code{calibration$R} must equal the number of replicate columns
 when \code{calibration$R} is non-\code{NULL}. Supply \code{NULL} (the default) when no
 provenance metadata is available.}
+
+\item{na_weights}{What to do with rows whose weight is missing (\code{NA} or
+\code{NaN}). One of:
+\itemize{
+\item \code{"fail"} (default): stop with an error of class
+\code{surveycore_error_na_weights}.
+\item \code{"warn"}: drop those rows from the design, with a warning of class
+\code{surveycore_warning_na_weights_dropped}.
+\item \code{"allow"}: drop those rows from the design, with no warning.
+}
+
+The dropped rows are not stored, so every estimate uses only the rows
+that have a weight. This is the \code{na_weights} argument of
+\code{\link[survey:svydesign]{survey::svydesign()}}, with the same three values. When the weights come
+from \code{probs}, a missing value in \code{probs} is a missing weight. When both
+\code{probs} and \code{weights} are given, a missing value in \code{weights} is the
+missing weight, and \code{probs} must match on the rows that remain. A weight
+column with no non-missing value is always an error. Rows are dropped
+before every other check, so a \code{calibration} list passed to
+\code{\link[=as_survey]{as_survey()}} must match the rows that remain.}
 }
 \value{
 A \code{survey_nonprob} object. Columns imported with \code{haven}-style value

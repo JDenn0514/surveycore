@@ -1415,8 +1415,9 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 # ── .validate_weights_finite() ────────────────────────────────────────────────
 #
 # Refuses an Inf in the main weight column (#402, plans/error-messages.md row
-# IW-1). NA and NaN stay valid as a missing weight. Callers run their sign
-# checks first, so -Inf never reaches this check. .validate_weights() in
+# IW-1). NA and NaN are left to .apply_na_weights() and
+# .validate_weights_not_na() in R/core-validators.R (#413). Callers run their
+# sign checks first, so -Inf never reaches this check. .validate_weights() in
 # R/core-validators.R and the survey_taylor, survey_replicate and
 # survey_nonprob validators in R/core-classes.R call it after those checks.
 # The error names the caller's frame, as the sign checks do.

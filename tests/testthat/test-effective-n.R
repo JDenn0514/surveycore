@@ -3,25 +3,52 @@
 
 # ── Shared fixtures ───────────────────────────────────────────────────────────
 
-.make_taylor_design <- function(n = 200L, n_psu = 20L, n_strata = 2L,
-                                seed = 1L) {
-  df <- make_survey_data(n = n, n_psu = n_psu, n_strata = n_strata,
-                         design = "taylor", seed = seed)
+.make_taylor_design <- function(
+  n = 200L,
+  n_psu = 20L,
+  n_strata = 2L,
+  seed = 1L
+) {
+  df <- make_survey_data(
+    n = n,
+    n_psu = n_psu,
+    n_strata = n_strata,
+    design = "taylor",
+    seed = seed
+  )
   as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
 }
 
 .make_replicate_design <- function(n = 200L, n_psu = 20L, seed = 2L) {
-  df <- make_survey_data(n = n, n_psu = n_psu, design = "replicate",
-                         type = "brr", seed = seed)
+  df <- make_survey_data(
+    n = n,
+    n_psu = n_psu,
+    design = "replicate",
+    type = "brr",
+    seed = seed
+  )
   repwt_cols <- grep("^repwt_", names(df), value = TRUE)
-  as_survey_replicate(df, weights = wt, repweights = all_of(repwt_cols),
-                      type = "BRR")
+  as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = all_of(repwt_cols),
+    type = "BRR"
+  )
 }
 
-.make_twophase_design <- function(n = 200L, n_psu = 20L, n_strata = 2L,
-                                  seed = 3L) {
-  df <- make_survey_data(n = n, n_psu = n_psu, n_strata = n_strata,
-                         design = "twophase", seed = seed)
+.make_twophase_design <- function(
+  n = 200L,
+  n_psu = 20L,
+  n_strata = 2L,
+  seed = 3L
+) {
+  df <- make_survey_data(
+    n = n,
+    n_psu = n_psu,
+    n_strata = n_strata,
+    design = "twophase",
+    seed = seed
+  )
   ph1 <- as_survey(df, ids = psu, weights = wt, strata = strata, fpc = fpc)
   as_survey_twophase(ph1, subset = subset, method = "approx")
 }
@@ -33,8 +60,13 @@
 
 .make_collection <- function(n_surveys = 3L, seed = 42L) {
   surveys <- lapply(seq_len(n_surveys), function(i) {
-    df <- make_survey_data(n = 120L, n_psu = 12L, n_strata = 2L,
-                           design = "taylor", seed = seed + i)
+    df <- make_survey_data(
+      n = 120L,
+      n_psu = 12L,
+      n_strata = 2L,
+      design = "taylor",
+      seed = seed + i
+    )
     as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
   })
   names(surveys) <- paste0("s", seq_len(n_surveys))
@@ -111,13 +143,16 @@ test_that("get_effective_n() kish works for survey_nonprob", {
 })
 
 test_that("get_effective_n() kish: uniform weights give n_eff == n, deff_kish == 1", {
-  df <- data.frame(x = rnorm(100), grp = rep(c("A", "B"), 50L),
-                   w = rep(1, 100))
+  df <- data.frame(x = rnorm(100), grp = rep(c("A", "B"), 50L), w = rep(1, 100))
   d <- as_survey(df, weights = w)
 
   result <- get_effective_n(d)
 
-  expect_equal(result$n_eff[[1L]], as.numeric(result$n[[1L]]), tolerance = 1e-10)
+  expect_equal(
+    result$n_eff[[1L]],
+    as.numeric(result$n[[1L]]),
+    tolerance = 1e-10
+  )
   expect_equal(result$deff_kish[[1L]], 1.0, tolerance = 1e-10)
 })
 
@@ -188,13 +223,17 @@ test_that("get_effective_n() deff matches get_means(variance='deff') [numerical]
   result_eff <- get_effective_n(d, y1, method = "deff")
   result_means <- get_means(d, y1, variance = "deff")
 
-  expect_equal(result_eff$deff[[1L]], result_means$deff[[1L]], tolerance = 1e-10)
+  expect_equal(
+    result_eff$deff[[1L]],
+    result_means$deff[[1L]],
+    tolerance = 1e-10
+  )
   expect_equal(result_eff$n[[1L]], result_means$n[[1L]])
 })
 
 test_that("get_effective_n() deff: all five design types return finite deff", {
-  d_taylor  <- .make_taylor_design(seed = 31L)
-  d_rep     <- .make_replicate_design(seed = 32L)
+  d_taylor <- .make_taylor_design(seed = 31L)
+  d_rep <- .make_replicate_design(seed = 32L)
   d_twophase <- .make_twophase_design(seed = 33L)
   d_nonprob <- .make_nonprob_design(seed = 34L)
 
@@ -234,8 +273,10 @@ test_that("get_effective_n() EN-3: errors when x resolves to multiple columns", 
     get_effective_n(d, starts_with("y"), method = "deff"),
     class = "surveycore_error_effective_n_x_multi_col"
   )
-  expect_snapshot(error = TRUE,
-    get_effective_n(d, starts_with("y"), method = "deff"))
+  expect_snapshot(
+    error = TRUE,
+    get_effective_n(d, starts_with("y"), method = "deff")
+  )
 })
 
 test_that("get_effective_n() EN-4: errors for invalid method via match.arg", {
@@ -255,31 +296,39 @@ test_that("get_effective_n() kish: n==0 domain returns NA for n_eff and deff_kis
   )
   # Remove all B observations to create an empty domain
   # We can do this by filtering the design
-  df2 <- data.frame(x = 1:20, grp = c(rep("A", 15), rep("B", 5)), w = rep(1, 20))
+  df2 <- data.frame(
+    x = 1:20,
+    grp = c(rep("A", 15), rep("B", 5)),
+    w = rep(1, 20)
+  )
   d <- as_survey(df2, weights = w)
   # group = grp — both A and B have rows so this test won't give n==0
   # Instead, let's use domain filtering via filter()
   # Filter to group A only, then compute with group variable that includes B (impossible)
   # Better approach: build data where one group level has only NA weights
-  df3 <- data.frame(x = c(NA_real_, NA_real_, 1, 2, 3),
-                    grp = c("B", "B", "A", "A", "A"),
-                    w = c(1, 1, 1, 1, 1))
+  df3 <- data.frame(
+    x = c(NA_real_, NA_real_, 1, 2, 3),
+    grp = c("B", "B", "A", "A", "A"),
+    w = c(1, 1, 1, 1, 1)
+  )
   d3 <- as_survey(df3, weights = w)
   # With na.rm = TRUE, x NAs don't affect weight-based kish (weights are all 1)
   # Let's create a scenario with a filtered domain (all B rows removed by filter)
   df4 <- data.frame(grp = c("A", "A", "A"), w = c(1, 2, 3))
   d4 <- as_survey(df4, weights = w)
   result <- get_effective_n(d4, group = grp)
-  expect_equal(nrow(result), 1L)  # only "A"
+  expect_equal(nrow(result), 1L) # only "A"
   expect_true(is.finite(result$n_eff[[1L]]))
 })
 
 test_that("get_effective_n() kish: n==0 domain (from domain filter) returns NA", {
   skip_if_not_installed("surveytidy")
   # Use a domain-filtered design where the filter leaves some groups empty
-  df <- data.frame(grp = c("A", "A", "B", "B"),
-                   y = c(1, 2, 3, 4),
-                   w = c(1, 2, 1, 2))
+  df <- data.frame(
+    grp = c("A", "A", "B", "B"),
+    y = c(1, 2, 3, 4),
+    w = c(1, 2, 1, 2)
+  )
   d <- as_survey(df, weights = w)
   # filter to only grp == A, but then group by grp — B will be empty
   # Actually .apply_domain handles this, not grouping
@@ -309,7 +358,11 @@ test_that("get_effective_n() kish: uniform weights give n_eff == n exactly", {
   d <- as_survey(df, weights = w)
 
   result <- get_effective_n(d)
-  expect_equal(result$n_eff[[1L]], as.numeric(result$n[[1L]]), tolerance = 1e-10)
+  expect_equal(
+    result$n_eff[[1L]],
+    as.numeric(result$n[[1L]]),
+    tolerance = 1e-10
+  )
   expect_equal(result$deff_kish[[1L]], 1.0, tolerance = 1e-10)
 })
 
@@ -323,7 +376,11 @@ test_that("get_effective_n() kish: x supplied with method='kish' issues inform, 
     regexp = "ignored"
   )
 
-  expect_equal(result_no_x$n_eff[[1L]], result_with_x$n_eff[[1L]], tolerance = 1e-10)
+  expect_equal(
+    result_no_x$n_eff[[1L]],
+    result_with_x$n_eff[[1L]],
+    tolerance = 1e-10
+  )
   expect_equal(result_no_x$n[[1L]], result_with_x$n[[1L]])
 })
 
@@ -333,40 +390,39 @@ test_that("get_effective_n() decimals applied to n_eff and deff but not n", {
   result_kish <- get_effective_n(d, decimals = 1L)
   expect_true(is.integer(result_kish$n))
   # n_eff and deff_kish should be rounded to 1 decimal
-  expect_equal(result_kish$n_eff[[1L]],
-               round(result_kish$n_eff[[1L]], 1L),
-               tolerance = 1e-12)
-  expect_equal(result_kish$deff_kish[[1L]],
-               round(result_kish$deff_kish[[1L]], 1L),
-               tolerance = 1e-12)
+  expect_equal(
+    result_kish$n_eff[[1L]],
+    round(result_kish$n_eff[[1L]], 1L),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    result_kish$deff_kish[[1L]],
+    round(result_kish$deff_kish[[1L]], 1L),
+    tolerance = 1e-12
+  )
 
   result_deff <- get_effective_n(d, y1, method = "deff", decimals = 2L)
   expect_true(is.integer(result_deff$n))
-  expect_equal(result_deff$n_eff[[1L]],
-               round(result_deff$n_eff[[1L]], 2L),
-               tolerance = 1e-12)
-  expect_equal(result_deff$deff[[1L]],
-               round(result_deff$deff[[1L]], 2L),
-               tolerance = 1e-12)
+  expect_equal(
+    result_deff$n_eff[[1L]],
+    round(result_deff$n_eff[[1L]], 2L),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    result_deff$deff[[1L]],
+    round(result_deff$deff[[1L]], 2L),
+    tolerance = 1e-12
+  )
 })
 
-test_that("get_effective_n() kish: na.rm=FALSE with NA weight produces NA n_eff", {
+test_that("get_effective_n() kish counts only rows that have a weight", {
+  # Issue #413. A design cannot hold an NA weight: na_weights = "allow"
+  # drops the row at construction, so n_eff uses the four other weights.
   df <- data.frame(y = 1:5, w = c(1, 2, NA, 2, 1))
-  d <- as_survey(df, weights = w)
-
-  # With na.rm = FALSE, NA weight propagates
-  suppressWarnings({
-    result_false <- get_effective_n(d, na.rm = FALSE)
-  })
-  expect_true(is.na(result_false$n_eff[[1L]]))
-  expect_true(is.na(result_false$deff_kish[[1L]]))
-
-  # With na.rm = TRUE (default), NA weight is excluded
-  suppressWarnings({
-    result_true <- get_effective_n(d, na.rm = TRUE)
-  })
-  expect_true(is.finite(result_true$n_eff[[1L]]))
-  expect_equal(result_true$n[[1L]], 4L)  # 4 non-NA weights
+  d <- as_survey(df, weights = w, na_weights = "allow")
+  result <- get_effective_n(d, min_cell_n = 0L)
+  expect_identical(result$n[[1L]], 4L)
+  expect_equal(result$n_eff[[1L]], (1 + 2 + 2 + 1)^2 / (1 + 4 + 4 + 1))
 })
 
 test_that("get_effective_n() warns with single-level group variable", {
@@ -399,7 +455,7 @@ test_that("get_effective_n() kish dispatches over survey_collection", {
 test_that("get_effective_n() deff collection: .if_missing_var='skip' drops surveys without x", {
   df1 <- make_survey_data(n = 100L, design = "taylor", seed = 61L)
   df2 <- make_survey_data(n = 100L, design = "taylor", seed = 62L)
-  df2$y1 <- NULL  # remove y1 from survey 2
+  df2$y1 <- NULL # remove y1 from survey 2
 
   d1 <- as_survey(df1, ids = psu, weights = wt, strata = strata, nest = TRUE)
   d2 <- as_survey(df2, ids = psu, weights = wt, strata = strata, nest = TRUE)
@@ -409,7 +465,7 @@ test_that("get_effective_n() deff collection: .if_missing_var='skip' drops surve
     get_effective_n(coll, y1, method = "deff", .if_missing_var = "skip")
   )
   expect_true(".survey" %in% names(result))
-  expect_true(all(result$.survey %in% "s1"))  # s2 was skipped
+  expect_true(all(result$.survey %in% "s1")) # s2 was skipped
 })
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -490,8 +546,13 @@ test_that("get_effective_n() deff: print method snapshot (grouped)", {
 
 test_that("get_effective_n() kish matches manual formula [numerical]", {
   skip_if_not_installed("survey")
-  d <- as_survey(nhanes_2017, ids = sdmvpsu, weights = wtint2yr,
-                 strata = sdmvstra, nest = TRUE)
+  d <- as_survey(
+    nhanes_2017,
+    ids = sdmvpsu,
+    weights = wtint2yr,
+    strata = sdmvstra,
+    nest = TRUE
+  )
   result <- get_effective_n(d)
   w <- d@data[[d@variables$weights]]
   expected_n_eff <- sum(w)^2 / sum(w^2)
@@ -502,19 +563,33 @@ test_that("get_effective_n() kish matches manual formula [numerical]", {
 
 test_that("get_effective_n() deff matches get_means(variance='deff') [numerical]", {
   skip_if_not_installed("survey")
-  d <- as_survey(nhanes_2017, ids = sdmvpsu, weights = wtint2yr,
-                 strata = sdmvstra, nest = TRUE)
-  result_eff  <- get_effective_n(d, ridageyr, method = "deff")
+  d <- as_survey(
+    nhanes_2017,
+    ids = sdmvpsu,
+    weights = wtint2yr,
+    strata = sdmvstra,
+    nest = TRUE
+  )
+  result_eff <- get_effective_n(d, ridageyr, method = "deff")
   result_means <- get_means(d, ridageyr, variance = "deff")
 
-  expect_equal(result_eff$deff[[1L]], result_means$deff[[1L]], tolerance = 1e-10)
+  expect_equal(
+    result_eff$deff[[1L]],
+    result_means$deff[[1L]],
+    tolerance = 1e-10
+  )
   expect_equal(result_eff$n[[1L]], result_means$n[[1L]])
 })
 
 test_that("get_effective_n() deff is positive and finite for NHANES [sanity]", {
   skip_if_not_installed("survey")
-  d <- as_survey(nhanes_2017, ids = sdmvpsu, weights = wtint2yr,
-                 strata = sdmvstra, nest = TRUE)
+  d <- as_survey(
+    nhanes_2017,
+    ids = sdmvpsu,
+    weights = wtint2yr,
+    strata = sdmvstra,
+    nest = TRUE
+  )
   result <- get_effective_n(d, ridageyr, method = "deff")
   # Note: surveycore deff uses unweighted SRS variance, which may differ from
   # survey::svymean(deff=TRUE). The critical check is internal consistency

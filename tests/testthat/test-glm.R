@@ -267,9 +267,14 @@ test_that("survey_glm() errors for singular model matrix (P2-9)", {
 
 # Row 11 (P2-11): NA weights
 test_that("survey_glm() errors when weight column has NA (P2-11)", {
+  # as_survey() refuses an NA weight (issue #413), so the NA is written after
+  # construction, past the class validator, as readRDS() of an older design
+  # would bring it in.
   df <- make_survey_data(n = 100L, seed = 1L)
-  df$wt[1] <- NA_real_
   d <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  bad <- d@data
+  bad$wt[1L] <- NA_real_
+  attr(d, "data") <- bad
   expect_error(
     survey_glm(d, y1 ~ y2),
     class = "surveycore_error_na_weights"

@@ -40,10 +40,6 @@ cell_golden_cols <- function(df) {
   df$y2_a_na <- df$y2
   df$y2_a_na[[a1]] <- NA
 
-  df$wt_na_out <- df$wt
-  df$wt_na_out[[a1]] <- NA
-  df$wt_na_in <- df$wt
-  df$wt_na_in[[b1]] <- NA
   df$cal_wt <- df$wt * 1.01
   df$p <- 1 / df$wt
 
@@ -273,8 +269,6 @@ cell_golden_design <- function(name) {
       df <- .cg_frame("tay")
       .testhelper_mark_domain(.cg_taylor(df), rep(FALSE, nrow(df)))
     },
-    nawt_out = .cg_taylor(.cg_frame("tay"), weights = "wt_na_out"),
-    nawt_in = .cg_taylor(.cg_frame("tay"), weights = "wt_na_in"),
     gss = .cg_gss(),
     allna_grp = make_all_na_group_design(),
     stop("Unknown golden design: ", name, call. = FALSE)
@@ -318,7 +312,7 @@ expect_matches_golden <- function(object, expected, label) {
   #
   # One expect_identical() on a named list, not one per column: each
   # expectation costs testthat about 5 ms of setup, and this helper runs for
-  # 246 scenarios. A failure still names the column, as the list element.
+  # 242 scenarios. A failure still names the column, as the list element.
   derived <- c("ci_low", "ci_high", "moe")
   nan_map <- function(x, cols) {
     out <- lapply(cols, function(nm) is.nan(x[[nm]]))
@@ -456,7 +450,7 @@ expect_groups_match_domain <- function(
 }
 
 # ------------------------------------------------------------------------------
-# Scenario catalogue (244 scenarios)
+# Scenario catalogue (242 scenarios)
 # ------------------------------------------------------------------------------
 
 # Runs fn on the named design with the standard options.
@@ -766,9 +760,6 @@ cell_golden_scenarios <- function() {
     "variance/tay_y1_inf" = function() {
       .cg_std(get_variance, "tay", y1_inf, group = group)
     },
-    "variance/nawt_out" = function() {
-      .cg_std(get_variance, "nawt_out", y2_a_na, group = group)
-    },
     "variance/blk65_inf" = function() {
       .cg_std(get_variance, "tay", y1_inf65, group = g65)
     },
@@ -848,9 +839,6 @@ cell_golden_scenarios <- function() {
     },
     "covariance/tay_y1_inf" = function() {
       .cg_std(get_covariance, "tay", c(y1_inf, y2), group = group)
-    },
-    "covariance/nawt_out" = function() {
-      .cg_std(get_covariance, "nawt_out", c(y2_a_na, y1), group = group)
     },
     "covariance/blk16" = function() {
       .cg_std(get_covariance, "tay", c(y1, y2), group = g16)
@@ -1064,7 +1052,6 @@ cell_golden_noisy <- list(
   ),
   "covariance/gss" = c("surveycore_warning_cv_undefined"),
   "covariance/tay_y1_inf" = c("surveycore_warning_cv_undefined"),
-  "covariance/nawt_out" = c("surveycore_warning_cv_undefined"),
   "covariance/blk16" = c("surveycore_warning_cv_undefined"),
   "covariance/blk17" = c("surveycore_warning_cv_undefined"),
   "covariance/blk32" = c("surveycore_warning_cv_undefined"),

@@ -51,6 +51,16 @@
       x Replicate weight column repwt_2 has 1 non-finite value.
       i Replicate weights must be finite: no NA, NaN, Inf or -Inf.
 
+# the missing main weight error names the analysis function
+
+    Code
+      get_means(d, y1)
+    Condition
+      Error in `get_means()`:
+      x Column wt has 1 missing weight (`NA` or `NaN`).
+      i Every row of a survey design needs a weight.
+      v Remove those rows, or build the design with `na_weights = "warn"` to drop them.
+
 # .validate_shared_args() rejects negative decimals
 
     Code

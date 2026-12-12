@@ -679,10 +679,20 @@ test_that("as_survey_replicate() accepts an NA in a non-design column", {
   expect_true(is.na(d@data$y1[[3L]]))
 })
 
-test_that("as_survey_replicate() accepts an NA main weight", {
+test_that("as_survey_replicate() refuses an NA main weight by its own class", {
+  # Issue #413. The replicate-weight check does not reach the main weight;
+  # the constructor's na_weights rule does.
   df <- .df_rep_with(1)
   df$wt[[3L]] <- NA
-  expect_no_error(d <- .as_rep_brr(df))
+  expect_error(.as_rep_brr(df), class = "surveycore_error_na_weights")
+})
+
+test_that("the survey_replicate validator accepts an NA main weight write", {
+  # Issue #413 left the class validators unchanged: the constructors refuse
+  # or drop a missing main weight, and every analysis function refuses a
+  # design that holds one.
+  d <- .as_rep_brr(.df_rep_with(1))
+  expect_no_error(d@data$wt[[3L]] <- NA_real_)
   expect_true(is.na(d@data$wt[[3L]]))
 })
 

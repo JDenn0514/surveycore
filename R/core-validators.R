@@ -112,6 +112,115 @@ NULL
 }
 
 
+# ── Missing main weights (issue #413) ─────────────────────────────────────────
+
+# Refuses a missing value (NA or NaN, so is.na()) in the main weight column.
+# Two callers: .apply_na_weights() below, when na_weights = "fail", and
+# .check_unsupported_class() in R/analysis-helpers.R, for a design that holds a
+# missing weight because it was saved before issue #413 or written to after
+# construction. `col_label` is the column the user named: as_survey() passes
+# its probs column when it derived the weights from it. A missing, absent or
+# non-numeric column is left to the checks that own those cases.
+#' @noRd
+.validate_weights_not_na <- function(
+  data,
+  weights_var,
+  col_label = weights_var,
+  call = rlang::caller_env()
+) {
+  if (is.null(weights_var) || !weights_var %in% names(data)) {
+    return(invisible(TRUE))
+  }
+  wt_col <- data[[weights_var]]
+  if (!is.numeric(wt_col)) {
+    return(invisible(TRUE))
+  }
+  n_na <- sum(is.na(wt_col))
+  if (n_na > 0L) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "Column {.field {col_label}} has {n_na} missing ",
+          "weight{?s} ({.code NA} or {.code NaN})."
+        ),
+        "i" = "Every row of a survey design needs a weight.",
+        "v" = paste0(
+          "Remove those rows, or build the design with ",
+          "{.code na_weights = \"warn\"} to drop them."
+        )
+      ),
+      class = "surveycore_error_na_weights",
+      call = call
+    )
+  }
+  invisible(TRUE)
+}
+
+# Applies the `na_weights` argument of as_survey(), as_survey_replicate() and
+# as_survey_nonprob(), and returns `data`. The rule copies the `na_weights`
+# argument of survey::svydesign() (survey 4.5): "fail" refuses a missing
+# weight, "warn" drops those rows with a warning, "allow" drops them with no
+# condition. A column with no non-missing value is returned unchanged, so
+# .validate_weights() raises surveycore_error_weights_all_zero for it in every
+# mode. After a drop the frame can hold one row, which is refused as at entry.
+#' @noRd
+.apply_na_weights <- function(
+  data,
+  weights_var,
+  na_weights,
+  col_label = weights_var,
+  call = rlang::caller_env()
+) {
+  wt_col <- data[[weights_var]]
+  if (!is.numeric(wt_col)) {
+    return(data)
+  }
+  missing_wt <- is.na(wt_col)
+  n_na <- sum(missing_wt)
+  if (n_na == 0L || n_na == length(wt_col)) {
+    return(data)
+  }
+  if (identical(na_weights, "fail")) {
+    .validate_weights_not_na(data, weights_var, col_label, call = call)
+  }
+  if (identical(na_weights, "warn")) {
+    n_kept <- length(wt_col) - n_na
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "Dropped {n_na} row{?s} with a missing weight in column ",
+          "{.field {col_label}}."
+        ),
+        "i" = "The design keeps the other {n_kept} row{?s}."
+      ),
+      class = "surveycore_warning_na_weights_dropped",
+      call = call
+    )
+  }
+  data <- .drop_rows_keep_attributes(data, !missing_wt)
+  .validate_not_single_row(data, call = call)
+  data
+}
+
+# Returns data[keep, ] with every column attribute kept. `[.data.frame` drops
+# a plain column's attributes, such as `label` and `labels`, and the
+# constructors read those after this point to build the metadata. A tibble
+# keeps them already, and the frame's own attributes survive in both cases.
+#' @noRd
+.drop_rows_keep_attributes <- function(data, keep) {
+  out <- data[keep, , drop = FALSE]
+  skip <- c("names", "dim", "dimnames")
+  for (nm in names(data)) {
+    old <- attributes(data[[nm]])
+    lost <- setdiff(names(old), c(skip, names(attributes(out[[nm]]))))
+    for (a in lost) {
+      attr(out[[nm]], a) <- old[[a]]
+    }
+  }
+  out
+}
+
+
 # ── .validate_weights ─────────────────────────────────────────────────────────
 
 # Validates that `weights_var` column exists in `data`, is numeric, and has

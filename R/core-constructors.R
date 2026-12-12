@@ -65,6 +65,23 @@
 #'   - *Stale calibration after `update_design()`*: changing the weight column
 #'     on a calibrated design with [update_design()] makes `@calibration`
 #'     stale. Clear `@calibration` manually after any weight column change.
+#' @param na_weights What to do with rows whose weight is missing (`NA` or
+#'   `NaN`). One of:
+#'   - `"fail"` (default): stop with an error of class
+#'     `surveycore_error_na_weights`.
+#'   - `"warn"`: drop those rows from the design, with a warning of class
+#'     `surveycore_warning_na_weights_dropped`.
+#'   - `"allow"`: drop those rows from the design, with no warning.
+#'
+#'   The dropped rows are not stored, so every estimate uses only the rows
+#'   that have a weight. This is the `na_weights` argument of
+#'   [survey::svydesign()], with the same three values. When the weights come
+#'   from `probs`, a missing value in `probs` is a missing weight. When both
+#'   `probs` and `weights` are given, a missing value in `weights` is the
+#'   missing weight, and `probs` must match on the rows that remain. A weight
+#'   column with no non-missing value is always an error. Rows are dropped
+#'   before every other check, so a `calibration` list passed to
+#'   [as_survey()] must match the rows that remain.
 #'
 #' @return A `survey_taylor` object. Columns imported with `haven`-style value
 #'   labels are stored as their underlying type: the `label` and `labels`
@@ -181,9 +198,11 @@ as_survey <- function(
   strata = NULL,
   fpc = NULL,
   nest = FALSE,
-  calibration = NULL
+  calibration = NULL,
+  na_weights = c("fail", "warn", "allow")
 ) {
   call <- match.call()
+  na_weights <- match.arg(na_weights)
 
   # ── Layer 3: data-level validation ─────────────────────────────────────────
   .validate_data_frame(data)
@@ -254,7 +273,10 @@ as_survey <- function(
   probs_provided <- FALSE
 
   if (!is.null(probs_var) && !is.null(weights_var)) {
-    # Both specified — check for consistency
+    # Both specified. Rows with a missing weight go first (issue #413), so
+    # na_weights decides them and the consistency check sees the rest.
+    data <- .apply_na_weights(data, weights_var, na_weights)
+    # Check for consistency
     computed_wt <- 1 / data[[probs_var]]
     provided_wt <- data[[weights_var]]
     if (!isTRUE(all.equal(computed_wt, provided_wt, tolerance = 1e-6))) {
@@ -322,6 +344,21 @@ as_survey <- function(
       )
     }
   }
+
+  # ── Missing weights (issue #413) ────────────────────────────────────────────
+  # Runs before every check that reads rows, so a dropped row reaches none of
+  # them. When both probs and weights are given, the branch above has already
+  # run it. A weight derived from probs alone is missing where probs is, and
+  # the message then names the probs column.
+
+  derived_from_probs <- identical(weights_var, .SURVEYCORE_WT_COL) &&
+    !is.null(probs_var)
+  data <- .apply_na_weights(
+    data,
+    weights_var,
+    na_weights,
+    col_label = if (derived_from_probs) probs_var else weights_var
+  )
 
   # ── Business-rule validations ───────────────────────────────────────────────
 
@@ -926,6 +963,7 @@ as_survey <- function(
 #'     same base weights as the design weight column.
 #'   - *Stale calibration after `update_design()`*: changing the weight column
 #'     makes `@calibration` stale; clear it manually.
+#' @inheritParams as_survey
 #'
 #' @return A `survey_replicate` object. Columns imported with `haven`-style
 #'   value labels are stored as their underlying type: the `label` and `labels`
@@ -1056,10 +1094,12 @@ as_survey_replicate <- function(
   fpc = NULL,
   fpctype = NULL,
   mse = TRUE,
-  calibration = NULL
+  calibration = NULL,
+  na_weights = c("fail", "warn", "allow")
 ) {
   call <- match.call()
   type <- match.arg(type)
+  na_weights <- match.arg(na_weights)
 
   # ── Refuse the column form of a finite population correction ──────────────
   # Issues #251 and #320. A replicate FPC is one value per replicate, which
@@ -1145,6 +1185,12 @@ as_survey_replicate <- function(
   }
   repweights_vars <- names(repweights_cols)
   n_rep <- length(repweights_vars)
+
+  # ── Missing weights (issue #413) ────────────────────────────────────────────
+  # Same rule as as_survey(). A dropped row takes its replicate weights with
+  # it, so .validate_repweights() below sees only the rows that remain.
+
+  data <- .apply_na_weights(data, weights_var, na_weights)
 
   # ── Business-rule validations ───────────────────────────────────────────────
 
@@ -1940,6 +1986,7 @@ as_survey_twophase <- function(
 #'   all types, `calibration$R` must equal the number of replicate columns
 #'   when `calibration$R` is non-`NULL`. Supply `NULL` (the default) when no
 #'   provenance metadata is available.
+#' @inheritParams as_survey
 #'
 #' @return A `survey_nonprob` object. Columns imported with `haven`-style value
 #'   labels are stored as their underlying type: the `label` and `labels`
@@ -2058,9 +2105,11 @@ as_survey_nonprob <- function(
   rscales = NULL,
   mse = TRUE,
   reference_sample = NULL,
-  calibration = NULL
+  calibration = NULL,
+  na_weights = c("fail", "warn", "allow")
 ) {
   call <- match.call()
+  na_weights <- match.arg(na_weights)
 
   # ── Layer 3: data-level validation ─────────────────────────────────────────
   .validate_data_frame(data)
@@ -2095,7 +2144,9 @@ as_survey_nonprob <- function(
   )
 
   # ── Validate weight values ──────────────────────────────────────────────────
+  # Missing weights first (issue #413), with the same rule as as_survey().
 
+  data <- .apply_na_weights(data, weights_var, na_weights)
   .validate_weights(weights_var, data)
 
   # ── Extract haven metadata ──────────────────────────────────────────────────

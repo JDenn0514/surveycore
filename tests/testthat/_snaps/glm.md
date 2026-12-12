@@ -82,8 +82,9 @@
       survey_glm(d, y1 ~ y2)
     Condition
       Error in `survey_glm()`:
-      x Weight column wt contains 1 NA value(s).
-      i Survey weights must be fully observed. Remove rows with missing weights or impute before calling `survey_glm()`.
+      x Column wt has 1 missing weight (`NA` or `NaN`).
+      i Every row of a survey design needs a weight.
+      v Remove those rows, or build the design with `na_weights = "warn"` to drop them.
 
 # survey_glm() errors for cbind() on LHS of formula (P2-20)
 
