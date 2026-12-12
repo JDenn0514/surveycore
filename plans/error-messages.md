@@ -835,10 +835,16 @@ classes and run first. A zero replicate weight stays valid. This row reverses
 the `NA` pass-through that `from_svydesign()` had under
 `archive/svydesign-replicate-bridge/`.
 
+Issue #403 (2026-12-12) adds a second caller. `readRDS()` does not run the
+validators, so a design saved before #401 can still hold a non-finite
+replicate weight. `.check_unsupported_class()` runs the same check at the
+start of every analysis function and `survey_glm()`, with the same class and
+message. That error names the analysis function as its call.
+
 **Variable bindings.** `{bad_cols}` = the replicate weight columns that hold
 at least one non-finite value; `{n_bad}` = the number of non-finite values
 across those columns.
 
 | # | Function | Condition | Level | Error Class | cli Message Template |
 |---|---|---|---|---|---|
-| NF-1 | S7 validators (`survey_replicate`, `survey_nonprob`) | A replicate weight column that exists in `@data` and is numeric holds a value for which `is.finite()` is `FALSE`: `NA`, `NaN`, `Inf` or `-Inf` | ERROR | `surveycore_error_repweights_nonfinite` | `"x" = "Replicate weight {cli::qty(length(bad_cols))}column{?s} {.field {bad_cols}} {?has/have} {n_bad} non-finite value{?s}.", "i" = "Replicate weights must be finite: no NA, NaN, Inf or -Inf."` |
+| NF-1 | S7 validators (`survey_replicate`, `survey_nonprob`); every `get_*()` and `survey_glm()` through `.check_unsupported_class()` | A replicate weight column that exists in `@data` and is numeric holds a value for which `is.finite()` is `FALSE`: `NA`, `NaN`, `Inf` or `-Inf` | ERROR | `surveycore_error_repweights_nonfinite` | `"x" = "Replicate weight {cli::qty(length(bad_cols))}column{?s} {.field {bad_cols}} {?has/have} {n_bad} non-finite value{?s}.", "i" = "Replicate weights must be finite: no NA, NaN, Inf or -Inf."` |

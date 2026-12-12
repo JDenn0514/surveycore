@@ -781,41 +781,6 @@ test_that(".degf() subtracts a duplicated replicate column for survey_replicate"
   expect_equal(.degf(d), 4)
 })
 
-test_that(".degf() leaves out replicate columns with a non-finite weight", {
-  # qr() stops on NA and Inf. The variance drops a replicate whose estimate
-  # is NA and keeps every row, so the rank drops the column, not the row.
-  # The class validator refuses a non-finite replicate weight, but a design
-  # saved before that check and read back with readRDS() skips the
-  # validator. attr<- writes the property the same way, past the validator.
-  df <- make_survey_data(
-    n = 100L,
-    n_psu = 10L,
-    n_strata = 2L,
-    design = "replicate",
-    type = "brr",
-    seed = 11L
-  )
-  repwt_cols <- grep("^repwt_", names(df), value = TRUE)
-  d <- as_survey_replicate(
-    df,
-    weights = wt,
-    repweights = tidyselect::all_of(repwt_cols),
-    type = "BRR"
-  )
-  bad <- d@data
-  bad$repwt_1[1L] <- NA_real_
-  bad$repwt_2[2L] <- Inf
-  attr(d, "data") <- bad
-  expect_identical(sum(!is.finite(as.matrix(d@data[repwt_cols]))), 2L)
-  # Over all rows, repwt_1 and repwt_2 drop out → (R - 2) - 1
-  expect_equal(.degf(d), length(repwt_cols) - 3)
-  # Rows 3 onwards hold no non-finite weight → every column counts → R - 1
-  expect_equal(
-    .degf(d, rows = seq_len(nrow(df)) > 2L),
-    length(repwt_cols) - 1
-  )
-})
-
 test_that(".degf() floors at 1 when no row is supplied for survey_replicate", {
   df <- make_survey_data(
     n = 100L,
@@ -971,6 +936,89 @@ test_that(".check_unsupported_class() throws for a plain list", {
     .check_unsupported_class(list(x = 1), "get_freqs"),
     class = "surveycore_error_unsupported_class"
   )
+})
+
+# A design saved before #401 can hold a non-finite replicate weight, because
+# readRDS() does not run the S7 validators. attr<- writes the data the same
+# way, past the validator (#403).
+.repwt_design_saved_pre_401 <- function(value, nonprob = FALSE) {
+  df <- make_survey_data(
+    n = 100L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "replicate",
+    type = "brr",
+    seed = 11L
+  )
+  rep_cols <- grep("^repwt_", names(df), value = TRUE)
+  d <- if (nonprob) {
+    as_survey_nonprob(
+      df,
+      weights = wt,
+      repweights = tidyselect::all_of(rep_cols)
+    )
+  } else {
+    as_survey_replicate(
+      df,
+      weights = wt,
+      repweights = tidyselect::all_of(rep_cols),
+      type = "BRR"
+    )
+  }
+  bad <- d@data
+  bad$repwt_2[3L] <- value
+  attr(d, "data") <- bad
+  d
+}
+
+test_that("analysis functions refuse a non-finite replicate weight", {
+  d <- .repwt_design_saved_pre_401(NA_real_)
+  calls <- list(
+    get_freqs = function() get_freqs(d, group),
+    get_means = function() get_means(d, y1),
+    get_totals = function() get_totals(d, y1),
+    get_ratios = function() get_ratios(d, y1, y2),
+    get_quantiles = function() get_quantiles(d, y1),
+    get_variance = function() get_variance(d, y1),
+    get_corr = function() get_corr(d, c(y1, y2)),
+    get_covariance = function() get_covariance(d, c(y1, y2)),
+    get_effective_n = function() get_effective_n(d, y1),
+    get_t_test = function() get_t_test(d, y1, by = group),
+    get_pairwise = function() get_pairwise(d, y1, by = group),
+    get_diffs = function() get_diffs(d, y1, treats = group),
+    survey_glm = function() survey_glm(d, y1 ~ y2)
+  )
+  for (nm in names(calls)) {
+    expect_error(
+      calls[[nm]](),
+      class = "surveycore_error_repweights_nonfinite",
+      info = nm
+    )
+  }
+})
+
+test_that("get_freqs() refuses NA, NaN, Inf and -Inf replicate weights", {
+  for (value in c(NA_real_, NaN, Inf, -Inf)) {
+    d <- .repwt_design_saved_pre_401(value)
+    expect_error(
+      get_freqs(d, group),
+      class = "surveycore_error_repweights_nonfinite",
+      info = format(value)
+    )
+  }
+})
+
+test_that("get_freqs() refuses a nonprob non-finite replicate weight", {
+  d <- .repwt_design_saved_pre_401(Inf, nonprob = TRUE)
+  expect_error(
+    get_freqs(d, group),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+})
+
+test_that("the non-finite replicate weight error names column and count", {
+  d <- .repwt_design_saved_pre_401(NA_real_)
+  expect_snapshot(error = TRUE, get_freqs(d, group))
 })
 
 test_that(".check_unsupported_class() returns invisibly for all five supported classes", {

@@ -28,9 +28,15 @@
 # @param data           The design's @data frame.
 # @param repweights_vars Character vector of replicate weight column names,
 #   or NULL.
+# @param call           The call the error names. The validators keep the
+#   default; .check_unsupported_class() passes the analysis function's frame.
 # @return invisible(TRUE) when every value is finite.
 # @noRd
-.validate_repweights_finite <- function(data, repweights_vars) {
+.validate_repweights_finite <- function(
+  data,
+  repweights_vars,
+  call = rlang::current_env()
+) {
   rw_vars <- intersect(repweights_vars, names(data))
   rw_vars <- rw_vars[vapply(
     rw_vars,
@@ -53,7 +59,8 @@
         ),
         "i" = "Replicate weights must be finite: no NA, NaN, Inf or -Inf."
       ),
-      class = "surveycore_error_repweights_nonfinite"
+      class = "surveycore_error_repweights_nonfinite",
+      call = call
     )
   }
   invisible(TRUE)
