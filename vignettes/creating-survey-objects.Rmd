@@ -190,7 +190,8 @@ svy_anes_pre <- as_survey(
   anes_2024,
   ids = v240103c,
   strata = v240103d,
-  weights = v240103a
+  weights = v240103a,
+  na_weights = "warn"
 )
 
 # Post-election analysis (validated vote choice: v242066, v242067)
@@ -198,9 +199,16 @@ svy_anes_post <- as_survey(
   anes_2024,
   ids = v240103c,
   strata = v240103d,
-  weights = v240103b
+  weights = v240103b,
+  na_weights = "warn"
 )
 ```
+
+**Cases without a weight:** 2,416 cases (all panel cases and 245 fresh web
+cases) have no pre-election weight in the FTF+Web combined set, and 2,827
+have no post-election weight. `as_survey()` refuses a missing weight by
+default, as `survey::svydesign()` does. `na_weights = "warn"` drops those
+cases from the design and says how many it dropped.
 
 **Missing values:** ANES uses negative integer codes throughout — `−9` =
 Refused, `−8` = Don't know, `−1` = Inapplicable. Recode these to `NA`

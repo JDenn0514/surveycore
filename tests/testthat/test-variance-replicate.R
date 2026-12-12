@@ -2130,3 +2130,47 @@ test_that("get_means() SE matches survey::svymean() with a supplied scale discar
   expect_equal(sc_mean$ci_low, confint(sv_mean)[1], tolerance = 1e-6)
   expect_equal(sc_mean$ci_high, confint(sv_mean)[2], tolerance = 1e-6)
 })
+
+test_that("na_weights = 'allow' BRR SE matches survey on the remaining rows", {
+  # Issue #413. svrepdesign() has no na_weights argument, so the survey side
+  # gets the frame with the rows removed by hand. The surveycore side gets the
+  # full frame and drops them itself.
+  skip_if_not_installed("survey")
+  d <- make_survey_data(
+    n = 200,
+    n_psu = 20,
+    n_strata = 4,
+    design = "replicate",
+    type = "brr",
+    seed = 7
+  )
+  d$wt[c(4L, 50L, 51L)] <- c(NA_real_, NaN, NA_real_)
+  repwt_cols <- grep("^repwt_", names(d), value = TRUE)
+  kept <- d[!is.na(d$wt), ]
+
+  sc <- as_survey_replicate(
+    d,
+    weights = wt,
+    repweights = all_of(repwt_cols),
+    type = "BRR",
+    mse = TRUE,
+    na_weights = "allow"
+  )
+  expect_no_warning(
+    sv <- survey::svrepdesign(
+      weights = kept$wt,
+      repweights = kept[, repwt_cols],
+      type = "BRR",
+      mse = TRUE,
+      data = kept
+    )
+  )
+
+  sc_mean <- get_means(sc, y1, variance = c("se", "ci"))
+  sv_mean <- survey::svymean(~y1, sv, na.rm = TRUE)
+  expect_identical(sc_mean$n, 197L)
+  expect_equal(sc_mean$mean, coef(sv_mean)[["y1"]], tolerance = 1e-10)
+  expect_equal(sc_mean$se, as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
+  expect_equal(sc_mean$ci_low, confint(sv_mean)[1], tolerance = 1e-6)
+  expect_equal(sc_mean$ci_high, confint(sv_mean)[2], tolerance = 1e-6)
+})

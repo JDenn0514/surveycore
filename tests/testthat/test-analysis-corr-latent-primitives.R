@@ -1123,7 +1123,11 @@ test_that(".corr_numerical_influence() delta refit matches a brute-force full re
   wt[3] <- NA_real_
 
   df <- data.frame(id = seq_len(n), wt = wt, o1 = o1, o2 = o2)
-  d <- as_survey(df, weights = wt)
+  # as_survey() refuses an NA weight (issue #413), so the design is built
+  # with a finite weight in row 3 and the NA is written afterwards. The class
+  # validator accepts that write.
+  d <- as_survey(transform(df, wt = replace(wt, 3L, 1)), weights = wt)
+  d@data <- df
 
   fit_full <- .corr_polychoric_mle(
     df$o1,

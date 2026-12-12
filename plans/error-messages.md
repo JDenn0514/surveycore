@@ -854,9 +854,10 @@ across those columns.
 Issue #402. The constructors and the class validators accepted an `Inf` main
 weight, which makes every weighted total infinite. `.validate_weights()` (the
 constructor route) and the `survey_taylor`, `survey_replicate` and
-`survey_nonprob` validators now refuse it. `NA` and `NaN` stay valid as a
-missing weight (`is.na(NaN)` is `TRUE`). `-Inf` keeps its old class: the
-non-positive check (row 33) or the negative check (row 101) runs first. Both
+`survey_nonprob` validators now refuse it. `NA` and `NaN` are not `Inf`
+(`is.na(NaN)` is `TRUE`); issue #413 handles them (rows NW-1 and NW-2).
+`-Inf` keeps its old class: the non-positive check (row 33) or the negative
+check (row 101) runs first. Both
 routes call `.validate_weights_finite()` in `R/utils.R`, so they raise the
 same message.
 
@@ -885,9 +886,10 @@ Row TP-4 is new. `as_survey_twophase()` (Layer 3) and the `survey_twophase`
 validator (Layer 1) both call `.validate_probs2()` in `R/utils.R`, so they
 raise the same message. Only phase 2 rows are checked: the variance code sets
 the phase 1-only rows to 1. A value above 1 stays valid, because `survey` 4.5
-`twophase()` and `as_survey(probs = )` accept it. `NA` is refused, unlike a
-missing main weight: `survey` 4.5 stops on it, and surveycore stopped later
-with an unclassed base error in `get_means()` and `get_totals()`.
+`twophase()` and `as_survey(probs = )` accept it. `NA` is refused, as a
+missing main weight is by default since #413: `survey` 4.5 stops on it, and
+surveycore stopped later with an unclassed base error in `get_means()` and
+`get_totals()`.
 
 **Variable bindings.** `{probs2_var}` = the `probs2` column;
 `{probs2_col}` = its values; `{n_bad}` = the number of phase 2 rows whose
@@ -897,3 +899,29 @@ value is `NA`, `NaN`, `Inf` or at most 0.
 |---|---|---|---|---|---|
 | TP-4 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | The `probs2` column is not numeric | ERROR | `surveycore_error_probs2_invalid` | `"x" = "{.arg probs2} column {.field {probs2_var}} must be numeric, not {.cls {class(probs2_col)}}.", "i" = "Phase 2 inclusion probabilities must be numbers.", "v" = "Supply a numeric column of phase 2 inclusion probabilities."` |
 | TP-4 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | A phase 2 row has a `probs2` value that is `NA`, `NaN`, `Inf` or at most 0 | ERROR | `surveycore_error_probs2_invalid` | `"x" = "{.arg probs2} column {.field {probs2_var}} has {n_bad} invalid value{?s} in phase 2 rows.", "i" = "Phase 2 inclusion probabilities must be finite and greater than 0: no {.code NA}, {.code NaN}, {.code Inf}, 0 or negative value.", "v" = "Remove or replace the phase 2 rows where {.field {probs2_var}} is not a positive number."` |
+
+### missing-main-weight rows (2026-12-12)
+
+Issue #413. A design whose main weight column held `NA` or `NaN` built without
+an error, and analysis then failed with an untyped base R error or returned
+`NA`. `as_survey()`, `as_survey_replicate()` and `as_survey_nonprob()` gain
+`na_weights = c("fail", "warn", "allow")`, the argument and values of
+`survey::svydesign()`. `"fail"` refuses a missing weight; `"warn"` and
+`"allow"` drop those rows before every other check. A weight column with no
+non-missing value keeps row 10 in every mode. Every analysis function refuses
+a design that still holds a missing main weight (saved before #413, or
+written after construction). The class validators are unchanged. Both error
+routes call `.validate_weights_not_na()` in `R/core-validators.R` and reuse
+the class of row 74. Because `.check_unsupported_class()` runs first, the
+row 74 message in `survey_glm()` is now reached only from a two-phase
+calibrated weight.
+
+**Variable bindings.** `{col_label}` = the column the user named: the
+`weights` column, or the `probs` column when `as_survey()` derived the
+weights from it; `{n_na}` = the number of `NA` and `NaN` values in it;
+`{n_kept}` = the rows that remain after the drop.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| NW-1 | `as_survey()`, `as_survey_replicate()`, `as_survey_nonprob()` with `na_weights = "fail"` (Layer 3); every `get_*()` and `survey_glm()` through `.check_unsupported_class()` | The main weight column (or `probs` column) holds `NA` or `NaN`, and at least one value is not missing | ERROR | `surveycore_error_na_weights` | `"x" = "Column {.field {col_label}} has {n_na} missing weight{?s} ({.code NA} or {.code NaN}).", "i" = "Every row of a survey design needs a weight.", "v" = "Remove those rows, or build the design with {.code na_weights = \"warn\"} to drop them."` |
+| NW-2 | `as_survey()`, `as_survey_replicate()`, `as_survey_nonprob()` with `na_weights = "warn"` | Rows with a missing main weight were dropped | WARN | `surveycore_warning_na_weights_dropped` | `"!" = "Dropped {n_na} row{?s} with a missing weight in column {.field {col_label}}.", "i" = "The design keeps the other {n_kept} row{?s}."` |

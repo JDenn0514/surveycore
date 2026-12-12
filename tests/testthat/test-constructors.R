@@ -339,12 +339,6 @@ test_that("as_survey() errors when a probability is 0 [row IW-1]", {
   )
 })
 
-test_that("as_survey() accepts a NaN weight as a missing weight", {
-  df <- data.frame(x = 1:4, wt = c(1, NaN, 2, 3))
-  d <- as_survey(df, weights = wt)
-  expect_true(is.nan(survey_data(d)$wt[[2L]]))
-})
-
 # Row 11: strata selects >1 column
 test_that("as_survey() errors when strata expression selects multiple columns [row 11]", {
   df <- data.frame(
@@ -420,10 +414,189 @@ test_that("as_survey() errors when nest = TRUE and strata is NULL [row 15]", {
 
 # ── Edge cases ────────────────────────────────────────────────────────────────
 
-test_that("as_survey() handles weights with NA values mixed in (valid)", {
+# ── na_weights (issue #413) ───────────────────────────────────────────────────
+
+test_that("as_survey() refuses an NA main weight by default", {
   df <- data.frame(x = 1:5, wt = c(1.0, NA_real_, 2.0, 1.5, NA_real_))
-  d <- suppressWarnings(as_survey(df, weights = wt))
-  expect_identical(d@variables$weights, "wt")
+  expect_error(
+    as_survey(df, weights = wt),
+    class = "surveycore_error_na_weights"
+  )
+  expect_snapshot(error = TRUE, as_survey(df, weights = wt))
+})
+
+test_that("as_survey() refuses a NaN main weight by default", {
+  df <- data.frame(x = 1:5, wt = c(1.0, NaN, 2.0, 1.5, 3.0))
+  expect_error(
+    as_survey(df, weights = wt),
+    class = "surveycore_error_na_weights"
+  )
+})
+
+test_that("as_survey() names the probs column when a probs value is missing", {
+  df <- data.frame(x = 1:5, p = c(0.5, NA_real_, 0.25, 0.5, 0.1))
+  expect_error(
+    as_survey(df, probs = p),
+    class = "surveycore_error_na_weights"
+  )
+  expect_snapshot(error = TRUE, as_survey(df, probs = p))
+})
+
+test_that("as_survey(na_weights = 'warn') drops rows with a missing weight", {
+  df <- data.frame(
+    x = 1:6,
+    wt = c(1.0, NA_real_, 2.0, NaN, 1.5, 3.0)
+  )
+  expect_warning(
+    d <- as_survey(df, weights = wt, na_weights = "warn"),
+    class = "surveycore_warning_na_weights_dropped"
+  )
+  expect_identical(d@data$x, c(1L, 3L, 5L, 6L))
+  expect_identical(d@data$wt, c(1.0, 2.0, 1.5, 3.0))
+})
+
+test_that("the na_weights drop warning names the column and both counts", {
+  df <- data.frame(x = 1:5, wt = c(1.0, NA_real_, 2.0, 1.5, 3.0))
+  expect_snapshot(d <- as_survey(df, weights = wt, na_weights = "warn"))
+})
+
+test_that("as_survey(na_weights = 'allow') drops rows with no condition", {
+  df <- data.frame(x = 1:5, wt = c(1.0, NA_real_, 2.0, 1.5, 3.0))
+  expect_no_condition(
+    d <- as_survey(df, weights = wt, na_weights = "allow")
+  )
+  expect_identical(d@data$x, c(1L, 3L, 4L, 5L))
+})
+
+test_that("as_survey(na_weights = 'allow') drops rows with a missing probs", {
+  df <- data.frame(x = 1:5, p = c(0.5, NA_real_, 0.25, 0.5, 0.1))
+  d <- as_survey(df, probs = p, na_weights = "allow")
+  expect_identical(d@data$x, c(1L, 3L, 4L, 5L))
+  expect_equal(d@data[[d@variables$weights]], c(2, 4, 2, 10))
+})
+
+test_that("na_weights drops a missing weight before the probs check", {
+  df <- data.frame(
+    x = 1:5,
+    p = c(0.5, 0.25, 0.25, 0.5, 0.1),
+    wt = c(2, NA_real_, 4, 2, 10)
+  )
+  expect_error(
+    as_survey(df, probs = p, weights = wt),
+    class = "surveycore_error_na_weights"
+  )
+  expect_warning(
+    expect_message(
+      d <- as_survey(df, probs = p, weights = wt, na_weights = "warn"),
+      class = "surveycore_inform_probs_weights_consistent"
+    ),
+    class = "surveycore_warning_na_weights_dropped"
+  )
+  expect_identical(d@data$x, c(1L, 3L, 4L, 5L))
+})
+
+test_that("na_weights keeps the column labels on the rows that remain", {
+  df_full <- make_survey_data(
+    n = 50L,
+    n_psu = 10L,
+    seed = 3L,
+    with_labels = TRUE
+  )
+  d_full <- as_survey(df_full, weights = wt)
+  df <- df_full
+  df$wt[c(2L, 7L)] <- NA_real_
+  d <- as_survey(df, weights = wt, na_weights = "allow")
+  expect_identical(nrow(d@data), 48L)
+  expect_identical(
+    extract_var_label(d, y1),
+    c(y1 = "Outcome variable 1 (continuous)")
+  )
+  expect_identical(d@metadata, d_full@metadata)
+  expect_identical(attributes(d@data$y3), attributes(d_full@data$y3))
+})
+
+test_that("na_weights does not change a design with no missing weight", {
+  df <- make_survey_data(n = 50L, n_psu = 10L, seed = 4L)
+  expect_identical(
+    as_survey(df, ids = psu, weights = wt, na_weights = "allow")@data,
+    as_survey(df, ids = psu, weights = wt)@data
+  )
+})
+
+test_that("na_weights = 'allow' still refuses an all-missing weight column", {
+  df <- data.frame(x = 1:3, wt = c(NA_real_, NaN, NA_real_))
+  expect_error(
+    as_survey(df, weights = wt, na_weights = "allow"),
+    class = "surveycore_error_weights_all_zero"
+  )
+})
+
+test_that("na_weights = 'allow' refuses a frame left with one row", {
+  df <- data.frame(x = 1:3, wt = c(NA_real_, 2.0, NA_real_))
+  expect_error(
+    as_survey(df, weights = wt, na_weights = "allow"),
+    class = "surveycore_error_single_row"
+  )
+})
+
+test_that("as_survey_replicate() refuses an NA main weight by default", {
+  df <- make_survey_data(
+    n = 60L,
+    n_psu = 10L,
+    design = "replicate",
+    seed = 5L
+  )
+  df$wt[3L] <- NA_real_
+  expect_error(
+    as_survey_replicate(
+      df,
+      weights = wt,
+      repweights = dplyr::starts_with("repwt_"),
+      type = "BRR"
+    ),
+    class = "surveycore_error_na_weights"
+  )
+})
+
+test_that("as_survey_replicate(na_weights = 'warn') drops the whole row", {
+  df <- make_survey_data(
+    n = 60L,
+    n_psu = 10L,
+    design = "replicate",
+    seed = 5L
+  )
+  df$wt[c(3L, 9L)] <- c(NA_real_, NaN)
+  expect_warning(
+    d <- as_survey_replicate(
+      df,
+      weights = wt,
+      repweights = dplyr::starts_with("repwt_"),
+      type = "BRR",
+      na_weights = "warn"
+    ),
+    class = "surveycore_warning_na_weights_dropped"
+  )
+  kept <- df[-c(3L, 9L), ]
+  expect_identical(nrow(d@data), 58L)
+  expect_identical(d@data$repwt_1, kept$repwt_1)
+  expect_identical(d@data$y1, kept$y1)
+})
+
+test_that("as_survey_nonprob() refuses an NA main weight by default", {
+  df <- data.frame(y = c(1, 2, 3, 4, 5), w = c(2, NA, 2, 1, 2))
+  expect_error(
+    as_survey_nonprob(df, weights = w),
+    class = "surveycore_error_na_weights"
+  )
+})
+
+test_that("as_survey_nonprob(na_weights = 'allow') drops the excluded units", {
+  # A raked panel can give excluded units an NA weight. na_weights = "allow"
+  # builds the design from the other units.
+  df <- data.frame(y = c(1, 2, 3, 4, 5), w = c(2, NA, 2, 1, NaN))
+  d <- as_survey_nonprob(df, weights = w, na_weights = "allow")
+  expect_true(S7::S7_inherits(d, survey_nonprob))
+  expect_identical(d@data$y, c(1, 3, 4))
 })
 
 test_that("as_survey() with tibble input (inherits data.frame)", {
@@ -1125,7 +1298,8 @@ test_that("as_survey_replicate() takes rho as the fifth formal, after type", {
       "fpc",
       "fpctype",
       "mse",
-      "calibration"
+      "calibration",
+      "na_weights"
     )
   )
 })
@@ -5103,17 +5277,21 @@ test_that("get_means() with na.rm = TRUE correctly excludes NA rows for survey_n
   )))
 })
 
-test_that("get_means() handles partial-NA weight column for survey_nonprob", {
-  # Raked panels sometimes produce NA weights for excluded units;
-  # these rows should be excluded from estimation without error when na.rm = TRUE
-  df <- data.frame(y = c(1, 2, 3, 4, 5), w = c(2, NA, 2, 1, 2))
-  # NA weight rows reach .taylor_build_inputs() which only filters on NA y,
-  # not NA w — weight NAs propagate to the weighted calculation.
-  # The object should construct without error (validator allows partial NA w).
-  expect_no_error(
-    d <- as_survey_nonprob(df, weights = w)
-  )
-  expect_true(S7::S7_inherits(d, survey_nonprob))
+test_that("get_means() on survey_nonprob leaves out units with an NA weight", {
+  # Issue #413. Raked panels sometimes give excluded units an NA weight.
+  # Before #413 the design built and get_means() returned NA. With
+  # na_weights = "allow" the units are dropped, so the estimate equals the
+  # one from a frame without them.
+  df <- data.frame(y = c(1, 2, 3, 4, 5, 6), w = c(2, NA, 2, 1, 2, 3))
+  d <- as_survey_nonprob(df, weights = w, na_weights = "allow")
+  d_kept <- as_survey_nonprob(df[-2L, ], weights = w)
+  res <- get_means(d, y, variance = c("se", "ci"), min_cell_n = 0L)
+  ref <- get_means(d_kept, y, variance = c("se", "ci"), min_cell_n = 0L)
+  expect_equal(res$mean, (2 * 1 + 2 * 3 + 1 * 4 + 2 * 5 + 3 * 6) / 10)
+  expect_equal(res$mean, ref$mean, tolerance = 1e-10)
+  expect_equal(res$se, ref$se, tolerance = 1e-8)
+  expect_equal(res$ci_low, ref$ci_low, tolerance = 1e-6)
+  expect_equal(res$ci_high, ref$ci_high, tolerance = 1e-6)
 })
 
 

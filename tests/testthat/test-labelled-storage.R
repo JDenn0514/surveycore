@@ -732,22 +732,32 @@ test_that("S-32: the SRS shape takes a labelled probs column", {
   expect_identical(out$labelled, out$plain)
 })
 
-test_that("S-33: a labelled weight column with a tagged NA constructs", {
-  # Measured: it constructs. .validate_weights() drops NA weights before every
-  # value check, so no missing-weight class applies, and a tagged NA is an NA.
-  # The design therefore matches its plain twin exactly.
+test_that("S-33: a labelled weight column with a tagged NA drops that row", {
+  # A tagged NA is an NA, so na_weights treats it as a missing weight (issue
+  # #413). With na_weights = "allow" the row is dropped, and the design
+  # matches its plain twin exactly.
   build <- function(labelled) {
     d <- .ls_frame()
     d$wt[3L] <- make_tagged_na("a")
     d <- .ls_mark(d, "wt", labelled)
-    as_survey(d, ids = psu, weights = wt, strata = strata)
+    as_survey(d, ids = psu, weights = wt, strata = strata, na_weights = "allow")
   }
   expect_no_error(d <- .ls_without_haven(build(TRUE)))
   expect_no_error(plain <- build(FALSE))
 
   expect_false(.ls_any_labelled(d))
-  expect_true(is.na(survey_data(d)$wt[3L]))
+  expect_identical(nrow(survey_data(d)), nrow(.ls_frame()) - 1L)
   expect_identical(survey_data(d), survey_data(plain))
+})
+
+test_that("S-33b: a labelled weight with a tagged NA is refused by default", {
+  d <- .ls_frame()
+  d$wt[3L] <- make_tagged_na("a")
+  d <- .ls_mark(d, "wt")
+  expect_error(
+    .ls_without_haven(as_survey(d, ids = psu, weights = wt, strata = strata)),
+    class = "surveycore_error_na_weights"
+  )
 })
 
 test_that("S-34: a labelled fpc column with a tagged NA still raises", {

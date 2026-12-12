@@ -73,7 +73,8 @@ svy_pre <- as_survey(anes_2024,
   ids     = v240103c,
   strata  = v240103d,
   weights = v240103a,
-  nest    = TRUE
+  nest    = TRUE,
+  na_weights = "warn"
 )
 
 # Post-election analysis (validated vote choice)
@@ -81,9 +82,16 @@ svy_post <- as_survey(anes_2024,
   ids     = v240103c,
   strata  = v240103d,
   weights = v240103b,
-  nest    = TRUE
+  nest    = TRUE,
+  na_weights = "warn"
 )
 }\if{html}{\out{</div>}}
+
+\strong{Cases outside the FTF+Web sample:} 2,416 cases have no pre-election
+weight, PSU or stratum in the FTF+Web combined set: all 2,171 panel cases
+and 245 fresh web cases. 2,827 cases have no post-election weight. A
+design refuses a missing weight unless \code{na_weights = "warn"} or
+\code{"allow"} drops those cases, as above. See \code{\link[=as_survey]{as_survey()}}.
 
 \strong{Missing value codes:} The ANES uses negative integer codes for missing
 data throughout: \code{-9} = Refused, \code{-8} = Don't know, \code{-4} = Technical error,
@@ -115,7 +123,8 @@ svy <- as_survey(
   ids = v240103c,
   strata = v240103d,
   weights = v240103a,
-  nest = TRUE
+  nest = TRUE,
+  na_weights = "warn"
 )
 
 # Inspect variable label (ANES uses opaque V-codes; labels give context)

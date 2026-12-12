@@ -4,7 +4,7 @@
 # get_effective_n(), which share their cell code.
 #
 # tests/testthat/fixtures/analysis-cell-golden.rds holds the results and
-# warnings of 244 scenarios, recorded on the base commit by
+# warnings of 242 scenarios, recorded on the base commit by
 # data-raw/analysis-cell-golden.R. The helpers and the scenario list are in
 # tests/testthat/helper-cell-golden.R.
 
@@ -66,7 +66,7 @@ test_that("the golden fixture designs build and pass the design invariants", {
 test_that("every golden scenario is asserted by at least one block", {
   fixture <- cell_golden_fixture()
   expect_setequal(names(fixture$results), names(cell_golden_scenarios()))
-  expect_length(fixture$results, 244L)
+  expect_length(fixture$results, 242L)
   expect_setequal(names(fixture$warnings), names(fixture$results))
   expect_setequal(
     names(cell_golden_noisy),
@@ -383,22 +383,6 @@ test_that("get_variance() errors on a single-PSU stratum under fail when its onl
   })
 })
 
-test_that("get_variance() still errors when a base weight inside a cell is NA", {
-  # Base R raises this error, so it has no surveycore class and no snapshot.
-  d <- cell_golden_design("nawt_in")
-  expect_error(
-    get_variance(
-      d,
-      y1,
-      group = group,
-      variance = .cg_variance,
-      n_weighted = TRUE,
-      min_cell_n = 0L
-    ),
-    class = "simpleError"
-  )
-})
-
 # ------------------------------------------------------------------------------
 # get_freqs() rows
 # ------------------------------------------------------------------------------
@@ -591,22 +575,6 @@ test_that("get_covariance() errors on a single-PSU stratum under fail when its o
       min_cell_n = 0L
     )
   })
-})
-
-test_that("get_covariance() still errors when a base weight inside a cell is NA", {
-  # Base R raises this error, so it has no surveycore class and no snapshot.
-  d <- cell_golden_design("nawt_in")
-  expect_error(
-    get_covariance(
-      d,
-      c(y1, y2),
-      group = group,
-      variance = .cg_variance,
-      n_weighted = TRUE,
-      min_cell_n = 0L
-    ),
-    class = "simpleError"
-  )
 })
 
 # ------------------------------------------------------------------------------

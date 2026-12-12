@@ -110,6 +110,35 @@
       Error in `as_survey()`:
       x `nest = TRUE` requires `strata` to be specified
 
+# as_survey() refuses an NA main weight by default
+
+    Code
+      as_survey(df, weights = wt)
+    Condition
+      Error in `as_survey()`:
+      x Column wt has 2 missing weights (`NA` or `NaN`).
+      i Every row of a survey design needs a weight.
+      v Remove those rows, or build the design with `na_weights = "warn"` to drop them.
+
+# as_survey() names the probs column when a probs value is missing
+
+    Code
+      as_survey(df, probs = p)
+    Condition
+      Error in `as_survey()`:
+      x Column p has 1 missing weight (`NA` or `NaN`).
+      i Every row of a survey design needs a weight.
+      v Remove those rows, or build the design with `na_weights = "warn"` to drop them.
+
+# the na_weights drop warning names the column and both counts
+
+    Code
+      d <- as_survey(df, weights = wt, na_weights = "warn")
+    Condition
+      Warning in `as_survey()`:
+      ! Dropped 1 row with a missing weight in column wt.
+      i The design keeps the other 4 rows.
+
 # as_survey_replicate() refuses JKn with no rscales
 
     Code

@@ -350,23 +350,14 @@ test_that("get_effective_n() decimals applied to n_eff and deff but not n", {
                tolerance = 1e-12)
 })
 
-test_that("get_effective_n() kish: na.rm=FALSE with NA weight produces NA n_eff", {
+test_that("get_effective_n() kish counts only rows that have a weight", {
+  # Issue #413. A design cannot hold an NA weight: na_weights = "allow"
+  # drops the row at construction, so n_eff uses the four other weights.
   df <- data.frame(y = 1:5, w = c(1, 2, NA, 2, 1))
-  d <- as_survey(df, weights = w)
-
-  # With na.rm = FALSE, NA weight propagates
-  suppressWarnings({
-    result_false <- get_effective_n(d, na.rm = FALSE)
-  })
-  expect_true(is.na(result_false$n_eff[[1L]]))
-  expect_true(is.na(result_false$deff_kish[[1L]]))
-
-  # With na.rm = TRUE (default), NA weight is excluded
-  suppressWarnings({
-    result_true <- get_effective_n(d, na.rm = TRUE)
-  })
-  expect_true(is.finite(result_true$n_eff[[1L]]))
-  expect_equal(result_true$n[[1L]], 4L)  # 4 non-NA weights
+  d <- as_survey(df, weights = w, na_weights = "allow")
+  result <- get_effective_n(d, min_cell_n = 0L)
+  expect_identical(result$n[[1L]], 4L)
+  expect_equal(result$n_eff[[1L]], (1 + 2 + 2 + 1)^2 / (1 + 4 + 4 + 1))
 })
 
 test_that("get_effective_n() warns with single-level group variable", {

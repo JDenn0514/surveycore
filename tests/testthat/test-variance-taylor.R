@@ -1860,3 +1860,49 @@ test_that("confint() on a filtered get_freqs() result matches survey [numerical]
     tolerance = 1e-6
   )
 })
+
+test_that("na_weights = 'warn' matches svydesign(na_weights = 'warn')", {
+  # Issue #413. Each side drops the rows with a missing weight itself: survey
+  # gets the full frame and its own na_weights argument.
+  skip_if_not_installed("survey")
+  d <- make_survey_data(seed = 1)
+  d$wt[3:5] <- c(NA_real_, NaN, NA_real_)
+
+  expect_warning(
+    sc <- as_survey(
+      d,
+      ids = psu,
+      strata = strata,
+      weights = wt,
+      nest = TRUE,
+      na_weights = "warn"
+    ),
+    class = "surveycore_warning_na_weights_dropped"
+  )
+  expect_warning(
+    sv <- survey::svydesign(
+      ids = ~psu,
+      strata = ~strata,
+      weights = ~wt,
+      nest = TRUE,
+      data = d,
+      na_weights = "warn"
+    ),
+    "missing values in weights; records will be dropped"
+  )
+
+  sc_mean <- get_means(sc, y1, variance = c("se", "ci"))
+  sv_mean <- survey::svymean(~y1, sv)
+  expect_identical(sc_mean$n, 497L)
+  expect_equal(sc_mean$mean, coef(sv_mean)[["y1"]], tolerance = 1e-10)
+  expect_equal(sc_mean$se, as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
+  expect_equal(sc_mean$ci_low, confint(sv_mean)[1], tolerance = 1e-6)
+  expect_equal(sc_mean$ci_high, confint(sv_mean)[2], tolerance = 1e-6)
+
+  sc_total <- get_totals(sc, y1, variance = c("se", "ci"))
+  sv_total <- survey::svytotal(~y1, sv)
+  expect_equal(sc_total$total, coef(sv_total)[["y1"]], tolerance = 1e-10)
+  expect_equal(sc_total$se, as.numeric(survey::SE(sv_total)), tolerance = 1e-8)
+  expect_equal(sc_total$ci_low, confint(sv_total)[1], tolerance = 1e-6)
+  expect_equal(sc_total$ci_high, confint(sv_total)[2], tolerance = 1e-6)
+})

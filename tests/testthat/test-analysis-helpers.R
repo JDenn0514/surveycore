@@ -1021,6 +1021,67 @@ test_that("the non-finite replicate weight error names column and count", {
   expect_snapshot(error = TRUE, get_freqs(d, group))
 })
 
+# Issue #413. The constructors refuse or drop a missing main weight, so a
+# design holds one only after a write that skips them. attr(d, "data") <-
+# stands in for readRDS() of a design saved before #413: neither runs the
+# class validators.
+.with_missing_main_weight <- function(d, value) {
+  wt_var <- if (S7::S7_inherits(d, survey_twophase)) {
+    d@variables$phase1$weights
+  } else {
+    d@variables$weights
+  }
+  bad <- d@data
+  bad[[wt_var]][3L] <- value
+  attr(d, "data") <- bad
+  d
+}
+
+test_that("get_means() refuses a missing main weight on all five designs", {
+  designs <- make_all_designs(seed = 42L)
+  for (nm in names(designs)) {
+    for (value in c(NA_real_, NaN)) {
+      d <- .with_missing_main_weight(designs[[nm]], value)
+      expect_error(
+        get_means(d, y1),
+        class = "surveycore_error_na_weights",
+        info = paste(nm, format(value))
+      )
+    }
+  }
+})
+
+test_that("analysis functions refuse a missing main weight", {
+  d <- .with_missing_main_weight(make_all_designs(seed = 42L)$taylor, NA_real_)
+  calls <- list(
+    get_freqs = function() get_freqs(d, group),
+    get_means = function() get_means(d, y1),
+    get_totals = function() get_totals(d, y1),
+    get_ratios = function() get_ratios(d, y1, y2),
+    get_quantiles = function() get_quantiles(d, y1),
+    get_variance = function() get_variance(d, y1),
+    get_corr = function() get_corr(d, c(y1, y2)),
+    get_covariance = function() get_covariance(d, c(y1, y2)),
+    get_effective_n = function() get_effective_n(d, y1),
+    get_t_test = function() get_t_test(d, y1, by = group),
+    get_pairwise = function() get_pairwise(d, y1, by = group),
+    get_diffs = function() get_diffs(d, y1, treats = group),
+    survey_glm = function() survey_glm(d, y1 ~ y2)
+  )
+  for (nm in names(calls)) {
+    expect_error(
+      calls[[nm]](),
+      class = "surveycore_error_na_weights",
+      info = nm
+    )
+  }
+})
+
+test_that("the missing main weight error names the analysis function", {
+  d <- .with_missing_main_weight(make_all_designs(seed = 42L)$taylor, NA_real_)
+  expect_snapshot(error = TRUE, get_means(d, y1))
+})
+
 test_that(".check_unsupported_class() returns invisibly for all five supported classes", {
   designs <- make_all_designs(seed = 42L)
   for (nm in names(designs)) {
