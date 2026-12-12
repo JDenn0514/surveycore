@@ -66,6 +66,16 @@
       i All non-NA weights must be strictly greater than 0.
       v Remove or replace rows where wt is 0 or negative.
 
+# as_survey() errors when a weight is Inf [row IW-1]
+
+    Code
+      as_survey(df, weights = wt)
+    Condition
+      Error in `.validate_weights()`:
+      x Weight column wt has 2 infinite values.
+      i All non-NA weights must be finite.
+      v Remove or replace rows where wt is `Inf`.
+
 # as_survey() errors when strata expression selects multiple columns [row 11]
 
     Code
@@ -408,6 +418,16 @@
       i All non-NA weights must be strictly greater than 0.
       v Remove or replace rows where wt is 0 or negative.
 
+# as_survey_replicate() errors when a weight is Inf [row IW-1]
+
+    Code
+      as_survey_replicate(df, weights = wt, repweights = r1, type = "JK1")
+    Condition
+      Error in `.validate_weights()`:
+      x Weight column wt has 1 infinite value.
+      i All non-NA weights must be finite.
+      v Remove or replace rows where wt is `Inf`.
+
 # as_survey_replicate() errors when repweights matches no columns [row 16]
 
     Code
@@ -557,6 +577,16 @@
       x Weight column w has 1 non-positive value(s).
       i All non-NA weights must be strictly greater than 0.
       v Remove or replace rows where w is 0 or negative.
+
+# as_survey_nonprob() rejects an Inf weight [row IW-1]
+
+    Code
+      as_survey_nonprob(df, weights = w)
+    Condition
+      Error in `.validate_weights()`:
+      x Weight column w has 1 infinite value.
+      i All non-NA weights must be finite.
+      v Remove or replace rows where w is `Inf`.
 
 # print() produces correct output for survey_nonprob (default)
 

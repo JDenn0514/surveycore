@@ -4,7 +4,7 @@
 # get_effective_n(), which share their cell code.
 #
 # tests/testthat/fixtures/analysis-cell-golden.rds holds the results and
-# warnings of 246 scenarios, recorded on the base commit by
+# warnings of 244 scenarios, recorded on the base commit by
 # data-raw/analysis-cell-golden.R. The helpers and the scenario list are in
 # tests/testthat/helper-cell-golden.R.
 
@@ -66,7 +66,7 @@ test_that("the golden fixture designs build and pass the design invariants", {
 test_that("every golden scenario is asserted by at least one block", {
   fixture <- cell_golden_fixture()
   expect_setequal(names(fixture$results), names(cell_golden_scenarios()))
-  expect_length(fixture$results, 246L)
+  expect_length(fixture$results, 244L)
   expect_setequal(names(fixture$warnings), names(fixture$results))
   expect_setequal(
     names(cell_golden_noisy),
@@ -444,21 +444,6 @@ test_that("get_freqs() errors on a single-PSU stratum when lonely.psu is an unkn
   expect_snapshot(error = TRUE, calls$freqs())
 })
 
-test_that("get_freqs() still errors when a base weight is Inf", {
-  # Base R raises this error, so it has no surveycore class and no snapshot.
-  d <- cell_golden_design("infwt")
-  expect_error(
-    get_freqs(
-      d,
-      f5,
-      variance = .cg_variance,
-      n_weighted = TRUE,
-      min_cell_n = 0L
-    ),
-    class = "simpleError"
-  )
-})
-
 test_that("get_freqs() errors on an all-NA variable when na.rm is FALSE", {
   d <- cell_golden_design("tay")
   expect_error(
@@ -754,22 +739,6 @@ test_that("get_means() errors on a single-PSU stratum when lonely.psu is an unkn
   expect_snapshot(error = TRUE, calls$means())
 })
 
-test_that("grouped get_means() still errors when a base weight is Inf", {
-  # Base R raises this error, so it has no surveycore class and no snapshot.
-  d <- cell_golden_design("infwt")
-  expect_error(
-    get_means(
-      d,
-      y1,
-      group = group,
-      variance = .cg_variance,
-      n_weighted = TRUE,
-      min_cell_n = 0L
-    ),
-    class = "simpleError"
-  )
-})
-
 test_that("get_means() still errors on a calibrated design when x is Inf", {
   # The calibration projection aborts in qr.resid() on the Inf in group B.
   # Base R raises this error, so it has no surveycore class and no snapshot.
@@ -891,22 +860,6 @@ test_that("get_totals() still errors on a calibrated design when x is NA and na.
   )
 })
 
-test_that("grouped get_totals() still errors when a base weight is Inf", {
-  # Base R raises this error, so it has no surveycore class and no snapshot.
-  d <- cell_golden_design("infwt")
-  expect_error(
-    get_totals(
-      d,
-      y1,
-      group = group,
-      variance = .cg_variance,
-      n_weighted = TRUE,
-      min_cell_n = 0L
-    ),
-    class = "simpleError"
-  )
-})
-
 # ------------------------------------------------------------------------------
 # get_ratios() rows
 # ------------------------------------------------------------------------------
@@ -1001,23 +954,6 @@ test_that("get_ratios() errors when a group's denominator total is zero", {
       min_cell_n = 0L
     )
   })
-})
-
-test_that("grouped get_ratios() still errors when a base weight is Inf", {
-  # Base R raises this error, so it has no surveycore class and no snapshot.
-  d <- cell_golden_design("infwt")
-  expect_error(
-    get_ratios(
-      d,
-      y3,
-      y1,
-      group = group,
-      variance = .cg_variance,
-      n_weighted = TRUE,
-      min_cell_n = 0L
-    ),
-    class = "simpleError"
-  )
 })
 
 test_that("get_ratios() still errors on a calibrated design when either variable is NA and na.rm = FALSE", {

@@ -301,6 +301,41 @@ test_that("as_survey() errors when a weight is non-positive [row 33]", {
   )
 })
 
+# Row IW-1 (#402): an Inf main weight makes every weighted total infinite.
+test_that("as_survey() errors when a weight is Inf [row IW-1]", {
+  df <- data.frame(x = 1:5, wt = c(1, Inf, 2, Inf, 3))
+  expect_error(
+    as_survey(df, weights = wt),
+    class = "surveycore_error_weights_nonfinite"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, weights = wt)
+  )
+})
+
+test_that("as_survey() errors when every weight is Inf [row IW-1]", {
+  df <- data.frame(x = 1:3, wt = rep(Inf, 3))
+  expect_error(
+    as_survey(df, weights = wt),
+    class = "surveycore_error_weights_nonfinite"
+  )
+})
+
+test_that("as_survey() still raises weights_nonpositive for a -Inf weight", {
+  df <- data.frame(x = 1:3, wt = c(1, -Inf, 2))
+  expect_error(
+    as_survey(df, weights = wt),
+    class = "surveycore_error_weights_nonpositive"
+  )
+})
+
+test_that("as_survey() accepts a NaN weight as a missing weight", {
+  df <- data.frame(x = 1:4, wt = c(1, NaN, 2, 3))
+  d <- as_survey(df, weights = wt)
+  expect_true(is.nan(survey_data(d)$wt[[2L]]))
+})
+
 # Row 11: strata selects >1 column
 test_that("as_survey() errors when strata expression selects multiple columns [row 11]", {
   df <- data.frame(
@@ -3530,6 +3565,18 @@ test_that("as_survey_replicate() errors when a weight is non-positive [row 33]",
   )
 })
 
+test_that("as_survey_replicate() errors when a weight is Inf [row IW-1]", {
+  df <- data.frame(y = 1:5, wt = c(1, Inf, 2, 1, 3), r1 = c(1, 1, 2, 1, 3))
+  expect_error(
+    as_survey_replicate(df, weights = wt, repweights = r1, type = "JK1"),
+    class = "surveycore_error_weights_nonfinite"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_replicate(df, weights = wt, repweights = r1, type = "JK1")
+  )
+})
+
 # Row 16: repweights matches 0 columns
 test_that("as_survey_replicate() errors when repweights matches no columns [row 16]", {
   df <- make_survey_data(n = 50, n_psu = 10L, design = "replicate", seed = 17L)
@@ -4646,6 +4693,18 @@ test_that("as_survey_nonprob() rejects non-positive weights", {
   expect_error(
     as_survey_nonprob(df, weights = w),
     class = "surveycore_error_weights_nonpositive"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_nonprob(df, weights = w)
+  )
+})
+
+test_that("as_survey_nonprob() rejects an Inf weight [row IW-1]", {
+  df <- data.frame(y = 1:5, w = c(1, 1, Inf, 1, 1))
+  expect_error(
+    as_survey_nonprob(df, weights = w),
+    class = "surveycore_error_weights_nonfinite"
   )
   expect_snapshot(
     error = TRUE,

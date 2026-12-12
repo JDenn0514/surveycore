@@ -190,6 +190,9 @@ NULL
     )
   }
 
+  # Inf check (#402). -Inf was refused above as non-positive.
+  .validate_weights_finite(weights_var, wt_col)
+
   invisible(TRUE)
 }
 

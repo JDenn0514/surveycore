@@ -584,6 +584,9 @@ survey_taylor <- S7::new_class(
           class = "surveycore_error_weights_nonpositive"
         )
       }
+
+      # IW-1 (#402): refuse Inf. -Inf was refused above as non-positive.
+      .validate_weights_finite(weights_var, wt_col)
     }
 
     # ── Warning 35: PSU appearing in multiple strata ─────────────────────────
@@ -803,6 +806,9 @@ survey_replicate <- S7::new_class(
           class = "surveycore_error_weights_nonpositive"
         )
       }
+
+      # IW-1 (#402): refuse Inf. -Inf was refused above as non-positive.
+      .validate_weights_finite(weights_var, wt_col)
     }
 
     # ── Replicate weight columns must be numeric ──────────────────────────────
@@ -1480,6 +1486,9 @@ survey_nonprob <- S7::new_class(
           class = "surveycore_error_weights_all_zero"
         )
       }
+
+      # IW-1 (#402): refuse Inf. -Inf was refused above as negative.
+      .validate_weights_finite(weights_var, wt_col)
     }
 
     # ── Replicate weight values must be finite ───────────────────────────────
