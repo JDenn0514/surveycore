@@ -44,8 +44,6 @@ cell_golden_cols <- function(df) {
   df$wt_na_out[[a1]] <- NA
   df$wt_na_in <- df$wt
   df$wt_na_in[[b1]] <- NA
-  df$wt_inf <- df$wt
-  df$wt_inf[[b1]] <- Inf
   df$cal_wt <- df$wt * 1.01
   df$p <- 1 / df$wt
 
@@ -277,7 +275,6 @@ cell_golden_design <- function(name) {
     },
     nawt_out = .cg_taylor(.cg_frame("tay"), weights = "wt_na_out"),
     nawt_in = .cg_taylor(.cg_frame("tay"), weights = "wt_na_in"),
-    infwt = .cg_taylor(.cg_frame("tay"), weights = "wt_inf"),
     gss = .cg_gss(),
     allna_grp = make_all_na_group_design(),
     stop("Unknown golden design: ", name, call. = FALSE)
@@ -459,7 +456,7 @@ expect_groups_match_domain <- function(
 }
 
 # ------------------------------------------------------------------------------
-# Scenario catalogue (246 scenarios)
+# Scenario catalogue (244 scenarios)
 # ------------------------------------------------------------------------------
 
 # Runs fn on the named design with the standard options.
@@ -639,7 +636,6 @@ cell_golden_scenarios <- function() {
     "means/np_rep_y1_inf" = function() {
       .cg_std(get_means, "np_rep", y1_inf, group = group)
     },
-    "means/infwt" = function() .cg_std(get_means, "infwt", y1),
     "means/lab_broom" = function() {
       .cg_std(
         get_means,
@@ -703,7 +699,6 @@ cell_golden_scenarios <- function() {
     "totals/tay_empty_dom" = function() {
       .cg_std(get_totals, "tay_empty_dom", y1)
     },
-    "totals/infwt" = function() .cg_std(get_totals, "infwt", y1),
     # The plan lists these as noisy; cell_golden_noisy records which warn.
     "totals/np_srs" = function() {
       .cg_std(get_totals, "np_srs", y1, group = group)

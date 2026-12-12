@@ -1411,3 +1411,37 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 .glm_se <- function(vcov) {
   sqrt(pmax(diag(vcov), 0))
 }
+
+# ── .validate_weights_finite() ────────────────────────────────────────────────
+#
+# Refuses an Inf in the main weight column (#402, plans/error-messages.md row
+# IW-1). NA and NaN stay valid as a missing weight. Callers run their sign
+# checks first, so -Inf never reaches this check. .validate_weights() in
+# R/core-validators.R and the survey_taylor, survey_replicate and
+# survey_nonprob validators in R/core-classes.R call it after those checks.
+# The error names the caller's frame, as the sign checks do.
+.validate_weights_finite <- function(
+  weights_var,
+  wt_col,
+  call = rlang::caller_env()
+) {
+  n_bad <- sum(is.infinite(wt_col))
+  if (n_bad > 0L) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "Weight column {.field {weights_var}} has ",
+          "{n_bad} infinite value{?s}."
+        ),
+        "i" = "All non-NA weights must be finite.",
+        "v" = paste0(
+          "Remove or replace rows where {.field {weights_var}} ",
+          "is {.code Inf}."
+        )
+      ),
+      class = "surveycore_error_weights_nonfinite",
+      call = call
+    )
+  }
+  invisible(TRUE)
+}

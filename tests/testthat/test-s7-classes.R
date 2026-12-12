@@ -340,6 +340,33 @@ test_that("survey_taylor validator: error 33 — negative weight", {
   )
 })
 
+test_that("survey_taylor validator rejects an Inf weight [row IW-1]", {
+  df <- data.frame(wt = c(1, Inf, 1), y = 1:3)
+  expect_error(
+    survey_taylor(
+      data = df,
+      variables = .taylor_vars(weights = "wt")
+    ),
+    class = "surveycore_error_weights_nonfinite"
+  )
+})
+
+test_that("survey_taylor validator rejects an Inf weight written into @data", {
+  d <- as_survey(data.frame(wt = c(1, 2, 1), y = 1:3), weights = wt)
+  new_data <- survey_data(d)
+  new_data$wt[[2L]] <- Inf
+  expect_error(
+    d@data <- new_data,
+    class = "surveycore_error_weights_nonfinite"
+  )
+})
+
+test_that("survey_taylor validator accepts NA and NaN weights", {
+  df <- data.frame(wt = c(1, NA, NaN, 2), y = 1:4)
+  d <- survey_taylor(data = df, variables = .taylor_vars(weights = "wt"))
+  expect_true(S7::S7_inherits(d, survey_taylor))
+})
+
 test_that("survey_taylor validator: warning 35 — PSU crossing strata", {
   # psu_1 appears in both strata s1 and s2
   df <- data.frame(
@@ -469,6 +496,20 @@ test_that("survey_replicate validator: non-positive weight", {
       )
     ),
     class = "surveycore_error_weights_nonpositive"
+  )
+})
+
+test_that("survey_replicate validator rejects an Inf weight [row IW-1]", {
+  df <- data.frame(wt = c(1, Inf, 1), rw1 = c(1, 1, 1), y = 1:3)
+  expect_error(
+    survey_replicate(
+      data = df,
+      variables = .rep_vars(
+        weights = "wt",
+        repweights = "rw1"
+      )
+    ),
+    class = "surveycore_error_weights_nonfinite"
   )
 })
 
@@ -1135,6 +1176,44 @@ test_that("survey_nonprob validator accepts zero weights with at least one posit
   )
   expect_s3_class(obj@data, "data.frame")
   expect_equal(sum(obj@data$w == 0), 3L)
+})
+
+test_that("survey_nonprob validator rejects an Inf weight [row IW-1]", {
+  df <- data.frame(x = 1:3, w = c(1, Inf, 0))
+  expect_error(
+    survey_nonprob(
+      data = df,
+      variables = list(
+        weights = "w",
+        probs_provided = FALSE,
+        ids = NULL,
+        strata = NULL,
+        fpc = NULL,
+        nest = FALSE,
+        visible_vars = NULL
+      )
+    ),
+    class = "surveycore_error_weights_nonfinite"
+  )
+})
+
+test_that("survey_nonprob validator still raises weights_negative for -Inf", {
+  df <- data.frame(x = 1:3, w = c(1, -Inf, 2))
+  expect_error(
+    survey_nonprob(
+      data = df,
+      variables = list(
+        weights = "w",
+        probs_provided = FALSE,
+        ids = NULL,
+        strata = NULL,
+        fpc = NULL,
+        nest = FALSE,
+        visible_vars = NULL
+      )
+    ),
+    class = "surveycore_error_weights_negative"
+  )
 })
 
 test_that("survey_nonprob validator rejects negative weights", {

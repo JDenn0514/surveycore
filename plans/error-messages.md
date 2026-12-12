@@ -848,3 +848,21 @@ across those columns.
 | # | Function | Condition | Level | Error Class | cli Message Template |
 |---|---|---|---|---|---|
 | NF-1 | S7 validators (`survey_replicate`, `survey_nonprob`); every `get_*()` and `survey_glm()` through `.check_unsupported_class()` | A replicate weight column that exists in `@data` and is numeric holds a value for which `is.finite()` is `FALSE`: `NA`, `NaN`, `Inf` or `-Inf` | ERROR | `surveycore_error_repweights_nonfinite` | `"x" = "Replicate weight {cli::qty(length(bad_cols))}column{?s} {.field {bad_cols}} {?has/have} {n_bad} non-finite value{?s}.", "i" = "Replicate weights must be finite: no NA, NaN, Inf or -Inf."` |
+
+### refuse-inf-main-weight rows (2026-12-12)
+
+Issue #402. The constructors and the class validators accepted an `Inf` main
+weight, which makes every weighted total infinite. `.validate_weights()` (the
+constructor route) and the `survey_taylor`, `survey_replicate` and
+`survey_nonprob` validators now refuse it. `NA` and `NaN` stay valid as a
+missing weight (`is.na(NaN)` is `TRUE`). `-Inf` keeps its old class: the
+non-positive check (row 33) or the negative check (row 101) runs first. Both
+routes call `.validate_weights_finite()` in `R/utils.R`, so they raise the
+same message.
+
+**Variable bindings.** `{weights_var}` = the main weight column;
+`{n_bad}` = the number of `Inf` values in it.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| IW-1 | `as_survey()`, `as_survey_replicate()`, `as_survey_nonprob()` via `.validate_weights()` (Layer 3); S7 validators `survey_taylor`, `survey_replicate`, `survey_nonprob` (Layer 1) | The main weight column holds `Inf` | ERROR | `surveycore_error_weights_nonfinite` | `"x" = "Weight column {.field {weights_var}} has {n_bad} infinite value{?s}.", "i" = "All non-NA weights must be finite.", "v" = "Remove or replace rows where {.field {weights_var}} is {.code Inf}."` |
