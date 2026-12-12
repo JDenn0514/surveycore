@@ -1766,6 +1766,13 @@ as_survey_twophase <- function(
     class_none = "surveycore_error_weights_not_found",
     class_multi = "surveycore_error_weights_multiple"
   )
+
+  # ── Error TP-4: probs2 must give a finite, positive phase 2 weight ──────────
+  # (#414) The survey_twophase validator runs the same check. It runs here
+  # too, so the error names as_survey_twophase() and not the validator.
+
+  .validate_probs2(probs2_var, subset_var, data)
+
   fpc2_var <- .resolve_single_col(
     rlang::enquo(fpc2),
     data,

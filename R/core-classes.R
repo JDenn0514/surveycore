@@ -1008,6 +1008,51 @@ survey_twophase <- S7::new_class(
       )
     }
 
+    # ── Phase 1 weight column (#414) ─────────────────────────────────────────
+    # The survey_taylor checks: errors 32 and 33, then row IW-1. Every
+    # two-phase estimate uses this weight, so an Inf or a non-positive value
+    # gives NaN. as_survey() checked the column when phase 1 was built; this
+    # check covers a write to @data or @variables after construction.
+    weights_var <- self@variables$phase1$weights
+    if (!is.null(weights_var) && weights_var %in% names(self@data)) {
+      wt_col <- self@data[[weights_var]]
+
+      # Error 32: weights must be numeric
+      if (!is.numeric(wt_col)) {
+        cli::cli_abort(
+          c(
+            "x" = paste0(
+              "Weight column {.field {weights_var}} must be numeric, ",
+              "not {.cls {class(wt_col)}}"
+            )
+          ),
+          class = "surveycore_error_weights_not_numeric"
+        )
+      }
+
+      # Error 33: all non-NA weights must be strictly positive
+      n_bad <- sum(!is.na(wt_col) & wt_col <= 0)
+      if (n_bad > 0L) {
+        cli::cli_abort(
+          c(
+            "x" = paste0(
+              "Weight column {.field {weights_var}} has {n_bad} ",
+              "non-positive value(s). All non-NA weights must be > 0."
+            )
+          ),
+          class = "surveycore_error_weights_nonpositive"
+        )
+      }
+
+      # IW-1 (#402): refuse Inf. -Inf was refused above as non-positive.
+      .validate_weights_finite(weights_var, wt_col)
+    }
+
+    # ── probs2 (#414, row TP-4) ──────────────────────────────────────────────
+    # A probs2 of 0 gives a phase 2 weight of Inf, and a negative one gives a
+    # finite, wrong estimate. The constructor runs the same check.
+    .validate_probs2(phase2_vars$probs, subset_var, self@data)
+
     # ── Warning 26: phase 2 design var all-NA within phase 2 subset ──────────
     if (
       !is.null(subset_var) &&
