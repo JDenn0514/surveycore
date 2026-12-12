@@ -13,7 +13,6 @@
 #
 # Spec: plans/spec-phase-2.md §V
 
-
 # ── Internal helper: .glm_design_type_label() ─────────────────────────────────
 #
 # Returns the display label for the design type in print/summary output.
