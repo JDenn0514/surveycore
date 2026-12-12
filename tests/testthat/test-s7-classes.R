@@ -1037,7 +1037,7 @@ weight_validator_vars <- function() {
   )
 }
 
-test_that("survey_twophase validator rejects an Inf phase 1 weight [row IW-1]", {
+test_that("survey_twophase validator rejects an Inf weight [row IW-1]", {
   expect_error(
     survey_twophase(
       data = weight_validator_frame(wt = c(1, Inf, 1, 2)),
@@ -1047,7 +1047,7 @@ test_that("survey_twophase validator rejects an Inf phase 1 weight [row IW-1]", 
   )
 })
 
-test_that("survey_twophase validator rejects a negative phase 1 weight [row 33]", {
+test_that("survey_twophase validator rejects a negative weight [row 33]", {
   expect_error(
     survey_twophase(
       data = weight_validator_frame(wt = c(1, 2, -1, 2)),
@@ -1067,7 +1067,7 @@ test_that("survey_twophase validator raises weights_nonpositive for -Inf", {
   )
 })
 
-test_that("survey_twophase validator rejects a non-numeric phase 1 weight [row 32]", {
+test_that("survey_twophase validator rejects a non-numeric weight [row 32]", {
   expect_error(
     survey_twophase(
       data = weight_validator_frame(wt = c("1", "2", "1", "2")),
@@ -1077,7 +1077,7 @@ test_that("survey_twophase validator rejects a non-numeric phase 1 weight [row 3
   )
 })
 
-test_that("survey_twophase validator rejects an Inf weight written into @data", {
+test_that("survey_twophase validator rejects an Inf weight written to @data", {
   d <- survey_twophase(
     data = weight_validator_frame(),
     variables = weight_validator_vars()
@@ -1098,7 +1098,7 @@ test_that("survey_twophase validator accepts NA and NaN phase 1 weights", {
   expect_true(S7::S7_inherits(d, survey_twophase))
 })
 
-test_that("survey_twophase validator rejects a probs2 of 0 in a phase 2 row [row TP-4]", {
+test_that("survey_twophase validator rejects probs2 = 0 [row TP-4]", {
   expect_error(
     survey_twophase(
       data = weight_validator_frame(p2 = c(0.5, 0, 1, 1)),
@@ -1108,7 +1108,7 @@ test_that("survey_twophase validator rejects a probs2 of 0 in a phase 2 row [row
   )
 })
 
-test_that("survey_twophase validator rejects a negative probs2 in a phase 2 row", {
+test_that("survey_twophase validator rejects a negative probs2", {
   expect_error(
     survey_twophase(
       data = weight_validator_frame(p2 = c(-0.5, 0.5, 1, 1)),
@@ -1148,7 +1148,7 @@ test_that("survey_twophase validator rejects a NaN probs2 in a phase 2 row", {
   )
 })
 
-test_that("survey_twophase validator rejects a non-numeric probs2 column [row TP-4]", {
+test_that("survey_twophase validator rejects a non-numeric probs2 [row TP-4]", {
   expect_error(
     survey_twophase(
       data = weight_validator_frame(p2 = c("0.5", "0.5", "1", "1")),
@@ -1158,7 +1158,7 @@ test_that("survey_twophase validator rejects a non-numeric probs2 column [row TP
   )
 })
 
-test_that("survey_twophase validator rejects a probs2 of 0 written into @data", {
+test_that("survey_twophase validator rejects probs2 = 0 written to @data", {
   d <- survey_twophase(
     data = weight_validator_frame(),
     variables = weight_validator_vars()
@@ -1171,7 +1171,7 @@ test_that("survey_twophase validator rejects a probs2 of 0 written into @data", 
   )
 })
 
-test_that("survey_twophase validator rejects a probs2 column assigned into @variables", {
+test_that("survey_twophase validator rejects a bad probs2 set in @variables", {
   df <- weight_validator_frame()
   df$p2_bad <- c(0.5, 0, 1, 1)
   d <- survey_twophase(data = df, variables = weight_validator_vars())
@@ -1191,7 +1191,7 @@ test_that("survey_twophase validator accepts a probs2 above 1", {
   expect_identical(d@data$p2, c(1.5, 2, 1, 1))
 })
 
-test_that("survey_twophase validator does not check probs2 in phase 1-only rows", {
+test_that("survey_twophase validator skips probs2 in phase 1-only rows", {
   d <- survey_twophase(
     data = weight_validator_frame(p2 = c(0.5, 0.5, 0, NA)),
     variables = weight_validator_vars()

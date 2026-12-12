@@ -4337,7 +4337,7 @@ probs2_phase1 <- function(value, in_phase2 = TRUE) {
   as_survey(df, weights = wt, strata = strata)
 }
 
-test_that("as_survey_twophase() refuses a probs2 of 0 in a phase 2 row [row TP-4]", {
+test_that("as_survey_twophase() refuses probs2 = 0 in phase 2 [row TP-4]", {
   phase1 <- probs2_phase1(0)
   expect_error(
     as_survey_twophase(phase1, probs2 = p2, subset = subset, method = "approx"),
@@ -4381,7 +4381,7 @@ test_that("as_survey_twophase() refuses a NaN probs2 in a phase 2 row", {
   )
 })
 
-test_that("as_survey_twophase() refuses a non-numeric probs2 column [row TP-4]", {
+test_that("as_survey_twophase() refuses a non-numeric probs2 [row TP-4]", {
   phase1 <- probs2_phase1("0.5")
   expect_error(
     as_survey_twophase(phase1, probs2 = p2, subset = subset, method = "approx"),
@@ -4415,7 +4415,7 @@ test_that("as_survey_twophase() does not check probs2 in phase 1-only rows", {
   expect_identical(d2@variables$phase2$probs, "p2")
 })
 
-test_that("get_means() on a probs2 design with a phase 1-only 0 gives a finite estimate", {
+test_that("get_means() is finite with probs2 = 0 in a phase 1-only row", {
   phase1 <- probs2_phase1(0, in_phase2 = FALSE)
   d2 <- as_survey_twophase(
     phase1,
