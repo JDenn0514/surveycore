@@ -43,7 +43,7 @@ diagnosis came from those lines in the CI log.
 - `R/utils.R` — new helper `.glm_se()`
 - `R/glm-clean.R` — `clean()` uses `.glm_se()`
 - `R/glm-methods.R` — `summary()` and `confint()` for `survey_glm_fit` use
-  `.glm_se()`
+  `.glm_se()`; one blank line removed by `air format` in its own commit
 - `tests/testthat/test-glm-methods.R` — one block: a vcov diagonal set to
   -1e-18 gives SE 0 and no warning from all three functions. With the clamp
   removed, 6 of its 7 expectations fail

@@ -692,7 +692,7 @@ test_that("update() with @call = NULL errors with surveycore_error_update_no_cal
 # sandwich as a tiny negative number on some BLAS builds. ubuntu CI got it on
 # some runs and not others. The block sets that state directly, because the
 # sign of the rounding error is not reproducible across hosts.
-test_that("clean(), summary() and confint() give SE 0 for a variance rounded below 0", {
+test_that("clean(), summary(), confint() give SE 0 for variance below 0", {
   fit <- .fit_gaussian()
   v <- fit@vcov
   v[1L, 1L] <- -1e-18

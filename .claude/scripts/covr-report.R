@@ -76,10 +76,12 @@ code <- c(
   "wf <- tapply(df$warning, df$file, sum)",
   "wf <- wf[wf > 0]",
   "wt <- character()",
-  "for (r in res) for (e in r$results) if (inherits(e, \"expectation_warning\")) {",
+  "for (r in res) for (e in r$results) {",
+  "  if (!inherits(e, \"expectation_warning\")) next",
   "  ln <- if (inherits(e$srcref, \"srcref\")) e$srcref[[1]] else NA_integer_",
   "  msg <- substr(gsub(\"[[:space:]]+\", \" \", conditionMessage(e)), 1, 300)",
-  "  wt <- c(wt, sprintf(\"WARN_TEXT %s:%s: %s: %s\", r$file, ln, r$test, msg))",
+  "  at <- paste0(r$file, \":\", ln)",
+  "  wt <- c(wt, sprintf(\"WARN_TEXT %s: %s: %s\", at, r$test, msg))",
   "}",
   sprintf(
     paste(
