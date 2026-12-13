@@ -705,9 +705,8 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 # ── Internal: constructor attribute promotion ────────────────────────────────
 
 # Promote a weighting_history attribute from a data frame to a metadata object.
-# Called by constructors that accept a raw data frame (as_survey,
-# as_survey_replicate). Returns the metadata object unchanged when the
-# attribute is absent or is not a non-empty list.
+# Called by .metadata_from_data() below. Returns the metadata object unchanged
+# when the attribute is absent or is not a non-empty list.
 #
 # @param data     A data.frame (may or may not have "weighting_history" attr).
 # @param metadata A survey_metadata object (already populated by
@@ -720,6 +719,166 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
     metadata@weighting_history <- history
   }
   metadata
+}
+
+
+# Build the metadata of a new design from a data frame. The three
+# constructors that take a data frame (as_survey, as_survey_replicate,
+# as_survey_nonprob) call this one helper, so they read the same attributes.
+# as_survey_twophase() and as_survey_collection() take built designs and keep
+# the metadata those designs hold.
+#
+# The call does not change `data`. The constructor removes the transformation
+# attributes afterwards with .remove_transformation_attrs().
+#
+# @param data A data.frame.
+# @return A survey_metadata object.
+#' @noRd
+.metadata_from_data <- function(data) {
+  metadata <- .extract_haven_metadata(data)
+  metadata <- .promote_weighting_history(data, metadata)
+  metadata <- .promote_dataset_metadata(data, metadata)
+  .promote_transformations(data, metadata)
+}
+
+
+# The column attribute that holds one transformation record. surveytidy's
+# recode functions write it when they run on a plain data frame. surveycore
+# reads it by name, so it needs no dependency on surveytidy (issue #386).
+# The record format is documented under `transformations` in survey_metadata
+# (R/core-classes.R).
+.transformation_attr <- "surveytidy_recode"
+
+
+# Copy each column's transformation record into metadata@transformations.
+# A record that .as_transformation_record() refuses is not copied. One
+# warning names every column whose record was refused. Construction never
+# fails because of a record.
+#
+# @param data     A data.frame.
+# @param metadata A survey_metadata object.
+# @return The survey_metadata object. Unchanged when no column has the
+#   attribute.
+#' @noRd
+.promote_transformations <- function(data, metadata) {
+  records <- metadata@transformations
+  dropped <- character(0)
+
+  for (col in names(data)) {
+    raw <- attr(data[[col]], .transformation_attr, exact = TRUE)
+    if (is.null(raw)) {
+      next
+    }
+    record <- .as_transformation_record(raw, data[[col]], col)
+    if (is.null(record)) {
+      dropped <- c(dropped, col)
+    } else {
+      records[[col]] <- record
+    }
+  }
+
+  if (length(dropped) > 0L) {
+    n_dropped <- length(dropped)
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "{n_dropped} transformation record{?s} {?was/were} malformed ",
+          "and not copied: {.field {dropped}}."
+        ),
+        "i" = paste0(
+          "A record is a list whose {.field fn} is a single string. The ",
+          "optional fields are {.field source_cols} (or {.field var}), ",
+          "{.field expr}, {.field output_type} and {.field description}."
+        ),
+        "v" = paste0(
+          "Fix or remove the {.code surveytidy_recode} attribute on ",
+          "{cli::qty(n_dropped)}{?that/those} column{?s}."
+        )
+      ),
+      class = "surveycore_warning_transformation_dropped"
+    )
+  }
+
+  if (length(records) > 0L) {
+    metadata@transformations <- records
+  }
+  metadata
+}
+
+
+# Turn one column attribute into a transformation record with the five fields
+# of @transformations, in this order: fn, source_cols, expr, output_type,
+# description. surveytidy 0.6.2 writes only fn, var and description, so:
+#   - source_cols falls back to the older `var` field, then to character(0);
+#   - expr falls back to the column name, because the call that built the
+#     column is not known here;
+#   - output_type falls back to "factor" or "vector" from the column itself.
+# description stays a NULL element when it is not set, as surveytidy's
+# mutate() writes it.
+#
+# Fields are read with [[ ]] so that no partial name matches.
+#
+# @param raw The attribute value.
+# @param x   The column.
+# @param col character(1). The column name.
+# @return A list, or NULL when the record is malformed.
+#' @noRd
+.as_transformation_record <- function(raw, x, col) {
+  if (!is.list(raw)) {
+    return(NULL)
+  }
+
+  fn <- raw[["fn"]]
+  source_cols <- raw[["source_cols"]] %||% raw[["var"]] %||% character(0)
+  expr <- raw[["expr"]] %||% col
+  output_type <- raw[["output_type"]] %||%
+    (if (is.factor(x)) "factor" else "vector")
+  description <- raw[["description"]]
+
+  ok <- .is_one_string(fn) &&
+    is.character(source_cols) &&
+    !anyNA(source_cols) &&
+    is.character(expr) &&
+    length(expr) > 0L &&
+    !anyNA(expr) &&
+    .is_one_string(output_type) &&
+    output_type %in% c("factor", "vector") &&
+    (is.null(description) || .is_one_string(description))
+  if (!ok) {
+    return(NULL)
+  }
+
+  list(
+    fn = fn,
+    source_cols = source_cols,
+    expr = expr,
+    output_type = output_type,
+    description = description
+  )
+}
+
+
+# TRUE when x is a single non-NA string.
+.is_one_string <- function(x) {
+  is.character(x) && length(x) == 1L && !is.na(x)
+}
+
+
+# Remove the transformation attribute from every column of `data`. The
+# constructors call this after .metadata_from_data(), so @transformations is
+# the only copy of each record, and a later surveytidy::mutate() finds
+# nothing to copy again (issue #386). Other column attributes stay.
+#
+# @param data A data.frame.
+# @return `data`, with the attribute removed.
+#' @noRd
+.remove_transformation_attrs <- function(data) {
+  for (j in seq_along(data)) {
+    if (!is.null(attr(data[[j]], .transformation_attr, exact = TRUE))) {
+      attr(data[[j]], .transformation_attr) <- NULL
+    }
+  }
+  data
 }
 
 
@@ -815,9 +974,8 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 
 
 # Promote the seven recognized whole-data-frame dataset attributes into
-# metadata@dataset_metadata. Called by every constructor that accepts a raw
-# data frame (as_survey, as_survey_replicate, as_survey_nonprob), at the same
-# stage as .promote_weighting_history() above.
+# metadata@dataset_metadata. Called by .metadata_from_data() above, after
+# .promote_weighting_history().
 #
 # The attribute read, the value rules, and the drop classification all live in
 # .read_dataset_attributes() (further down this file). This function adds

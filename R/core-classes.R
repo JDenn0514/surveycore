@@ -104,8 +104,24 @@
 #'   variables that are reverse-coded. Absent keys mean the variable is not
 #'   reverse-coded. Use [set_reverse_coded()] and [extract_reverse_coded()] to
 #'   access this property.
-#' @param transformations A named list tracking variable transformation
-#'   history (populated automatically during operations).
+#' @param transformations A named list of transformation records, one per
+#'   recoded variable. Each record is a list with five fields, in this order:
+#'   * `fn` — `character(1)`, the function that built the variable.
+#'   * `source_cols` — `character`, the columns it was built from;
+#'     `character(0)` when not known.
+#'   * `expr` — `character`, the call that built the variable, or the
+#'     variable name when the call is not known.
+#'   * `output_type` — `"factor"` or `"vector"`.
+#'   * `description` — `character(1)` or `NULL`.
+#'
+#'   The constructors that take a data frame ([as_survey()],
+#'   [as_survey_replicate()] and [as_survey_nonprob()]) read a record from
+#'   the column attribute `surveytidy_recode`, which the \pkg{surveytidy}
+#'   recode functions write on a plain data frame. Only `fn` is required. A
+#'   missing `source_cols` is read from the older field `var`, a missing
+#'   `expr` is the column name, and a missing `output_type` comes from the
+#'   column. The constructor then removes the attribute from the column. A
+#'   malformed record is not copied, and the constructor warns.
 #' @param weighting_history A list recording weighting operations applied to
 #'   the survey object (e.g., raking, trimming). Each entry is written by
 #'   a \pkg{surveywts} function and contains the operation name,
