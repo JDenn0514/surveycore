@@ -60,8 +60,26 @@ variables that are reverse-coded. Absent keys mean the variable is not
 reverse-coded. Use \code{\link[=set_reverse_coded]{set_reverse_coded()}} and \code{\link[=extract_reverse_coded]{extract_reverse_coded()}} to
 access this property.}
 
-\item{transformations}{A named list tracking variable transformation
-history (populated automatically during operations).}
+\item{transformations}{A named list of transformation records, one per
+recoded variable. Each record is a list with five fields, in this order:
+\itemize{
+\item \code{fn} — \code{character(1)}, the function that built the variable.
+\item \code{source_cols} — \code{character}, the columns it was built from;
+\code{character(0)} when not known.
+\item \code{expr} — \code{character}, the call that built the variable, or the
+variable name when the call is not known.
+\item \code{output_type} — \code{"factor"} or \code{"vector"}.
+\item \code{description} — \code{character(1)} or \code{NULL}.
+}
+
+The constructors that take a data frame (\code{\link[=as_survey]{as_survey()}},
+\code{\link[=as_survey_replicate]{as_survey_replicate()}} and \code{\link[=as_survey_nonprob]{as_survey_nonprob()}}) read a record from
+the column attribute \code{surveytidy_recode}, which the \pkg{surveytidy}
+recode functions write on a plain data frame. Only \code{fn} is required. A
+missing \code{source_cols} is read from the older field \code{var}, a missing
+\code{expr} is the column name, and a missing \code{output_type} comes from the
+column. The constructor then removes the attribute from the column. A
+malformed record is not copied, and the constructor warns.}
 
 \item{weighting_history}{A list recording weighting operations applied to
 the survey object (e.g., raking, trimming). Each entry is written by

@@ -121,6 +121,9 @@ attributes are kept, and the value labels are also recorded in the
 metadata system, but the \code{haven_labelled} class is not stored. Use
 \code{survey_data(x, haven_class = TRUE)} to read the data back with that class
 rebuilt.
+A column's \code{surveytidy_recode} attribute is copied into the metadata's
+transformation records and removed from the column. See the
+\code{transformations} argument of \code{\link[=survey_metadata]{survey_metadata()}} for the format.
 }
 \description{
 Creates a survey design object for non-probability samples (e.g., online

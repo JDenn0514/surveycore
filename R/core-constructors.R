@@ -89,6 +89,9 @@
 #'   metadata system, but the `haven_labelled` class is not stored. Use
 #'   `survey_data(x, haven_class = TRUE)` to read the data back with that class
 #'   rebuilt.
+#'   A column's `surveytidy_recode` attribute is copied into the metadata's
+#'   transformation records and removed from the column. See the
+#'   `transformations` argument of [survey_metadata()] for the format.
 #'
 #' @section Tidy-select:
 #' All design variable arguments (`ids`, `probs`, `weights`, `strata`,
@@ -590,11 +593,10 @@ as_survey <- function(
     visible_vars = NULL
   )
 
-  # ── Extract haven-style metadata ────────────────────────────────────────────
+  # ── Read column and data frame metadata ─────────────────────────────────────
 
-  metadata <- .extract_haven_metadata(data)
-  metadata <- .promote_weighting_history(data, metadata)
-  metadata <- .promote_dataset_metadata(data, metadata)
+  metadata <- .metadata_from_data(data)
+  data <- .remove_transformation_attrs(data)
 
   # ── Validate calibration argument ──────────────────────────────────────────
 
@@ -971,6 +973,9 @@ as_survey <- function(
 #'   metadata system, but the `haven_labelled` class is not stored. Use
 #'   `survey_data(x, haven_class = TRUE)` to read the data back with that class
 #'   rebuilt.
+#'   A column's `surveytidy_recode` attribute is copied into the metadata's
+#'   transformation records and removed from the column. See the
+#'   `transformations` argument of [survey_metadata()] for the format.
 #'
 #' @section Tidy-select:
 #' Both `weights` and `repweights` support tidy-select syntax:
@@ -1437,11 +1442,10 @@ as_survey_replicate <- function(
     visible_vars = NULL
   )
 
-  # ── Extract haven-style metadata ────────────────────────────────────────────
+  # ── Read column and data frame metadata ─────────────────────────────────────
 
-  metadata <- .extract_haven_metadata(data)
-  metadata <- .promote_weighting_history(data, metadata)
-  metadata <- .promote_dataset_metadata(data, metadata)
+  metadata <- .metadata_from_data(data)
+  data <- .remove_transformation_attrs(data)
 
   # ── Validate calibration argument ──────────────────────────────────────────
 
@@ -1994,6 +1998,9 @@ as_survey_twophase <- function(
 #'   metadata system, but the `haven_labelled` class is not stored. Use
 #'   `survey_data(x, haven_class = TRUE)` to read the data back with that class
 #'   rebuilt.
+#'   A column's `surveytidy_recode` attribute is copied into the metadata's
+#'   transformation records and removed from the column. See the
+#'   `transformations` argument of [survey_metadata()] for the format.
 #'
 #' @details
 #' Unlike probability samples, non-probability samples have no design weights
@@ -2149,13 +2156,10 @@ as_survey_nonprob <- function(
   data <- .apply_na_weights(data, weights_var, na_weights)
   .validate_weights(weights_var, data)
 
-  # ── Extract haven metadata ──────────────────────────────────────────────────
+  # ── Read column and data frame metadata ─────────────────────────────────────
 
-  metadata <- .extract_haven_metadata(data)
-  # This branch promoted neither attribute before 1.2.0, unlike as_survey() and
-  # as_survey_replicate(). Both promotions run here now.
-  metadata <- .promote_weighting_history(data, metadata)
-  metadata <- .promote_dataset_metadata(data, metadata)
+  metadata <- .metadata_from_data(data)
+  data <- .remove_transformation_attrs(data)
 
   # ── Resolve repweights (optional) ──────────────────────────────────────────
 

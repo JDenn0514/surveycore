@@ -405,6 +405,7 @@ Which test files cover which error table rows:
 | Test File | Error Rows Covered |
 |-----------|-------------------|
 | `test-constructors.R` | 1–24, 23b, 56–61, 88–91, 13b; DM-7a, DM-7b, DM-7c, DM-7d (constructor promotion — the four `surveycore_warning_dataset_metadata_dropped` message variants) |
+| `test-constructor-transformations.R` | TR-1 |
 | `test-variance-twophase.R` | 63 |
 | `test-validators.R` | 27–35 |
 | `test-metadata-system.R` | 27–30, M-2/M-7, M-3–M-15 |
@@ -925,3 +926,15 @@ weights from it; `{n_na}` = the number of `NA` and `NaN` values in it;
 |---|---|---|---|---|---|
 | NW-1 | `as_survey()`, `as_survey_replicate()`, `as_survey_nonprob()` with `na_weights = "fail"` (Layer 3); every `get_*()` and `survey_glm()` through `.check_unsupported_class()` | The main weight column (or `probs` column) holds `NA` or `NaN`, and at least one value is not missing | ERROR | `surveycore_error_na_weights` | `"x" = "Column {.field {col_label}} has {n_na} missing weight{?s} ({.code NA} or {.code NaN}).", "i" = "Every row of a survey design needs a weight.", "v" = "Remove those rows, or build the design with {.code na_weights = \"warn\"} to drop them."` |
 | NW-2 | `as_survey()`, `as_survey_replicate()`, `as_survey_nonprob()` with `na_weights = "warn"` | Rows with a missing main weight were dropped | WARN | `surveycore_warning_na_weights_dropped` | `"!" = "Dropped {n_na} row{?s} with a missing weight in column {.field {col_label}}.", "i" = "The design keeps the other {n_kept} row{?s}."` |
+
+### Constructor transformation records (issue #386, 2026-12-13)
+
+The constructors that take a data frame copy each column's
+`surveytidy_recode` attribute into `@metadata@transformations`, through
+`.promote_transformations()` in `R/utils.R`, then remove the attribute.
+Construction never fails because of a record. `{n_dropped}` = the number of
+refused records; `{dropped}` = their column names.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| TR-1 | `as_survey()`, `as_survey_replicate()`, `as_survey_nonprob()` via `.promote_transformations()` | A column's `surveytidy_recode` attribute is not a list; or its `fn` is not a single non-NA string; or `source_cols` (or `var`) is not a character vector without `NA`; or `expr` is not a non-empty character vector without `NA`; or `output_type` is not `"factor"` or `"vector"`; or `description` is neither `NULL` nor a single non-NA string. The record is not copied, the attribute is still removed, and one warning names every refused column | WARN | `surveycore_warning_transformation_dropped` | `"!" = "{n_dropped} transformation record{?s} {?was/were} malformed and not copied: {.field {dropped}}.", "i" = "A record is a list whose {.field fn} is a single string. The optional fields are {.field source_cols} (or {.field var}), {.field expr}, {.field output_type} and {.field description}.", "v" = "Fix or remove the {.code surveytidy_recode} attribute on {cli::qty(n_dropped)}{?that/those} column{?s}."` |
