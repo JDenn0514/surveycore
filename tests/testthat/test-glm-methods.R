@@ -708,7 +708,7 @@ test_that("update() with @call = NULL names update() under an S4 generic", {
   attr(stats::terms(stats::formula(fit)), "term.labels")
 }
 
-test_that("update(fit, . ~ . - x) refits on the same design with the new terms", {
+test_that("update(fit, . ~ . - x) refits the same design with the new terms", {
   d <- .glm_taylor()
   fit <- survey_glm(d, y1 ~ y2 + y3)
   fit_new <- update(fit, . ~ . - y3)
@@ -750,7 +750,7 @@ test_that("update() without a formula keeps response and predictors", {
   expect_identical(.term_labels(fit_new), c("y2", "y3"))
 })
 
-test_that("update() with a new formula and predictors = errors with a formula conflict", {
+test_that("update() with a new formula and predictors = errors as a conflict", {
   d <- .glm_taylor()
   fit <- survey_glm(d, y1 ~ y2 + y3)
   expect_error(
