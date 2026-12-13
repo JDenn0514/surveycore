@@ -14,7 +14,8 @@
 #   --skip-pkgdown  Skip gate 6. Allowed ONLY under the skip conditions in
 #                   r-package-profile.md (never when NAMESPACE changes).
 #
-# Gates: 1 document() drift, 2 devtools::test() (only with --tests),
+# Gates: 0 air, lintr and the changelog entry (the checks of lint.yaml),
+# 1 document() drift, 2 devtools::test() (only with --tests),
 # 4 R CMD build and 5 R CMD check --no-tests (only when the change can
 # break what only R CMD check sees), 6 check_pkgdown().
 #
@@ -83,7 +84,7 @@ pass_gate() { # name note
 # measured from the merge base with develop. The base is the newer of the
 # merge bases with develop and origin/develop, so a stale local develop does
 # not count develop's own commits as changes.
-changed_files() {
+merge_base() {
   local base b2
   base=$(git merge-base develop HEAD 2>/dev/null)
   b2=$(git merge-base origin/develop HEAD 2>/dev/null)
@@ -92,11 +93,71 @@ changed_files() {
   elif [ -n "$b2" ] && git merge-base --is-ancestor "$base" "$b2"; then
     base=$b2
   fi
+  echo "$base"
+}
+BASE=$(merge_base)
+
+changed_files() {
   {
-    git diff --name-only "$base"
+    git diff --name-only "$BASE"
     git ls-files --others --exclude-standard
   } 2>/dev/null | sort -u
 }
+
+# --- Gate 0: style and changelog (the checks of lint.yaml) ---------------
+# air and lintr run on the changed .R files, as the lint CI job does: air on
+# each whole file, lintr on the changed lines only, through the same script
+# (.claude/scripts/lint-changed.R). The changelog check applies on a branch
+# that merges into develop. These checks failed 7 of 18 CI runs in
+# 2026-12-02 to 2026-12-13, all after the rules left the agent text (#404).
+# Gate 0 takes about 10 s. Change lint.yaml and this gate together.
+log="$LOGDIR/gate-0-lint.log"
+: > "$log"
+R_CHANGED=$(changed_files | grep -E '\.[Rr]$' | while read -r f; do
+  [ -f "$f" ] && printf '%s\n' "$f"
+done)
+if [ -z "$R_CHANGED" ]; then
+  pass_gate "air format --check" "no R file changed"
+elif ! command -v air >/dev/null 2>&1; then
+  row "| air format --check | SKIPPED | air is not installed; CI runs it |"
+else
+  echo "--- air format --check ---" >> "$log"
+  if printf '%s\n' "$R_CHANGED" | xargs -d '\n' air format --check >> "$log" 2>&1; then
+    pass_gate "air format --check" "changed R files are formatted"
+  else
+    fail_gate "air format --check" "$log" "run air format on the files the log names"
+  fi
+fi
+if [ -n "$R_CHANGED" ]; then
+  echo "--- lintr on changed lines ---" >> "$log"
+  if printf '%s\n' "$R_CHANGED" \
+    | xargs -d '\n' Rscript .claude/scripts/lint-changed.R "$BASE" >> "$log" 2>&1; then
+    pass_gate "lintr on changed lines" "no lints"
+  else
+    fail_gate "lintr on changed lines" "$log" "$(tail -1 "$log")"
+  fi
+fi
+branch=$(git branch --show-current)
+case "$branch" in
+  feature/*|fix/*|docs/*|test/*|chore/*|refactor/*)
+    echo "--- changelog ---" >> "$log"
+    added=""
+    for f in $(changed_files | grep -E '^changelog/(feat|fix|docs|test|chore|refactor)-[^/]+\.md$'); do
+      git cat-file -e "$BASE:$f" 2>/dev/null || added="$added $f"
+    done
+    news=$(changed_files | grep -x 'NEWS.md')
+    if [ -z "$added" ]; then
+      echo "No new changelog/{type}-{slug}.md file." >> "$log"
+      fail_gate "changelog entry" "$log" "add changelog/{type}-{slug}.md"
+    elif [ -n "$news" ]; then
+      echo "NEWS.md changed; /merge-main writes it." >> "$log"
+      fail_gate "changelog entry" "$log" "revert the NEWS.md change"
+    else
+      pass_gate "changelog entry" "$added"
+    fi
+    ;;
+  *) row "| changelog entry | SKIPPED | branch $branch does not merge into develop |" ;;
+esac
 
 # --- Gate 1: document() + drift check ------------------------------------
 # Hash NAMESPACE and man/ before and after document(), then compare the two

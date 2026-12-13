@@ -13,7 +13,9 @@ restate its rule in prose.
 - `tests/testthat/test-source-conventions.R`: error and warning classes,
   `plans/error-messages.md` rows, no bare `stop()`, imports, class tests,
   `describe()`.
-- `.claude/scripts/run-gates.sh`: document drift, `check_pkgdown()`, the
+- `.claude/scripts/run-gates.sh`: `air`, `lintr` on changed lines and the
+  changelog entry (the checks of `lint.yaml`), document drift,
+  `check_pkgdown()`, the
   full suite with `--tests`, and `R CMD check` when `man/`, `NAMESPACE`,
   `DESCRIPTION`, `vignettes/` or `inst/` change.
 - `.github/workflows/test-coverage.yaml`: tests, the 95% coverage floor,

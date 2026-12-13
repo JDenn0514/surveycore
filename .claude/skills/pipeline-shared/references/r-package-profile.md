@@ -6,6 +6,7 @@ Gate meanings and R-specific rules that `.claude/rules/` does not hold. The lead
 
 The leader runs the local gates with one foreground command, `bash .claude/scripts/run-gates.sh <log-dir> [--tests] [--check] [--skip-pkgdown]`. The script header lists the gates and their logs. What each gate means:
 
+- **Gate 0**: the checks of `lint.yaml`, before the push. `air format --check` on the changed `.R` files, `lintr` on their changed lines (`.claude/scripts/lint-changed.R`), and a new `changelog/{type}-{slug}.md` with no `NEWS.md` change. A lint or a missing entry → BLOCK. Fix formatting with `air format <files>`.
 - **Gate 1**: NAMESPACE and `man/` are byte-identical before and after `devtools::document()`. A change means the builder did not run `document()` → BLOCK.
 - **Gate 2** (only with `--tests`): `devtools::test()`, the whole suite. A failed test → BLOCK. Run it once per change, on the tree you will push.
 - **Gates 4 and 5**: `R CMD build`, then `R CMD check --as-cran --no-manual --no-tests`. They run only when the change touches `man/`, `NAMESPACE`, `DESCRIPTION`, `vignettes/`, `inst/` or `_pkgdown.yml`, or with `--check`. An ERROR or WARNING → BLOCK.
