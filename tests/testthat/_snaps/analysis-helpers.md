@@ -95,6 +95,7 @@
       Warning:
       ! 2 cells have fewer than 30 unweighted observations. Estimates in these cells may be unreliable for public reporting (AAPOR guidance).
     Output
+      # A <survey_means> [2 × 5]
       # A tibble: 2 x 5
         grp     mean ci_low ci_high     n
         <chr>  <dbl>  <dbl>   <dbl> <int>

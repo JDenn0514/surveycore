@@ -234,3 +234,13 @@
   }
 }
 # nocov end
+
+# `S7::method(print, cls) <- fn` runs `print <- S7::`method<-`(print, ...)`,
+# which leaves a placeholder named `print` in this namespace. When R loads
+# the namespace, it registers each `S3method(print, ...)` entry in the S3
+# table of the environment where it finds `print`. With the placeholder
+# there, that is surveycore's own table, and `print()` called by a user never
+# finds the methods (issue #380). S7_on_build() removes the placeholders. It
+# must run at the top level, after every `S7::method() <-` call; R/zzz.R is
+# the last file in the collation order.
+S7::S7_on_build()
