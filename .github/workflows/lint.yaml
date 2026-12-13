@@ -5,7 +5,10 @@
 #   - air checks each changed file whole (formatting is a property of the
 #     file). A PR that changes a file air would reformat must reformat it.
 #   - lintr lints each changed file but reports only the lints on lines this
-#     PR adds or changes, so older lints in the same file do not fail it.
+#     PR adds or changes, so older lints in the same file do not fail it
+#     (.claude/scripts/lint-changed.R).
+# Gate 0 of .claude/scripts/run-gates.sh runs the air, lintr and changelog
+# checks before the push. Change both places together.
 # The conventions job checks the base branch, the head branch prefix and
 # the PR title against .claude/rules/github-strategy.md.
 on:
@@ -138,42 +141,11 @@ jobs:
           needs: lint
 
       - name: lintr on changed lines
+        # Gate 0 of .claude/scripts/run-gates.sh runs the same script.
         if: steps.changed.outputs.any == 'true'
         env:
           BASE: ${{ github.base_ref }}
-        shell: Rscript {0}
         run: |
-          files <- readLines(file.path(Sys.getenv("RUNNER_TEMP"), "changed.txt"))
-          range <- paste0("origin/", Sys.getenv("BASE"), "...HEAD")
-
-          # Line numbers each file adds or changes, read from the hunk
-          # headers of a zero-context diff: "@@ -a,b +start,count @@".
-          changed_lines <- function(f) {
-            hunks <- grep(
-              "^@@",
-              system2("git", c("diff", "-U0", range, "--", f), stdout = TRUE),
-              value = TRUE
-            )
-            m <- regmatches(hunks, regexec("\\+([0-9]+)(,([0-9]+))?", hunks))
-            unlist(lapply(m, function(x) {
-              start <- as.integer(x[[2]])
-              count <- if (nzchar(x[[4]])) as.integer(x[[4]]) else 1L
-              if (count == 0L) integer(0) else seq(start, length.out = count)
-            }))
-          }
-
-          n_bad <- 0L
-          for (f in files) {
-            keep <- changed_lines(f)
-            lints <- lintr::lint(f)
-            lints <- Filter(function(l) l$line_number %in% keep, lints)
-            for (l in lints) {
-              cat(sprintf(
-                "::error file=%s,line=%d,col=%d::[%s] %s\n",
-                f, l$line_number, l$column_number, l$linter, l$message
-              ))
-            }
-            n_bad <- n_bad + length(lints)
-          }
-          cat(sprintf("%d lint(s) on changed lines.\n", n_bad))
-          if (n_bad > 0L) quit(status = 1L)
+          base=$(git merge-base "origin/$BASE" HEAD)
+          xargs -d '\n' Rscript .claude/scripts/lint-changed.R "$base" \
+            < "$RUNNER_TEMP/changed.txt"

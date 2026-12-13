@@ -8,7 +8,9 @@ Checks enforce most of the style. Read a failing check; do not restate it.
   `plans/error-messages.md`, no bare `stop()`, no `@importFrom` or
   `globalVariables()`, no string class tests, no `describe()`.
 - `.github/workflows/lint.yaml`: `air format --check` and `lintr` (the
-  repo `.lintr`) on the files a PR changes. `air` is a CLI here
+  repo `.lintr`) on the files a PR changes. Gate 0 of
+  `.claude/scripts/run-gates.sh` runs the same checks before the push.
+  `air` is a CLI here
   (`air format <files>`), not an R package. Keep reformat-only commits
   apart from functional changes.
 
