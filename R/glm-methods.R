@@ -486,11 +486,15 @@ update.survey_glm_fit <- function(object, formula., ...) {
   # would be this function's frame, not the user's frame where 'design' lives.
   call <- getCall.survey_glm_fit(object)
   if (is.null(call)) {
+    # The error names update() explicitly. rlang reads the default call off
+    # the frame stack, and an S4 generic for update() (Matrix's, once survey
+    # is attached) on R-devel r91071 and later leaves it with no call at all.
     cli::cli_abort(
       c(
         "x" = "Cannot update {.cls survey_glm_fit}: {.field @call} is NULL.",
         "v" = "Refit the model to restore {.fn update} support."
       ),
+      call = rlang::call2("update"),
       class = "surveycore_error_update_no_call"
     )
   }
