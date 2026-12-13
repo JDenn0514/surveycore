@@ -683,6 +683,23 @@ test_that("update() with @call = NULL errors with surveycore_error_update_no_cal
   expect_snapshot(error = TRUE, update(fit_no_call))
 })
 
+test_that("update() with @call = NULL names update() under an S4 generic", {
+  # library(survey) attaches Matrix, whose S4 generic for update() masks
+  # stats::update() for the rest of the test process. R-devel r91071 defines
+  # .Generic in that generic's frame, so rlang skipped it and the header
+  # read "Error:". The block binds the generic locally to reach that route.
+  skip_if_not_installed("survey")
+  requireNamespace("survey", quietly = TRUE)
+  update <- methods::getGeneric("update", where = asNamespace("Matrix"))
+  fit_no_call <- .fit_gaussian()
+  fit_no_call@call <- NULL
+  cnd <- expect_error(
+    update(fit_no_call),
+    class = "surveycore_error_update_no_call"
+  )
+  expect_identical(cnd$call, quote(update()))
+})
+
 # ---------------------------------------------------------------------------
 # Rounding below zero on the vcov diagonal
 # ---------------------------------------------------------------------------
