@@ -701,6 +701,65 @@ test_that("update() with @call = NULL names update() under an S4 generic", {
 })
 
 # ---------------------------------------------------------------------------
+# update() with a new formula (issue #396)
+# ---------------------------------------------------------------------------
+
+.term_labels <- function(fit) {
+  attr(stats::terms(stats::formula(fit)), "term.labels")
+}
+
+test_that("update(fit, . ~ . - x) refits on the same design with the new terms", {
+  d <- .glm_taylor()
+  fit <- survey_glm(d, y1 ~ y2 + y3)
+  fit_new <- update(fit, . ~ . - y3)
+  expect_true(S7::S7_inherits(fit_new, survey_glm_fit))
+  expect_identical(.term_labels(fit_new), "y2")
+  expect_equal(
+    stats::coef(fit_new),
+    stats::coef(survey_glm(d, y1 ~ y2)),
+    tolerance = 1e-10
+  )
+})
+
+test_that("update(fit, formula = ) matches formula. and replaces the formula", {
+  d <- .glm_taylor()
+  fit <- survey_glm(design = d, formula = y1 ~ y2 + y3)
+  fit_new <- update(fit, formula = y1 ~ y2)
+  expect_identical(.term_labels(fit_new), "y2")
+})
+
+test_that("update() with a new formula replaces response and predictors", {
+  d <- .glm_taylor()
+  fit <- survey_glm(d, response = "y1", predictors = c("y2", "y3"))
+  fit_new <- update(fit, . ~ . - y3)
+  expect_identical(.term_labels(fit_new), "y2")
+  expect_null(fit_new@call$response)
+  expect_null(fit_new@call$predictors)
+  expect_equal(
+    stats::coef(fit_new),
+    stats::coef(survey_glm(d, y1 ~ y2)),
+    tolerance = 1e-10
+  )
+})
+
+test_that("update() without a formula keeps response and predictors", {
+  d <- .glm_taylor()
+  fit <- survey_glm(d, response = "y1", predictors = c("y2", "y3"))
+  fit_new <- update(fit, family = stats::gaussian())
+  expect_identical(fit_new@call$response, "y1")
+  expect_identical(.term_labels(fit_new), c("y2", "y3"))
+})
+
+test_that("update() with a new formula and predictors = errors with a formula conflict", {
+  d <- .glm_taylor()
+  fit <- survey_glm(d, y1 ~ y2 + y3)
+  expect_error(
+    update(fit, . ~ . - y3, predictors = "y2"),
+    class = "surveycore_error_formula_conflict"
+  )
+})
+
+# ---------------------------------------------------------------------------
 # Rounding below zero on the vcov diagonal
 # ---------------------------------------------------------------------------
 
