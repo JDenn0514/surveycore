@@ -78,6 +78,7 @@
     Code
       res
     Output
+      # A <survey_means> [2 × 5]
       # A tibble: 2 x 5
         .survey  mean ci_low ci_high     n
         <chr>   <dbl>  <dbl>   <dbl> <int>

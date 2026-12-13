@@ -81,6 +81,7 @@
     Message
       ! 1 cell has fewer than 201 unweighted observations. Estimates in these cells may be unreliable for public reporting (AAPOR guidance).
     Output
+      # A <survey_covariance> [1 × 6]
       # A tibble: 1 x 6
         var1  var2  covariance ci_low ci_high     n
         <fct> <fct>      <dbl>  <dbl>   <dbl> <int>
@@ -100,6 +101,7 @@
       ! Dropped non-numeric variable from `x`: group.
       i `get_covariance()` requires numeric variables.
     Output
+      # A <survey_covariance> [1 × 6]
       # A tibble: 1 x 6
         var1  var2  covariance ci_low ci_high     n
         <fct> <fct>      <dbl>  <dbl>   <dbl> <int>
@@ -118,6 +120,7 @@
     Message
       ! Pair (y1, allna) is all-`NA` on the active domain. Returning `NaN` with `n = 0`.
     Output
+      # A <survey_covariance> [1 × 6]
       # A tibble: 1 x 6
         var1  var2  covariance ci_low ci_high     n
         <fct> <fct>      <dbl>  <dbl>   <dbl> <int>
@@ -136,6 +139,7 @@
     Message
       ! Pair (y1, one) has 1 pairwise-complete observation in the active domain; covariance requires at least 2. Returning `NaN`.
     Output
+      # A <survey_covariance> [1 × 6]
       # A tibble: 1 x 6
         var1  var2  covariance ci_low ci_high     n
         <fct> <fct>      <dbl>  <dbl>   <dbl> <int>

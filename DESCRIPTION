@@ -35,7 +35,7 @@ Roxygen: list(markdown = TRUE)
 Depends:
     R (>= 4.3.0)
 Imports:
-    S7 (>= 0.1.0),
+    S7 (>= 1.0.0),
     rlang (>= 1.0.0),
     tidyselect (>= 1.2.0),
     cli (>= 3.6.0),
