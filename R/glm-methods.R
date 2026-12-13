@@ -500,7 +500,12 @@ update.survey_glm_fit <- function(object, formula., ...) {
   }
   extras <- match.call(expand.dots = FALSE)$...
   if (!missing(formula.)) {
-    call[[2L]] <- stats::update.formula(stats::formula(object), formula.)
+    # Write the formula by name: position 2 of the call is the design.
+    # The new formula replaces response/predictors, which survey_glm()
+    # refuses next to a formula. Extras below may add them back.
+    call$formula <- stats::update.formula(stats::formula(object), formula.)
+    call$response <- NULL
+    call$predictors <- NULL
   }
   if (length(extras)) {
     existing <- !is.na(match(names(extras), names(call)))
