@@ -1,6 +1,6 @@
 ---
 name: pipeline-simplified
-description: Default workflow for any surveycore change without a statistical decision in it. Runs planner-lite → builder → leader gates → reviewer → leader ships with commit-and-pr, with no spec review and no comprehension. The reviewer is the quality gate. Escalates to pipeline-spec on repeated BLOCK or scope creep. Offered to the user at request start.
+description: Runs only when the user asks for it ("simplified pipeline", "use pipeline-simplified"). Takes one surveycore change through planner-lite → builder → leader gates → reviewer → leader ships with commit-and-pr, with no spec review and no comprehension. Without that request, a change uses direct work with r-implement (.claude/rules/github-strategy.md).
 ---
 
 # Skill: pipeline-simplified
@@ -9,43 +9,16 @@ Take a change from NEW to DONE in one PR: planner-lite → builder → leader
 gates → reviewer → leader ships. You are the leader: you run the gates, you
 ship, and you talk to the user.
 
-## Smallness criteria
+## When it runs
 
-Simplified is the default for any change without a statistical decision in
-it. A statistical decision is a choice about an estimator, a variance
-formula, linearization, degrees of freedom, a default that moves a published
-number, or a method from an attached paper. A change that carries one uses
-direct work plus one review pass (`.claude/rules/github-strategy.md`). The
-full pipeline, `pipeline-spec` then `pipeline-ship`, runs only when the user
-asks for it.
+Only when the user asks for it. `.claude/rules/github-strategy.md` routes
+every other change to direct work with `r-implement`, and a statistical
+change to direct work plus one review pass. Offer this skill only when one
+PR would pass about 700 hand-written lines. Then ask once, and accept a no.
 
-### Simplified fits
-
-- Bug fixes in one area that change no estimate.
-- A new argument with a safe default, a new error or warning class.
-- Test additions, roxygen and `@examples` fixes, docs, vignettes.
-- `DESCRIPTION`, `_pkgdown.yml`, `.Rbuildignore`, lint and CI config.
-- Refactors that leave every result identical.
-
-### Direct work plus one review pass
-
-- A new or changed estimator, variance or linearization formula.
-- A changed default that moves a standard error or point estimate.
-- Any change built from a paper, PDF or reference implementation.
-- A new exported function whose correct behaviour is still undecided.
-
-## Offer protocol
-
-Ask the user with AskUserQuestion:
-
-> This change carries no statistical decision. Use the simplified workflow?
->
-> - **Simplified**: planner-lite → builder → leader gates → reviewer → ship.
-> - **Direct plus review**: direct work, then one opus review pass.
-> - **Full**: pipeline-spec → pipeline-ship, with spec review.
-
-When it is not clear whether the change carries a statistical decision, offer
-Direct plus review as the default.
+The run must carry no statistical decision: a choice about an estimator, a
+variance formula, linearization, degrees of freedom, a default that moves a
+published number, or a method from an attached paper.
 
 ## Preconditions
 

@@ -30,18 +30,22 @@ do not restate it.
 
 ## Which workflow
 
+- The default for any change and any CI failure: direct work with the
+  `r-implement` skill. Offer a pipeline only where a line below says to.
 - A statistical change: direct work plus one review pass (below). A
   statistical change makes a choice about an estimator, a variance formula,
   linearization, degrees of freedom, a default that moves a published
   number, or a method from a paper.
-- Any other change: the `pipeline-simplified` skill.
-- A small direct fix or a CI failure: the `r-implement` skill.
+- `pipeline-simplified` runs only when the user asks for it. Offer it when
+  one PR would pass about 700 hand-written lines.
 - The full pipeline (`pipeline-spec`, then `pipeline-ship`) runs only when
   the user asks for it. Offer it when a paper is attached or the correct
   behaviour is still undecided.
 
-The evidence for this split is section 13 of
-`plans/agent-text-ablation.md`.
+The evidence for this split is sections 12 and 13 of
+`plans/agent-text-ablation.md`. On #399, direct work passed the same probe
+as the full pipeline at 8% of its cost, and one review pass found the one
+defect that the pipeline avoided. `pipeline-simplified` was not measured.
 
 ## Direct work plus one review pass
 
@@ -56,7 +60,9 @@ The evidence for this split is section 13 of
    behaviour that the change breaks. Check `NA`, `Inf` and zero weights,
    empty domains and single-level groups. Show each defect with R code you
    ran and its output. Do not report style. Do not edit package files."
-   Do not give it your own conclusions.
+   Do not give it your own conclusions. This review agent is an exception
+   to the global rule against subagents for review: run rv01 in section 13
+   found a defect this way.
 4. Run each reported defect again yourself. Fix each confirmed defect and
    add a test for it.
 5. Run `.claude/scripts/run-gates.sh <log-dir> --tests`, then ship with

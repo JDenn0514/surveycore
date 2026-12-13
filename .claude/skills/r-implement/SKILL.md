@@ -1,10 +1,12 @@
 ---
 name: r-implement
 description: >
-  Fixes a surveycore CI failure after a commit-and-pr "CI Failure — Handoff
-  to r-implement" block, or makes a small direct code fix that has no spec.
-  Trigger on "CI is failing", "fix the CI failure", or a small fix the user
-  asks for outside the pipeline skills.
+  The default way to make a surveycore code change: direct work in this
+  session, with no planner or builder agent. Also fixes a CI failure after a commit-and-pr
+  "CI Failure — Handoff to r-implement" block. Trigger on a bug fix, a new
+  argument, error class, test, doc or refactor the user asks for, on "CI is
+  failing" or "fix the CI failure". A statistical change adds one review
+  pass (.claude/rules/github-strategy.md).
 ---
 
 # r-implement
@@ -13,9 +15,8 @@ Pick the mode first.
 
 - **CI fix**: the user gives a "CI Failure — Handoff to r-implement" block,
   or says CI is failing.
-- **Direct fix**: a small fix in one or two functions, with no spec. A
-  change with new behaviour to decide goes to `pipeline-simplified` or
-  `pipeline-spec`.
+- **Direct change**: any other change. A statistical change also follows
+  "Direct work plus one review pass" in `.claude/rules/github-strategy.md`.
 
 ## CI fix
 
@@ -30,14 +31,20 @@ Pick the mode first.
 5. When it passes, tell the user: "Fixed. Re-invoke `/commit-and-pr`. It
    pushes the fix and resumes CI monitoring."
 
-## Direct fix
+## Direct change
 
 1. Run `git branch --show-current`. On `main` or `develop`, propose a
-   `fix/` branch from `develop` and wait for a yes.
-2. Write a failing test that shows the defect. Run it and make sure it
-   fails for the right reason.
-3. Fix the code. Run the test, then its whole test file.
-4. Run `Rscript -e 'devtools::document()'` after a roxygen change.
-5. Before you hand off, run `Rscript -e "devtools::test()"`. Apply the
-   3-attempt stop rule above.
-6. Tell the user to run `/commit-and-pr`.
+   branch from `develop` with a prefix from
+   `.claude/rules/github-strategy.md`, and wait for a yes.
+2. When the request leaves a behaviour choice open, ask the user. Record
+   the answer in the changelog entry.
+3. For a bug, write a failing test that shows the defect first. Run it and
+   make sure it fails for the right reason.
+4. Make the change and its tests. Run the changed test files, then the fast
+   loop (`Rscript .claude/scripts/test-fast.R`).
+5. Run `Rscript -e 'devtools::document()'` after a roxygen change.
+6. Write `changelog/{type}-{slug}.md`. Put the release note there, not in
+   `NEWS.md`.
+7. Run `bash .claude/scripts/run-gates.sh <log-dir> --tests`, with the
+   log directory in the scratchpad. Apply the 3-attempt stop rule above.
+8. Tell the user to run `/commit-and-pr`.

@@ -19,14 +19,9 @@ including its PR map, is reviewed and frozen; `pipeline-ship` starts there.
 
 ## When to use
 
-The full pipeline is for a change that carries a statistical decision:
-
-- a new estimator or variance formulation;
-- a change to numerical behaviour, such as a default that moves a published
-  standard error;
-- a method taken from a paper or from another package.
-
-Route every other change to `pipeline-simplified`.
+Only when the user asks for it. Offer it when a paper is attached or the
+correct behaviour is still undecided. `.claude/rules/github-strategy.md`
+says which workflow every other change uses.
 
 ## Preconditions
 
