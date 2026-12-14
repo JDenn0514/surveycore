@@ -216,6 +216,37 @@ How the plan was made:
 `build-summary.R`) rebuilds this section and `test-plan.csv`, and adds the
 plan columns to `cells.csv`.
 
+### Test layout for phase 2
+
+- Oracle tests (the "needs a test" list below) assert against `survey` and
+  run everywhere: no `skip_on_cran()`.
+- Fast-loop golden tests: the cells in §Fast-loop golden cells, about one
+  per function per route (`golden_fast` in `cells.csv`). They run in
+  `.claude/scripts/test-fast.R`.
+- Full golden sweep: every other cell in §Golden combinations, in files
+  with a file-level `skip_on_cran()`. They still run in `devtools::test()`
+  and in CI.
+- Each file builds each paired design once. One block per family calls an
+  analysis twice on the same design, and once on a fresh copy, and asserts
+  the three results are identical. That catches hidden state that a
+  speed-up (a cache on the design, for example) might add.
+
+Measured cost (`scripts/timing.R`, one R process, on the machine that made this inventory):
+
+| Step | Time |
+|---|---|
+| Build all 41 paired designs (surveycore and survey sides) | 2 s |
+| `get_means()`, 164 cells (41 designs × whole, domain, 1 and 2 groups) | 2.6 s surveycore (16 ms a cell), 2.5 s survey |
+| `get_quantiles()`, the same 164 cells | 5.9 s surveycore (36 ms a cell), 4.6 s survey |
+
+At 15 to 40 ms a cell, the about 6,000 descriptive cells of the golden
+sweep take 1.5 to 4 minutes of surveycore time in one process. The 1,936
+oracle cells take 1 to 2.5 minutes, both sides together. The
+model families were not timed: a `survey_glm()` call on a replicate design
+refits once per replicate, so expect those cells to cost several times
+more. `devtools::test()` spreads files over its workers, so the wall-clock
+cost is smaller when the sweep is split over several files.
+
 <!-- plan:start -->
 ### Counts
 
@@ -527,6 +558,29 @@ Per function: the cells a golden-value test should store. `Ready` cells agree wi
 | `get_totals` | 535 | 39 | 18 | 78 | R1 R2 R3 R4 R5 R6 | dom_col dom_dropstrata dom_filter dom_lonely dom_one grp_dom grp_si... | allvar conf90 default factor popsize character constant factor_unus... |
 | `get_variance` | 420 | 45 | 0 | 97 | R1 R2 R3 R4 R5 R6 | dom_col dom_dropstrata dom_filter dom_lonely dom_one grp_dom grp_si... | default conf90 constant labelled na_group na_rm_F na_rm_T small_n |
 | `survey_glm` | 4 | 699 | 304 | 1 | R1 R2 R3 R4 R5 R6 | dom_col dom_dropstrata dom_filter dom_lonely dom_one grp_dom grp_si... | default na_x na_y poisson quasipoisson binom_interact binomial quas... |
+
+### Fast-loop golden cells
+
+One golden cell per function per route (`golden_fast` in `cells.csv`): these golden tests run in `.claude/scripts/test-fast.R`. Each entry is `design / subset / variant`; `(core)` marks a cell where only the estimate, SE and CI can be stored before the fix. A dash means no cell on that route can be stored yet.
+
+| Function | R1 | R2 | R3 | R4 | R5 | R6 |
+|---|---|---|---|---|---|---|
+| `anova.survey_glm_fit` | T_sc / whole / anova_method | - | R_BRR_mse / whole / anova_method | TP_approx / whole / anova_method | - | NP_boot / whole / anova_method (core) |
+| `coef/vcov/confint` | T_sc / whole / means | CAL_lin / whole / means | R_JK1_mse / whole / means | TP_full / whole / means | NP_wt / whole / means | NP_JK1 / whole / means |
+| `get_anova` | T_sc / whole / fit_form | CAL_lin / whole / constant (core) | R_JK1_mse / whole / LRT_Chisq | TP_full / whole / LRT_Chisq | NP_wt / whole / LRT_Chisq | NP_JK1 / whole / LRT_Chisq |
+| `get_corr` | T_sc / whole / constant | CAL_lin / whole / constant | R_JK1_mse / whole / constant | - | NP_wt / whole / constant | NP_JK1 / dom_one / default |
+| `get_covariance` | T_sc / whole / default | CAL_lin / whole / constant | R_JK1_mse / whole / default | TP_approx / grp_dom / default | NP_wt / whole / default | NP_JK1 / whole / default |
+| `get_diffs` | T_sc / whole / default (core) | CAL_lin / dom_one / default (core) | R_JK1_mse / whole / default (core) | TP_full / whole / default (core) | NP_wt / dom_one / default (core) | NP_JK1 / dom_one / default (core) |
+| `get_effective_n` | T_sc / whole / default | CAL_lin / whole / default | R_JK1_mse / whole / default | TP_full / whole / default | NP_wt / whole / default | NP_JK1 / whole / default |
+| `get_freqs` | T_sc / whole / default | CAL_lin / whole / default | R_JK1_mse / whole / default | TP_full / whole / default | NP_wt / whole / default | NP_JK1 / whole / default |
+| `get_means` | T_sc / whole / default | CAL_lin / whole / default | R_JK1_mse / whole / default | TP_full / whole / default | NP_wt / whole / default | NP_JK1 / whole / default |
+| `get_pairwise` | T_sc / whole / bonferroni | CAL_post / grp2 / default | R_JK1_mse / whole / bonferroni | TP_full / whole / bonferroni | - | - |
+| `get_quantiles` | T_sc / whole / default | CAL_lin / whole / default | R_JK1_mse / whole / default | TP_full / whole / default | NP_wt / whole / constant | - |
+| `get_ratios` | T_sc / whole / default | CAL_lin / whole / default | R_JK1_mse / whole / default | TP_full / whole / default | NP_wt / whole / default | NP_JK1 / whole / default |
+| `get_t_test` | T_sc / whole / default | CAL_post / grp_dom / default | R_JK1_mse / whole / default | TP_full / whole / default (core) | - | - |
+| `get_totals` | T_sc / whole / default | CAL_lin / whole / default | R_JK1_mse / whole / default | TP_full / whole / default | NP_wt / whole / default | NP_JK1 / whole / default |
+| `get_variance` | T_sc / whole / default | CAL_lin / whole / constant | R_JK1_mse / whole / default | TP_approx / grp_dom / default | NP_wt / whole / default | NP_JK1 / whole / default |
+| `survey_glm` | T_sc / whole / default (core) | CAL_post / whole / binom_interact (core) | R_JK1_mse / whole / default (core) | TP_full / whole / default (core) | NP_wt / whole / constant (core) | NP_JK1 / dom_one / default (core) |
 <!-- plan:end -->
 
 ## Design, subset and edge keys

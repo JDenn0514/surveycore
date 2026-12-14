@@ -283,6 +283,27 @@ KIND_ORDER <- c(SE = 1, FN = 2, OPT = 3, EDGE = 4, METH = 5)
 plan <- plan[order(KIND_ORDER[plan$kind], plan$id), ]
 utils::write.csv(plan, file.path(root, "test-plan.csv"), row.names = FALSE)
 
+# Fast-loop golden subset: one cell per function per route, for the golden
+# tests that run in .claude/scripts/test-fast.R. Prefer the representative
+# design, the whole sample, the default variant, and a ready cell; else a
+# cell whose core outputs agree.
+fast_rank <- with(
+  cells,
+  (!is_rep) *
+    8 +
+    (subset != "whole") * 4 +
+    (!(variant %in% c("default", "means"))) * 2 +
+    (!golden_ok) * 1 +
+    (!golden_ok & !golden_core) * 16 +
+    nzchar(lonely) * 32
+)
+cells$golden_fast <- FALSE
+cand <- which(cells$group != "excluded" & (cells$golden_ok | cells$golden_core))
+for (key in unique(paste(cells$fun[cand], cells$route[cand]))) {
+  idx <- cand[paste(cells$fun[cand], cells$route[cand]) == key]
+  cells$golden_fast[idx[which.min(fast_rank[idx])]] <- TRUE
+}
+
 # The plan columns go back into cells.csv (build-summary.R rewrites the
 # file without them, so run this script after it).
 keep <- setdiff(names(cells), c("is_rep", "fkey", "plan"))
@@ -464,6 +485,46 @@ for (f in names(gf)) {
       )
     )
   )
+}
+
+# The fast-loop golden cells, one per function and route.
+fc <- cells[cells$golden_fast, ]
+md <- c(
+  md,
+  "",
+  "### Fast-loop golden cells",
+  "",
+  paste0(
+    "One golden cell per function per route (`golden_fast` in ",
+    "`cells.csv`): these golden tests run in `.claude/scripts/test-fast.R`. ",
+    "Each entry is `design / subset / variant`; `(core)` marks a cell ",
+    "where only the estimate, SE and CI can be stored before the fix. A ",
+    "dash means no cell on that route can be stored yet."
+  ),
+  "",
+  "| Function | R1 | R2 | R3 | R4 | R5 | R6 |",
+  "|---|---|---|---|---|---|---|"
+)
+for (f in sort(unique(cells$fun[cells$group != "excluded"]))) {
+  ent <- vapply(
+    names(ROUTE_NAME),
+    function(r) {
+      x <- fc[fc$fun == f & fc$route == r, ]
+      if (!nrow(x)) {
+        return("-")
+      }
+      paste0(
+        x$design[1],
+        " / ",
+        x$subset[1],
+        " / ",
+        x$variant[1],
+        if (!x$golden_ok[1]) " (core)" else ""
+      )
+    },
+    ""
+  )
+  md <- c(md, paste0("| `", f, "` | ", paste(ent, collapse = " | "), " |"))
 }
 
 doc <- file.path("plans", "survey-parity.md")
