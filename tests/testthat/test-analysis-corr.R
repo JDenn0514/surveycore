@@ -1993,10 +1993,11 @@ test_that("get_corr() nonprob full-sample SE matches survey", {
 # and so does get_corr().
 # ---------------------------------------------------------------------------
 
-test_that("get_corr() calibrated Pearson SE matches survey [oracle]", {
-  skip_if_not_installed("survey")
+# survey::calibrate(calfun = "raking") needs MASS, which CI may lack, so
+# raking runs in its own block; the other two run here.
+.cal_corr_oracle <- function(kinds) {
   df <- make_calibrated_frame()
-  for (kind in c("linear", "poststrat", "raking")) {
+  for (kind in kinds) {
     subs <- calibrated_subsets(make_calibrated_pair(df, kind))
     for (nm in names(subs)) {
       s <- subs[[nm]]
@@ -2034,6 +2035,17 @@ test_that("get_corr() calibrated Pearson SE matches survey [oracle]", {
       )
     }
   }
+}
+
+test_that("get_corr() calibrated Pearson SE matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  .cal_corr_oracle(c("linear", "poststrat"))
+})
+
+test_that("get_corr() raked Pearson SE matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  skip_if_not_installed("MASS")
+  .cal_corr_oracle("raking")
 })
 
 test_that("get_corr() calibrated na.rm = FALSE with an NA returns NA", {

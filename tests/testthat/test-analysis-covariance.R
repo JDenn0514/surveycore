@@ -1458,10 +1458,11 @@ test_that("get_covariance() nonprob full-sample SE matches svyvar()", {
 # its influence on the calibration variables, and so does get_covariance().
 # ---------------------------------------------------------------------------
 
-test_that("get_covariance() calibrated SE matches svyvar() [oracle]", {
-  skip_if_not_installed("survey")
+# survey::calibrate(calfun = "raking") needs MASS, which CI may lack, so
+# raking runs in its own block; the other two run here.
+.cal_covariance_oracle <- function(kinds) {
   df <- make_calibrated_frame()
-  for (kind in c("linear", "poststrat", "raking")) {
+  for (kind in kinds) {
     subs <- calibrated_subsets(make_calibrated_pair(df, kind))
     for (nm in names(subs)) {
       s <- subs[[nm]]
@@ -1502,4 +1503,15 @@ test_that("get_covariance() calibrated SE matches svyvar() [oracle]", {
       )
     }
   }
+}
+
+test_that("get_covariance() calibrated SE matches svyvar() [oracle]", {
+  skip_if_not_installed("survey")
+  .cal_covariance_oracle(c("linear", "poststrat"))
+})
+
+test_that("get_covariance() raked SE matches svyvar() [oracle]", {
+  skip_if_not_installed("survey")
+  skip_if_not_installed("MASS")
+  .cal_covariance_oracle("raking")
 })

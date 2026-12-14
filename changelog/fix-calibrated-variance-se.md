@@ -57,7 +57,9 @@ projection as the mean path (`.maybe_apply_calibration()`).
   `tests/testthat/test-analysis-covariance.R`,
   `tests/testthat/test-analysis-corr.R` — one oracle block each against
   `svyvar()`: three calibrations by three subsets, asserting the estimate,
-  the SE and both interval bounds. `test-analysis-corr.R` also pins that
+  the SE and both interval bounds. Raking runs in its own block with
+  `skip_if_not_installed("MASS")`, because `survey`'s raking needs MASS and
+  the CI library lacks it. `test-analysis-corr.R` also pins that
   `na.rm = FALSE` with an `NA` returns `NA` on a calibrated design.
 - `tests/testthat/fixtures/analysis-cell-golden.rds` — the entries
   `variance/cal`, `variance/cal_dom`, `covariance/cal` and
