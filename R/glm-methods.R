@@ -414,9 +414,13 @@ deviance.survey_glm_fit <- function(object, ...) {
 # 5.14  df.residual.survey_glm_fit
 # ===========================================================================
 
+# The design residual df, degf - p + 1, as survey::svyglm() stores it and as
+# summary() and confint() use it (#455). It is clamped at 1, as there: a fit
+# with degf - p + 1 <= 0 warns surveycore_warning_insufficient_df at fit
+# time. @df_residual keeps the classical n - p for the deviance display.
 #' @exportS3Method
 df.residual.survey_glm_fit <- function(object, ...) {
-  object@df_residual
+  max(1, object@degf - (length(object@coefficients) - 1L))
 }
 
 

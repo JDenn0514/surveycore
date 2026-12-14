@@ -65,7 +65,9 @@ t-statistics and confidence intervals; those are computed as
 \item{df_null}{Classical null df (\code{fit$df.null} from \code{stats::glm()}).}
 
 \item{df_residual}{Classical residual df (\code{fit$df.residual}, i.e. \code{n - p}).
-Used for the deviance display; \strong{not} the design-based residual df.}
+Used for the deviance display; \strong{not} the design-based residual df.
+\code{df.residual()} on the fit returns the design-based residual df,
+\code{degf - (p - 1)}, the value \code{survey::svyglm()} stores, clamped at 1.}
 
 \item{converged}{Logical; whether IRLS converged.}
 

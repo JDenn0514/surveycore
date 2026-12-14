@@ -493,9 +493,46 @@ test_that("deviance() returns object@deviance", {
 # Item 28: df.residual()
 # ---------------------------------------------------------------------------
 
-test_that("df.residual() returns object@df_residual", {
+test_that("df.residual() returns the design residual df (#455)", {
   fit <- .fit_gaussian()
-  expect_identical(df.residual(fit), fit@df_residual)
+  p <- length(coef(fit))
+  expect_identical(df.residual(fit), fit@degf - (p - 1))
+  # The design df, not the classical n - p of the inner glm.
+  expect_false(identical(df.residual(fit), fit@df_residual))
+})
+
+test_that("df.residual() agrees with the df summary() and confint() use", {
+  fit <- .fit_gaussian()
+  ct <- summary(fit)$coefficients
+  p_from_df <- 2 * stats::pt(-abs(ct[, "t value"]), df = df.residual(fit))
+  expect_equal(unname(ct[, "Pr(>|t|)"]), unname(p_from_df), tolerance = 1e-12)
+  q <- stats::qt(0.975, df = df.residual(fit))
+  se <- sqrt(diag(vcov(fit)))
+  expect_equal(
+    unname(confint(fit)[, 2L]),
+    unname(coef(fit) + q * se),
+    tolerance = 1e-12
+  )
+})
+
+test_that("df.residual() is clamped at 1 when degf - p + 1 <= 0", {
+  # 2 strata of 2 PSUs: degf = 2. Four coefficients give 2 - 3 = -1.
+  df <- data.frame(
+    psu = rep(1:4, each = 5L),
+    strata = rep(1:2, each = 10L),
+    wt = rep(c(1, 2), 10L),
+    y1 = seq_len(20L) + rep(c(0.3, -0.2, 0.7, 0.1), 5L),
+    x1 = rep(c(1, 4, 2, 8, 3), 4L),
+    x2 = rep(c(5, 1, 3), length.out = 20L),
+    x3 = (1:20)^2
+  )
+  d <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+  expect_warning(
+    fit <- survey_glm(d, y1 ~ x1 + x2 + x3),
+    class = "surveycore_warning_insufficient_df"
+  )
+  expect_identical(fit@degf, 2)
+  expect_identical(df.residual(fit), 1)
 })
 
 # ---------------------------------------------------------------------------
