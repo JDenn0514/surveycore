@@ -25,9 +25,9 @@ test_that("get_means() matches survey::svymean() for uniform-weight SRS design",
   sc_mean <- get_means(sc, y, variance = c("se", "ci"))
   sv_mean <- survey::svymean(~y, sv, na.rm = TRUE)
 
-  expect_equal(sc_mean$mean,    coef(sv_mean)[["y"]], tolerance = 1e-10)
-  expect_equal(sc_mean$se,      as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
-  expect_equal(sc_mean$ci_low,  confint(sv_mean)[1], tolerance = 1e-6)
+  expect_equal(sc_mean$mean, coef(sv_mean)[["y"]], tolerance = 1e-10)
+  expect_equal(sc_mean$se, as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
+  expect_equal(sc_mean$ci_low, confint(sv_mean)[1], tolerance = 1e-6)
   expect_equal(sc_mean$ci_high, confint(sv_mean)[2], tolerance = 1e-6)
 })
 
@@ -42,7 +42,11 @@ test_that("get_means() SRS design: non-uniform weights match survey::svymean() [
   sv_mean <- survey::svymean(~y, sv)
 
   expect_equal(sc_mean$mean[[1L]], as.numeric(coef(sv_mean)), tolerance = 1e-10)
-  expect_equal(sc_mean$se[[1L]], as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
+  expect_equal(
+    sc_mean$se[[1L]],
+    as.numeric(survey::SE(sv_mean)),
+    tolerance = 1e-8
+  )
 })
 
 # ---------------------------------------------------------------------------
@@ -57,9 +61,9 @@ test_that("get_means() SRS design: unweighted uniform weights match survey::svym
   sv <- survey::svydesign(ids = ~1, weights = ~w, data = df)
   sc_mean <- get_means(sc, y, variance = c("se", "ci"))
   sv_mean <- survey::svymean(~y, sv, na.rm = TRUE)
-  expect_equal(sc_mean$mean,    coef(sv_mean)[["y"]], tolerance = 1e-10)
-  expect_equal(sc_mean$se,      as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
-  expect_equal(sc_mean$ci_low,  confint(sv_mean)[1], tolerance = 1e-6)
+  expect_equal(sc_mean$mean, coef(sv_mean)[["y"]], tolerance = 1e-10)
+  expect_equal(sc_mean$se, as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
+  expect_equal(sc_mean$ci_low, confint(sv_mean)[1], tolerance = 1e-6)
   expect_equal(sc_mean$ci_high, confint(sv_mean)[2], tolerance = 1e-6)
 })
 
@@ -72,22 +76,28 @@ test_that("get_means() SRS design: non-uniform weights match survey::svymean() [
   sc_mean <- get_means(sc, y, variance = "se")
   sv_mean <- survey::svymean(~y, sv)
   expect_equal(sc_mean$mean[[1L]], as.numeric(coef(sv_mean)), tolerance = 1e-10)
-  expect_equal(sc_mean$se[[1L]], as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
+  expect_equal(
+    sc_mean$se[[1L]],
+    as.numeric(survey::SE(sv_mean)),
+    tolerance = 1e-8
+  )
 })
 
 test_that("get_means() SRS design: population FPC matches survey::svymean() [proper SRS weights]", {
   # Oracle comparison requires w = N/n so HT and classical SRS formulas agree.
   skip_if_not_installed("survey")
   set.seed(11)
-  N <- 500L; n <- 50L; w_val <- N / n   # = 10
+  N <- 500L
+  n <- 50L
+  w_val <- N / n # = 10
   df <- data.frame(y = rnorm(n), w = rep(w_val, n), pop = rep(N, n))
   sc <- suppressWarnings(as_survey(df, weights = w, fpc = pop))
   sv <- survey::svydesign(ids = ~1, weights = ~w, fpc = ~pop, data = df)
   sc_mean <- get_means(sc, y, variance = c("se", "ci"))
   sv_mean <- survey::svymean(~y, sv, na.rm = TRUE)
-  expect_equal(sc_mean$mean,    coef(sv_mean)[["y"]], tolerance = 1e-10)
-  expect_equal(sc_mean$se,      as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
-  expect_equal(sc_mean$ci_low,  confint(sv_mean)[1], tolerance = 1e-6)
+  expect_equal(sc_mean$mean, coef(sv_mean)[["y"]], tolerance = 1e-10)
+  expect_equal(sc_mean$se, as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
+  expect_equal(sc_mean$ci_low, confint(sv_mean)[1], tolerance = 1e-6)
   expect_equal(sc_mean$ci_high, confint(sv_mean)[2], tolerance = 1e-6)
 })
 
@@ -95,15 +105,17 @@ test_that("get_means() SRS design: fraction FPC matches survey::svymean() [prope
   # Oracle comparison requires w = N/n = 1/frac so formulas agree.
   skip_if_not_installed("survey")
   set.seed(22)
-  n <- 60L; frac_val <- 0.1; w_val <- 1 / frac_val   # = 10
+  n <- 60L
+  frac_val <- 0.1
+  w_val <- 1 / frac_val # = 10
   df <- data.frame(y = rnorm(n), w = rep(w_val, n), frac = rep(frac_val, n))
   sc <- suppressWarnings(as_survey(df, weights = w, fpc = frac))
   sv <- survey::svydesign(ids = ~1, weights = ~w, fpc = ~frac, data = df)
   sc_mean <- get_means(sc, y, variance = c("se", "ci"))
   sv_mean <- survey::svymean(~y, sv, na.rm = TRUE)
-  expect_equal(sc_mean$mean,    coef(sv_mean)[["y"]], tolerance = 1e-10)
-  expect_equal(sc_mean$se,      as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
-  expect_equal(sc_mean$ci_low,  confint(sv_mean)[1], tolerance = 1e-6)
+  expect_equal(sc_mean$mean, coef(sv_mean)[["y"]], tolerance = 1e-10)
+  expect_equal(sc_mean$se, as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
+  expect_equal(sc_mean$ci_low, confint(sv_mean)[1], tolerance = 1e-6)
   expect_equal(sc_mean$ci_high, confint(sv_mean)[2], tolerance = 1e-6)
 })
 
@@ -115,9 +127,9 @@ test_that("get_totals() SRS design: no FPC matches survey::svytotal() [uniform w
   sv <- survey::svydesign(ids = ~1, weights = ~w, data = df)
   sc_tot <- get_totals(sc, y, variance = c("se", "ci"))
   sv_tot <- survey::svytotal(~y, sv, na.rm = TRUE)
-  expect_equal(sc_tot$total,   coef(sv_tot)[["y"]], tolerance = 1e-10)
-  expect_equal(sc_tot$se,      as.numeric(survey::SE(sv_tot)), tolerance = 1e-8)
-  expect_equal(sc_tot$ci_low,  confint(sv_tot)[1], tolerance = 1e-6)
+  expect_equal(sc_tot$total, coef(sv_tot)[["y"]], tolerance = 1e-10)
+  expect_equal(sc_tot$se, as.numeric(survey::SE(sv_tot)), tolerance = 1e-8)
+  expect_equal(sc_tot$ci_low, confint(sv_tot)[1], tolerance = 1e-6)
   expect_equal(sc_tot$ci_high, confint(sv_tot)[2], tolerance = 1e-6)
 })
 
@@ -125,15 +137,17 @@ test_that("get_totals() SRS design: population FPC matches survey::svytotal() [p
   # Oracle comparison requires w = N/n so HT and classical SRS formulas agree.
   skip_if_not_installed("survey")
   set.seed(44)
-  N <- 500L; n <- 50L; w_val <- N / n   # = 10
+  N <- 500L
+  n <- 50L
+  w_val <- N / n # = 10
   df <- data.frame(y = rnorm(n), w = rep(w_val, n), pop = rep(N, n))
   sc <- suppressWarnings(as_survey(df, weights = w, fpc = pop))
   sv <- survey::svydesign(ids = ~1, weights = ~w, fpc = ~pop, data = df)
   sc_tot <- get_totals(sc, y, variance = c("se", "ci"))
   sv_tot <- survey::svytotal(~y, sv, na.rm = TRUE)
-  expect_equal(sc_tot$total,   coef(sv_tot)[["y"]], tolerance = 1e-10)
-  expect_equal(sc_tot$se,      as.numeric(survey::SE(sv_tot)), tolerance = 1e-8)
-  expect_equal(sc_tot$ci_low,  confint(sv_tot)[1], tolerance = 1e-6)
+  expect_equal(sc_tot$total, coef(sv_tot)[["y"]], tolerance = 1e-10)
+  expect_equal(sc_tot$se, as.numeric(survey::SE(sv_tot)), tolerance = 1e-8)
+  expect_equal(sc_tot$ci_low, confint(sv_tot)[1], tolerance = 1e-6)
   expect_equal(sc_tot$ci_high, confint(sv_tot)[2], tolerance = 1e-6)
 })
 
@@ -141,15 +155,17 @@ test_that("get_totals() SRS design: fraction FPC matches survey::svytotal() [pro
   # Oracle comparison requires w = N/n = 1/frac so formulas agree.
   skip_if_not_installed("survey")
   set.seed(55)
-  n <- 60L; frac_val <- 0.1; w_val <- 1 / frac_val   # = 10
+  n <- 60L
+  frac_val <- 0.1
+  w_val <- 1 / frac_val # = 10
   df <- data.frame(y = rnorm(n), w = rep(w_val, n), frac = rep(frac_val, n))
   sc <- suppressWarnings(as_survey(df, weights = w, fpc = frac))
   sv <- survey::svydesign(ids = ~1, weights = ~w, fpc = ~frac, data = df)
   sc_tot <- get_totals(sc, y, variance = c("se", "ci"))
   sv_tot <- survey::svytotal(~y, sv, na.rm = TRUE)
-  expect_equal(sc_tot$total,   coef(sv_tot)[["y"]], tolerance = 1e-10)
-  expect_equal(sc_tot$se,      as.numeric(survey::SE(sv_tot)), tolerance = 1e-8)
-  expect_equal(sc_tot$ci_low,  confint(sv_tot)[1], tolerance = 1e-6)
+  expect_equal(sc_tot$total, coef(sv_tot)[["y"]], tolerance = 1e-10)
+  expect_equal(sc_tot$se, as.numeric(survey::SE(sv_tot)), tolerance = 1e-8)
+  expect_equal(sc_tot$ci_low, confint(sv_tot)[1], tolerance = 1e-6)
   expect_equal(sc_tot$ci_high, confint(sv_tot)[2], tolerance = 1e-6)
 })
 
@@ -200,7 +216,10 @@ test_that("get_means() SRS design returns NA for all-NA column (edge case: n_use
 
 test_that("as_survey() rejects single-row SRS design", {
   df <- data.frame(y = 42, w = 1)
-  expect_error(as_survey(df, weights = w), class = "surveycore_error_single_row")
+  expect_error(
+    as_survey(df, weights = w),
+    class = "surveycore_error_single_row"
+  )
 })
 
 test_that("get_means() SRS design na.rm = FALSE propagates NA when y has NA", {
@@ -237,9 +256,9 @@ test_that("get_means() SRS design: FPC = population size reduces SE vs no FPC", 
   set.seed(101)
   n <- 50L
   df <- data.frame(y = rnorm(n), w = rep(1, n), pop = rep(500L, n))
-  sc_no_fpc   <- suppressWarnings(as_survey(df, weights = w))
+  sc_no_fpc <- suppressWarnings(as_survey(df, weights = w))
   sc_with_fpc <- suppressWarnings(as_survey(df, weights = w, fpc = pop))
-  r_no  <- get_means(sc_no_fpc, y, variance = "se")
+  r_no <- get_means(sc_no_fpc, y, variance = "se")
   r_fpc <- get_means(sc_with_fpc, y, variance = "se")
   # FPC reduces SE: f = n/N = 50/500 = 0.1 -> SE_fpc = SE_no * sqrt(1 - 0.1) < SE_no
   expect_lt(r_fpc$se[[1L]], r_no$se[[1L]])
@@ -248,11 +267,11 @@ test_that("get_means() SRS design: FPC = population size reduces SE vs no FPC", 
 test_that("get_means() SRS design na.rm = FALSE with FPC returns NA when data has NA", {
   set.seed(42)
   df <- data.frame(
-    y   = c(rnorm(49), NA_real_),
-    w   = runif(50, 0.5, 2),
+    y = c(rnorm(49), NA_real_),
+    w = runif(50, 0.5, 2),
     fpc = rep(1000L, 50)
   )
-  sc     <- suppressWarnings(as_survey(df, weights = w, fpc = fpc))
+  sc <- suppressWarnings(as_survey(df, weights = w, fpc = fpc))
   result <- get_means(sc, y, na.rm = FALSE)
   expect_true(is.na(result$mean[[1L]]))
 })
@@ -264,7 +283,8 @@ test_that("get_means() SRS design na.rm = FALSE with FPC returns NA when data ha
 test_that("get_corr() works for Taylor with no ids/strata (SRS design)", {
   set.seed(204)
   n <- 100L
-  x <- rnorm(n); y <- x + rnorm(n, sd = 0.5)
+  x <- rnorm(n)
+  y <- x + rnorm(n, sd = 0.5)
   df <- data.frame(x = x, y = y, w = rep(1, n))
   sc <- suppressWarnings(as_survey(df, weights = w))
   result <- get_corr(sc, x = c(x, y), variance = "se")
@@ -277,8 +297,10 @@ test_that("get_corr() works for Taylor with no ids/strata (SRS design)", {
 
 test_that("get_corr() SRS design with FPC covers Taylor FPC path", {
   set.seed(205)
-  n <- 80L; N <- 800L
-  x <- rnorm(n); y <- x + rnorm(n, sd = 0.5)
+  n <- 80L
+  N <- 800L
+  x <- rnorm(n)
+  y <- x + rnorm(n, sd = 0.5)
   df <- data.frame(x = x, y = y, w = rep(N / n, n), pop = rep(N, n))
   sc <- suppressWarnings(as_survey(df, weights = w, fpc = pop))
   result <- get_corr(sc, x = c(x, y), variance = "se")
@@ -310,7 +332,8 @@ test_that("get_corr() SRS design with FPC fraction covers FPC fraction branch", 
   n <- 80L
   frac <- 0.1
   df <- data.frame(
-    x = rnorm(n), y = rnorm(n),
+    x = rnorm(n),
+    y = rnorm(n),
     w = rep(1 / frac, n),
     frac = rep(frac, n)
   )
@@ -365,7 +388,11 @@ test_that("get_means() SRS design: non-proportional weights match survey [oracle
   sc_est <- get_means(sc, y, variance = "se")
   sv_est <- survey::svymean(~y, sv)
   expect_equal(sc_est$mean[[1L]], as.numeric(coef(sv_est)), tolerance = 1e-10)
-  expect_equal(sc_est$se[[1L]], as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_equal(
+    sc_est$se[[1L]],
+    as.numeric(survey::SE(sv_est)),
+    tolerance = 1e-8
+  )
 })
 
 test_that("get_totals() SRS design: non-proportional weights match survey [oracle]", {
@@ -378,13 +405,18 @@ test_that("get_totals() SRS design: non-proportional weights match survey [oracl
   sc_est <- get_totals(sc, y, variance = "se")
   sv_est <- survey::svytotal(~y, sv)
   expect_equal(sc_est$total[[1L]], as.numeric(coef(sv_est)), tolerance = 1e-10)
-  expect_equal(sc_est$se[[1L]], as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_equal(
+    sc_est$se[[1L]],
+    as.numeric(survey::SE(sv_est)),
+    tolerance = 1e-8
+  )
 })
 
 test_that("get_means() SRS design: non-proportional weights + population FPC match survey [oracle]", {
   skip_if_not_installed("survey")
   set.seed(43)
-  n <- 50; N <- 500
+  n <- 50
+  N <- 500
   df <- data.frame(
     y = rnorm(n, 50, 10),
     w = c(rep(1, 25), rep(5, 25)),
@@ -395,13 +427,18 @@ test_that("get_means() SRS design: non-proportional weights + population FPC mat
   sc_est <- get_means(sc, y, variance = "se")
   sv_est <- survey::svymean(~y, sv)
   expect_equal(sc_est$mean[[1L]], as.numeric(coef(sv_est)), tolerance = 1e-10)
-  expect_equal(sc_est$se[[1L]], as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_equal(
+    sc_est$se[[1L]],
+    as.numeric(survey::SE(sv_est)),
+    tolerance = 1e-8
+  )
 })
 
 test_that("get_totals() SRS design: non-proportional weights + population FPC match survey [oracle]", {
   skip_if_not_installed("survey")
   set.seed(43)
-  n <- 50; N <- 500
+  n <- 50
+  N <- 500
   df <- data.frame(
     y = rnorm(n, 50, 10),
     w = c(rep(1, 25), rep(5, 25)),
@@ -412,13 +449,18 @@ test_that("get_totals() SRS design: non-proportional weights + population FPC ma
   sc_est <- get_totals(sc, y, variance = "se")
   sv_est <- survey::svytotal(~y, sv)
   expect_equal(sc_est$total[[1L]], as.numeric(coef(sv_est)), tolerance = 1e-10)
-  expect_equal(sc_est$se[[1L]], as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_equal(
+    sc_est$se[[1L]],
+    as.numeric(survey::SE(sv_est)),
+    tolerance = 1e-8
+  )
 })
 
 test_that("get_means() SRS design: non-proportional weights + fraction FPC match survey [oracle]", {
   skip_if_not_installed("survey")
   set.seed(44)
-  n <- 50; frac_val <- 0.1
+  n <- 50
+  frac_val <- 0.1
   df <- data.frame(
     y = rnorm(n, 50, 10),
     w = c(rep(1, 25), rep(5, 25)),
@@ -429,13 +471,18 @@ test_that("get_means() SRS design: non-proportional weights + fraction FPC match
   sc_est <- get_means(sc, y, variance = "se")
   sv_est <- survey::svymean(~y, sv)
   expect_equal(sc_est$mean[[1L]], as.numeric(coef(sv_est)), tolerance = 1e-10)
-  expect_equal(sc_est$se[[1L]], as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_equal(
+    sc_est$se[[1L]],
+    as.numeric(survey::SE(sv_est)),
+    tolerance = 1e-8
+  )
 })
 
 test_that("get_totals() SRS design: non-proportional weights + fraction FPC match survey [oracle]", {
   skip_if_not_installed("survey")
   set.seed(44)
-  n <- 50; frac_val <- 0.1
+  n <- 50
+  frac_val <- 0.1
   df <- data.frame(
     y = rnorm(n, 50, 10),
     w = c(rep(1, 25), rep(5, 25)),
@@ -446,7 +493,11 @@ test_that("get_totals() SRS design: non-proportional weights + fraction FPC matc
   sc_est <- get_totals(sc, y, variance = "se")
   sv_est <- survey::svytotal(~y, sv)
   expect_equal(sc_est$total[[1L]], as.numeric(coef(sv_est)), tolerance = 1e-10)
-  expect_equal(sc_est$se[[1L]], as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_equal(
+    sc_est$se[[1L]],
+    as.numeric(survey::SE(sv_est)),
+    tolerance = 1e-8
+  )
 })
 
 test_that("get_means() SRS design integration: non-proportional weights match survey [oracle]", {
