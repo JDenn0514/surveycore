@@ -46,8 +46,11 @@ replicate weights over the in-domain rows, minus one, as
 count, because \code{survey::svyglm()} takes \code{degf()} before it drops them.
 For \code{survey_twophase}: phase-2 clusters minus phase-2
 strata over the rows used in the fit, as \code{survey::degf()} counts it
-(each phase-2 row is a cluster when \code{ids2} is not set). For \code{survey_nonprob}: \code{Inf} (no design-based
-df). This is \emph{not} the residual degrees of freedom used for
+(each phase-2 row is a cluster when \code{ids2} is not set). For
+\code{survey_nonprob}, the count \code{survey::svyglm()} uses on the converted
+design: with replicate weights, the replicate count as for
+\code{survey_replicate}; without, the rows used in the fit with a nonzero
+weight, minus one. This is \emph{not} the residual degrees of freedom used for
 t-statistics and confidence intervals; those are computed as
 \code{degf - (p - 1)} where \code{p} is the number of model coefficients.}
 

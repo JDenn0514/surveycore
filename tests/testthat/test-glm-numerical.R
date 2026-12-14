@@ -576,16 +576,23 @@ test_that("CI oracle: confint() bounds match survey::svyglm confint() within 1e-
 #
 # .glm_calibrated_vcov() takes its n/(n-1) factor from the FULL sample and
 # centres the scores over all n rows, as survey::svyglm() does on a subset()
-# design. surveycore uses df = Inf for a survey_nonprob design (see
-# ?survey_glm) and survey uses a t quantile, so the bounds below are built
-# from survey's SE on the normal scale.
+# design. Since issue #443 the fit also stores the df svyglm() uses, so the
+# CI bounds and p-values are compared with survey's own t-based values.
 # ---------------------------------------------------------------------------
 
 .glm_oracle_check <- function(sc_fit, sv_fit, lbl) {
   est <- stats::coef(sv_fit)
   se <- as.numeric(survey::SE(sv_fit))
-  z <- stats::qnorm(0.975)
+  ci_sv <- stats::confint(sv_fit)
+  p_sv <- summary(sv_fit)$coefficients[, "Pr(>|t|)"]
   ci <- confint(sc_fit)
+  p_sc <- summary(sc_fit)$coefficients[, "Pr(>|t|)"]
+  p <- length(est)
+  expect_identical(
+    sc_fit@degf - (p - 1),
+    as.numeric(sv_fit$df.residual),
+    label = paste("residual df,", lbl)
+  )
   expect_equal(
     unname(stats::coef(sc_fit)),
     unname(est),
@@ -600,15 +607,21 @@ test_that("CI oracle: confint() bounds match survey::svyglm confint() within 1e-
   )
   expect_equal(
     unname(ci[, 1L]),
-    unname(est - z * se),
+    unname(ci_sv[, 1L]),
     tolerance = 1e-6,
     label = paste("ci_low,", lbl)
   )
   expect_equal(
     unname(ci[, 2L]),
-    unname(est + z * se),
+    unname(ci_sv[, 2L]),
     tolerance = 1e-6,
     label = paste("ci_high,", lbl)
+  )
+  expect_equal(
+    unname(p_sc),
+    unname(p_sv),
+    tolerance = 1e-8,
+    label = paste("p-value,", lbl)
   )
 }
 
@@ -652,6 +665,88 @@ test_that("survey_glm() nonprob full-sample SE matches svyglm()", {
     0.96036919520,
     tolerance = 1e-8
   )
+  # 100 rows, all with a nonzero weight: degf = 100 - 1 (issue #443).
+  expect_identical(sc_fit@degf, 99)
+})
+
+test_that("survey_glm() nonprob df matches svyglm() with four coefficients", {
+  skip_if_not_installed("survey")
+  # The residual df is degf - (p - 1), so the gap to the normal quantile
+  # grows with p. Whole sample and a 5-row domain, where the residual df is
+  # 5 - 1 - 2 = 2 and the t quantile is far from the normal one.
+  df <- make_nonprob_domain_frame()
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc_fit <- suppressWarnings(survey_glm(sc, y1 ~ y2 + g3))
+  sv_fit <- survey::svyglm(
+    y1 ~ y2 + g3,
+    design = survey::svydesign(ids = ~1, weights = ~wt, data = df)
+  )
+  .glm_oracle_check(sc_fit, sv_fit, "full sample, p = 4")
+
+  pair <- make_nonprob_domain_pair(df, 5L)
+  sc_fit <- suppressWarnings(survey_glm(pair$sc, y1 ~ y2 + y3))
+  sv_fit <- survey::svyglm(y1 ~ y2 + y3, design = pair$sv)
+  .glm_oracle_check(sc_fit, sv_fit, "domain 5, p = 3")
+})
+
+test_that("survey_glm() nonprob with replicate weights matches svyglm() df", {
+  skip_if_not_installed("survey")
+  # JK1 has the same default scale on both sides, so the SEs agree as well
+  # as the df. survey::degf() on a svrepdesign is the rank of the replicate
+  # weights minus 1, taken before svyglm() drops rows with NA (#399, #443).
+  df <- make_survey_data(design = "replicate", type = "JK1", seed = 1L)
+  df$y2[c(3L, 20L)] <- NA_real_
+  df$dom <- seq_len(nrow(df)) <= 60L
+  rw <- grep("^repwt_", names(df), value = TRUE)
+  sc <- as_survey_nonprob(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(rw),
+    type = "JK1",
+    mse = TRUE
+  )
+  expect_warning(
+    sv <- survey::svrepdesign(
+      data = df,
+      weights = ~wt,
+      repweights = df[, rw],
+      type = "JK1",
+      combined.weights = TRUE,
+      mse = TRUE
+    ),
+    "guessing n=number of replicates"
+  )
+
+  sc_fit <- survey_glm(sc, y1 ~ y2)
+  sv_fit <- survey::svyglm(y1 ~ y2, design = sv)
+  .glm_oracle_check(sc_fit, sv_fit, "JK1 full sample")
+  expect_identical(sc_fit@degf, length(rw) - 1)
+
+  sc@data[[SURVEYCORE_DOMAIN_COL]] <- df$dom
+  sc_fit <- survey_glm(sc, y1 ~ y2)
+  sv_fit <- survey::svyglm(y1 ~ y2, design = subset(sv, dom))
+  .glm_oracle_check(sc_fit, sv_fit, "JK1 domain 60 with NA")
+})
+
+test_that("survey_glm() nonprob df leaves out a row with an NA weight", {
+  # survey cannot build this design, so the count is pinned: 100 rows, one
+  # NA weight, which the fit drops, so degf = 99 - 1.
+  df <- make_nonprob_domain_frame()
+  df$wt[4L] <- NA_real_
+  sc <- as_survey_nonprob(df, weights = wt, na_weights = "allow")
+  sc_fit <- suppressWarnings(survey_glm(sc, y1 ~ y2))
+  expect_identical(sc_fit@degf, 98)
+})
+
+test_that("survey_glm() warns on a 2-row nonprob domain with no residual df", {
+  # degf = 2 - 1 = 1, minus (p - 1) = 1, leaves 0 residual df.
+  df <- make_nonprob_domain_frame()
+  pair <- make_nonprob_domain_pair(df, 2L)
+  expect_warning(
+    sc_fit <- survey_glm(pair$sc, y1 ~ y2),
+    class = "surveycore_warning_insufficient_df"
+  )
+  expect_identical(sc_fit@degf, 1)
 })
 
 test_that("glm callers inherit the nonprob domain SE from survey_glm()", {
@@ -685,4 +780,65 @@ test_that("glm callers inherit the nonprob domain SE from survey_glm()", {
     method = "Wald"
   )
   expect_equal(an$statistic[[2L]], as.numeric(sa$Ftest), tolerance = 1e-8)
+})
+
+test_that("glm callers take svyglm()'s df for CIs and p-values on nonprob", {
+  skip_if_not_installed("survey")
+  # Issue #443: each caller uses the df survey uses on the same subset()
+  # design, so CI bounds and p-values match, not only the SE.
+  df <- make_nonprob_domain_frame()
+  pair <- make_nonprob_domain_pair(df, 45L)
+  sv <- pair$sv
+
+  # get_t_test() against svyttest(): df = degf - 1 = 43.
+  tt <- suppressWarnings(get_t_test(pair$sc, y1, by = cat))
+  st <- survey::svyttest(y1 ~ cat, sv)
+  expect_equal(tt$df[[1L]], unname(st$parameter), tolerance = 1e-10)
+  expect_equal(
+    c(tt$ci_low[[1L]], tt$ci_high[[1L]]),
+    as.numeric(st$conf.int),
+    tolerance = 1e-6
+  )
+  expect_equal(tt$p_value[[1L]], unname(st$p.value), tolerance = 1e-8)
+
+  # get_diffs() against svyglm(): the treatment row is coefficient 2.
+  dd <- suppressWarnings(get_diffs(pair$sc, y1, treats = cat))
+  sd <- survey::svyglm(y1 ~ cat, design = sv)
+  expect_equal(
+    c(dd$ci_low[[2L]], dd$ci_high[[2L]]),
+    unname(stats::confint(sd)[2L, ]),
+    tolerance = 1e-6
+  )
+  expect_equal(
+    dd$p_value[[2L]],
+    unname(summary(sd)$coefficients[2L, "Pr(>|t|)"]),
+    tolerance = 1e-8
+  )
+
+  # get_pairwise() runs get_t_test() on the rows of each pair, so its oracle
+  # is svyttest() on the subset holding levels a and b.
+  pw <- suppressWarnings(
+    get_pairwise(pair$sc, y1, by = g3, pval_adj = "none")
+  )
+  sv_ab <- subset(sv, g3 %in% c("a", "b"))
+  sv_ab <- stats::update(sv_ab, g3ab = factor(g3, levels = c("a", "b")))
+  sp <- survey::svyttest(y1 ~ g3ab, sv_ab)
+  expect_equal(
+    c(pw$ci_low[[1L]], pw$ci_high[[1L]]),
+    as.numeric(sp$conf.int),
+    tolerance = 1e-6
+  )
+  expect_equal(pw$p_value[[1L]], unname(sp$p.value), tolerance = 1e-8)
+
+  # get_anova() against regTermTest(): F on 2 and degf - (p - 1) = 41 df.
+  an <- suppressWarnings(
+    get_anova(survey_glm(pair$sc, y1 ~ y2 + g3), method = "Wald")
+  )
+  sa <- survey::regTermTest(
+    survey::svyglm(y1 ~ y2 + g3, design = sv),
+    ~g3,
+    method = "Wald"
+  )
+  expect_equal(an$ddf[[2L]], as.numeric(sa$ddf), tolerance = 1e-10)
+  expect_equal(an$p_value[[2L]], as.numeric(sa$p), tolerance = 1e-8)
 })
