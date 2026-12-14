@@ -222,12 +222,12 @@
 # when its strata2 stratum is not its phase 1 stratum (issue #465). The two
 # errors carry the classes of the Taylor path's .svy_onestrat().
 #' @noRd
-.twophase_lonely_phase1 <- function(v1_s, f_s, lonely.psu, stratum) {
+.twophase_lonely_phase1 <- function(v1_s, f_s, lonely_psu, stratum) {
   if (f_s < 1e-7) {
     return(0)
   }
   switch(
-    lonely.psu,
+    lonely_psu,
     certainty = v1_s,
     remove = v1_s,
     adjust = v1_s,
@@ -237,7 +237,7 @@
       class = "surveycore_error_lonely_psu"
     ),
     cli::cli_abort(
-      c("x" = "Unknown {.arg lonely.psu} value: {.val {lonely.psu}}."),
+      c("x" = "Unknown {.arg lonely.psu} value: {.val {lonely_psu}}."),
       class = "surveycore_error_lonely_psu_unknown_option"
     )
   )

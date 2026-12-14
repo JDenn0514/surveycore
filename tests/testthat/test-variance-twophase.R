@@ -1207,43 +1207,43 @@ expect_approx_lonely_oracle <- function(designs) {
   expect_approx_domain_total_oracle(domain)
 }
 
-test_that('approx SE with a lonely phase 1 stratum matches survey::twophase under "remove" [oracle]', {
+test_that('approx lonely stratum SE matches survey under "remove" [oracle]', {
   skip_if_not_installed("survey")
   withr::local_options(survey.lonely.psu = "remove")
   expect_approx_lonely_oracle(approx_oracle_lonely())
 })
 
-test_that('approx SE with a lonely phase 1 stratum matches survey::twophase under "certainty" [oracle]', {
+test_that('approx lonely stratum SE matches survey for "certainty" [oracle]', {
   skip_if_not_installed("survey")
   withr::local_options(survey.lonely.psu = "certainty")
   expect_approx_lonely_oracle(approx_oracle_lonely())
 })
 
-test_that('approx SE with a lonely phase 1 stratum matches survey::twophase under "adjust" [oracle]', {
+test_that('approx lonely stratum SE matches survey under "adjust" [oracle]', {
   skip_if_not_installed("survey")
   withr::local_options(survey.lonely.psu = "adjust")
   expect_approx_lonely_oracle(approx_oracle_lonely())
 })
 
-test_that('approx SE with a lonely phase 1 stratum matches survey::twophase under "average" [oracle]', {
+test_that('approx lonely stratum SE matches survey under "average" [oracle]', {
   skip_if_not_installed("survey")
   withr::local_options(survey.lonely.psu = "average")
   expect_approx_lonely_oracle(approx_oracle_lonely())
 })
 
-test_that('simple SE with a lonely phase 1 stratum matches survey::twophase under "adjust" [oracle]', {
+test_that('simple lonely stratum SE matches survey under "adjust" [oracle]', {
   skip_if_not_installed("survey")
   withr::local_options(survey.lonely.psu = "adjust")
   expect_approx_lonely_oracle(approx_oracle_lonely(method = "simple"))
 })
 
-test_that('approx variance errors on a lonely phase 1 stratum under "fail"', {
+test_that('approx lonely stratum errors under "fail"', {
   withr::local_options(survey.lonely.psu = "fail")
   d <- approx_oracle_lonely()$sc
   expect_error(get_means(d, y1), class = "surveycore_error_lonely_psu")
 })
 
-test_that("approx variance errors on an unknown survey.lonely.psu with a lonely phase 1 stratum", {
+test_that("approx lonely stratum errors on an unknown survey.lonely.psu", {
   withr::local_options(survey.lonely.psu = "drop")
   d <- approx_oracle_lonely()$sc
   expect_error(
@@ -1255,7 +1255,7 @@ test_that("approx variance errors on an unknown survey.lonely.psu with a lonely 
 # A phase 1 fpc equal to the stratum's PSU count gives f = 0, and survey
 # returns 0 for the stratum before it reads the option, so "fail" does not
 # stop
-test_that('approx variance with a fully sampled lonely phase 1 stratum matches survey::twophase under "fail" [oracle]', {
+test_that('approx fully sampled lonely stratum matches survey under "fail"', {
   skip_if_not_installed("survey")
   withr::local_options(survey.lonely.psu = "fail")
   df <- lonely_oracle_data()
@@ -1266,7 +1266,7 @@ test_that('approx variance with a fully sampled lonely phase 1 stratum matches s
 # A phase 2 stratum with three phase 1 rows and one phase 2 row. Under
 # "adjust" the phase 2 term recentres on the grand mean; before issue #465 it
 # counted PSUs by as.numeric() on the character strata2 and returned Inf.
-test_that('approx SE with a lonely phase 2 stratum matches survey::twophase under "adjust" [oracle]', {
+test_that('approx lonely phase 2 stratum SE matches survey under "adjust"', {
   skip_if_not_installed("survey")
   withr::local_options(survey.lonely.psu = "adjust")
   df <- full_oracle_data()
@@ -1281,7 +1281,7 @@ test_that('approx SE with a lonely phase 2 stratum matches survey::twophase unde
 # "average", as a domain does: surveycore takes NA rows as zero influence,
 # which is survey's zero-filled form. svytotal(na.rm = TRUE) drops the rows
 # from survey's design and so drops the stratum from the count.
-test_that('approx SE under "average" with an all-NA lonely stratum matches survey\'s zero-filled total [oracle]', {
+test_that("approx all-NA lonely stratum matches survey's zero-filled total", {
   skip_if_not_installed("survey")
   withr::local_options(survey.lonely.psu = "average")
   df <- lonely_oracle_data()
