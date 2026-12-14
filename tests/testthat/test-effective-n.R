@@ -425,6 +425,31 @@ test_that("get_effective_n() kish counts only rows that have a weight", {
   expect_equal(result$n_eff[[1L]], (1 + 2 + 2 + 1)^2 / (1 + 4 + 4 + 1))
 })
 
+test_that("get_effective_n() kish na.rm drops an NA two-phase weight", {
+  # Issue #419. An NA fpc2 in a phase 2 row makes that row's two-phase
+  # weight NA. It is the one NA weight a design can still hold.
+  df <- make_survey_data(
+    n = 200L,
+    n_strata = 2L,
+    design = "twophase",
+    seed = 3L
+  )
+  df$fpc2 <- 1000
+  na_row <- which(df$subset)[[1L]]
+  df$fpc2[[na_row]] <- NA
+  ph1 <- as_survey(df, ids = psu, weights = wt, strata = strata, fpc = fpc)
+  d <- as_survey_twophase(ph1, fpc2 = fpc2, subset = subset, method = "approx")
+
+  kept <- df$wt[df$subset & seq_len(nrow(df)) != na_row]
+  dropped <- get_effective_n(d, min_cell_n = 0L)
+  expect_identical(dropped$n[[1L]], length(kept))
+  expect_equal(dropped$n_eff[[1L]], sum(kept)^2 / sum(kept^2))
+
+  kept_na <- get_effective_n(d, na.rm = FALSE, min_cell_n = 0L)
+  expect_identical(kept_na$n[[1L]], sum(df$subset))
+  expect_identical(kept_na$n_eff[[1L]], NA_real_)
+})
+
 test_that("get_effective_n() warns with single-level group variable", {
   d <- make_all_na_group_design()
   expect_warning(
