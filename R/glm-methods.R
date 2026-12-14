@@ -260,8 +260,9 @@ vcov.survey_glm_fit <- function(object, ...) {
 #   terms:    per term, sqrt(diag(Xc_t V_tt Xc_t')), where Xc is the model
 #             matrix centred at the column means of the fit's model matrix,
 #             as stats::predict.lm() and survey:::predterms() centre it.
-# The model matrix is built as stats::predict.lm() builds it, so the SE has
-# the length and the NA positions of the fit predict.glm() returns.
+# The model matrix is built as stats::predict.lm() builds it, and padded for
+# NA rows only when predict.lm() pads, so the SE has the length and the NA
+# positions of the fit predict.glm() returns.
 #
 # @param object    A survey_glm_fit with a non-NULL fit_.
 # @param new_data  New data, or NULL for the rows used in the fit.
@@ -278,6 +279,8 @@ vcov.survey_glm_fit <- function(object, ...) {
     x <- stats::model.matrix(fit_)
     na_act <- fit_$na.action
   } else {
+    # stats::predict.lm() pads with NA only when newdata is missing, so the
+    # new_data path is never padded, whatever na_action drops.
     tt <- stats::delete.response(stats::terms(fit_))
     mf <- stats::model.frame(
       tt,
@@ -286,7 +289,7 @@ vcov.survey_glm_fit <- function(object, ...) {
       xlev = fit_$xlevels
     )
     x <- stats::model.matrix(tt, mf, contrasts.arg = fit_$contrasts)
-    na_act <- attr(mf, "na.action")
+    na_act <- NULL
   }
 
   if (type != "terms") {
@@ -336,6 +339,8 @@ predict.survey_glm_fit <- function(
   ...
 ) {
   .glm_check_fit_(object, "predict")
+  # predict.glm() accepts a partial type; the SE below needs the full one.
+  type <- match.arg(type, c("link", "response", "terms"))
 
   result <- stats::predict.glm(
     object@fit_,

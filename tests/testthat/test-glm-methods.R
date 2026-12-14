@@ -252,6 +252,44 @@ test_that("predict(se_fit = TRUE) keeps NA rows of new_data in place", {
   expect_identical(names(res_omit$se_fit), names(res_omit$fit))
 })
 
+test_that("predict(se_fit = TRUE) aligns SE and fit under na.exclude", {
+  fit <- .fit_gaussian()
+  nd <- fit@design@data[1:6, ]
+  nd$y2[2L] <- NA
+  for (ty in c("link", "response")) {
+    res <- predict(
+      fit,
+      new_data = nd,
+      type = ty,
+      se_fit = TRUE,
+      na_action = na.exclude
+    )
+    expect_identical(names(res$se_fit), names(res$fit))
+    expect_false(anyNA(res$se_fit))
+  }
+  res_t <- predict(
+    fit,
+    new_data = nd,
+    type = "terms",
+    se_fit = TRUE,
+    na_action = na.exclude
+  )
+  expect_identical(dim(res_t$se_fit), dim(res_t$fit))
+})
+
+test_that("predict(se_fit = TRUE) reads a partial type as predict.glm() does", {
+  fit <- .fit_binomial()
+  nd <- fit@design@data[1:4, ]
+  expect_identical(
+    predict(fit, new_data = nd, type = "resp", se_fit = TRUE),
+    predict(fit, new_data = nd, type = "response", se_fit = TRUE)
+  )
+  expect_identical(
+    predict(fit, new_data = nd, type = "ter", se_fit = TRUE),
+    predict(fit, new_data = nd, type = "terms", se_fit = TRUE)
+  )
+})
+
 test_that("predict(type = 'terms', se_fit = TRUE) uses the design vcov", {
   d <- .glm_taylor()
   d@data$g <- factor(c("a", "b", "c"))[(seq_len(nrow(d@data)) %% 3L) + 1L]

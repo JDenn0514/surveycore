@@ -41,6 +41,21 @@ formula:
   `var` attribute and no `svystat` class, so `survey::SE()` on it does not
   return the SE. The oracle tests compare against `sqrt(attr(, "var"))`.
 
+## Review pass
+
+One opus review agent compared the SE with `predict.svyglm()` on 27 design
+keys, whole sample and a domain, for three families (456 cells, all below
+1e-10 relative), and `type = "terms"` with `survey:::predterms()` on seven
+formulas. It found two defects, both fixed here with a test each:
+
+- With `new_data` and `na_action = na.exclude`, `se_fit` was padded with
+  `NA` while `fit` was not, so the two were misaligned, and `type = "terms"`
+  raised an error. `stats::predict.lm()` pads only when `newdata` is
+  missing; the SE now follows it.
+- A partial `type` such as `"resp"` gave a response-scale fit with a
+  link-scale SE. `predict()` now completes `type` with `match.arg()`, as
+  `predict.glm()` does.
+
 ## Changes
 
 - `predict()` on a `survey_glm_fit` with `se_fit = TRUE` returns the
