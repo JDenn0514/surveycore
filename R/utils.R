@@ -783,8 +783,8 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 # as_survey_twophase() and as_survey_collection() take built designs and keep
 # the metadata those designs hold.
 #
-# The call does not change `data`. The constructor removes the transformation
-# attributes afterwards with .remove_transformation_attrs().
+# The call does not change `data`. The constructor removes the copied
+# attributes afterwards with .remove_promoted_attrs().
 #
 # @param data A data.frame.
 # @return A survey_metadata object.
@@ -793,7 +793,8 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   metadata <- .extract_haven_metadata(data)
   metadata <- .promote_weighting_history(data, metadata)
   metadata <- .promote_dataset_metadata(data, metadata)
-  .promote_transformations(data, metadata)
+  metadata <- .promote_transformations(data, metadata)
+  .promote_column_flags(data, metadata)
 }
 
 
@@ -919,18 +920,99 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 }
 
 
-# Remove the transformation attribute from every column of `data`. The
-# constructors call this after .metadata_from_data(), so @transformations is
-# the only copy of each record, and a later surveytidy::mutate() finds
-# nothing to copy again (issue #386). Other column attributes stay.
+# The three column attributes that set_higher_is(), set_reverse_coded() and
+# set_sata() write on a plain data frame. Each has a survey_metadata property
+# of the same name (issue #425).
+.column_flag_attrs <- c("higher_is", "reverse_coded", "sata")
+
+
+# Copy each column's higher_is, reverse_coded and sata attribute into the
+# metadata property of the same name. A valid value is:
+#   - higher_is: one of .higher_is_values;
+#   - reverse_coded, sata: a single TRUE or FALSE. TRUE is copied. FALSE is
+#     not, because an absent key already means "not reverse-coded" or
+#     "not SATA", and the setters store no FALSE.
+# An invalid value is not copied. One warning names every refused attribute.
+# Construction never fails because of a flag, as for the transformation
+# records above (issue #386).
+#
+# @param data     A data.frame.
+# @param metadata A survey_metadata object.
+# @return The survey_metadata object. Unchanged when no column has a flag.
+#' @noRd
+.promote_column_flags <- function(data, metadata) {
+  dropped <- character(0)
+
+  for (a in .column_flag_attrs) {
+    values <- S7::prop(metadata, a)
+    for (col in names(data)) {
+      raw <- attr(data[[col]], a, exact = TRUE)
+      if (is.null(raw)) {
+        next
+      }
+      if (a == "higher_is") {
+        ok <- .is_one_string(raw) && raw %in% .higher_is_values
+      } else {
+        ok <- is.logical(raw) && length(raw) == 1L && !is.na(raw)
+      }
+      if (!ok) {
+        dropped <- c(dropped, paste0(col, " (", a, ")"))
+      } else if (!isFALSE(raw)) {
+        values[[col]] <- raw
+      }
+    }
+    if (length(values) > 0L) {
+      S7::prop(metadata, a) <- values
+    }
+  }
+
+  if (length(dropped) > 0L) {
+    n_dropped <- length(dropped)
+    allowed <- .higher_is_values
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "{n_dropped} column attribute{?s} {?was/were} invalid ",
+          "and not copied: {.field {dropped}}."
+        ),
+        "i" = paste0(
+          "{.code higher_is} must be {.or {.val {allowed}}}. ",
+          "{.code reverse_coded} and {.code sata} must be {.code TRUE} ",
+          "or {.code FALSE}."
+        ),
+        "v" = paste0(
+          "Fix or remove {cli::qty(n_dropped)}{?that/those} ",
+          "attribute{?s}."
+        )
+      ),
+      class = "surveycore_warning_column_attr_dropped"
+    )
+  }
+
+  metadata
+}
+
+
+# The column attributes .metadata_from_data() copies into the metadata: the
+# transformation record (issue #386) and the three flags (issue #425).
+.promoted_column_attrs <- c(.transformation_attr, .column_flag_attrs)
+
+
+# Remove the promoted attributes from every column of `data`. The
+# constructors call this after .metadata_from_data(), so the metadata holds
+# the only copy of each value, and a later surveytidy::mutate() finds
+# nothing to copy again (issue #386). An invalid value is removed too. Other
+# column attributes, such as `label`, stay.
 #
 # @param data A data.frame.
-# @return `data`, with the attribute removed.
+# @return `data`, with the attributes removed.
 #' @noRd
-.remove_transformation_attrs <- function(data) {
+.remove_promoted_attrs <- function(data) {
   for (j in seq_along(data)) {
-    if (!is.null(attr(data[[j]], .transformation_attr, exact = TRUE))) {
-      attr(data[[j]], .transformation_attr) <- NULL
+    for (a in .promoted_column_attrs) {
+      if (!is.null(attr(data[[j]], a, exact = TRUE))) {
+        attr(data[[j]], a) <- NULL
+      }
     }
   }
   data

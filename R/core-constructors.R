@@ -92,6 +92,10 @@
 #'   A column's `surveytidy_recode` attribute is copied into the metadata's
 #'   transformation records and removed from the column. See the
 #'   `transformations` argument of [survey_metadata()] for the format.
+#'   A column's `higher_is`, `reverse_coded` and `sata` attributes, which
+#'   [set_higher_is()], [set_reverse_coded()] and [set_sata()] write on a data
+#'   frame, are copied into the metadata and removed from the column. An
+#'   invalid value is not copied, and the constructor warns.
 #'
 #' @section Tidy-select:
 #' All design variable arguments (`ids`, `probs`, `weights`, `strata`,
@@ -596,7 +600,7 @@ as_survey <- function(
   # ── Read column and data frame metadata ─────────────────────────────────────
 
   metadata <- .metadata_from_data(data)
-  data <- .remove_transformation_attrs(data)
+  data <- .remove_promoted_attrs(data)
 
   # ── Validate calibration argument ──────────────────────────────────────────
 
@@ -976,6 +980,10 @@ as_survey <- function(
 #'   A column's `surveytidy_recode` attribute is copied into the metadata's
 #'   transformation records and removed from the column. See the
 #'   `transformations` argument of [survey_metadata()] for the format.
+#'   A column's `higher_is`, `reverse_coded` and `sata` attributes, which
+#'   [set_higher_is()], [set_reverse_coded()] and [set_sata()] write on a data
+#'   frame, are copied into the metadata and removed from the column. An
+#'   invalid value is not copied, and the constructor warns.
 #'
 #' @section Tidy-select:
 #' Both `weights` and `repweights` support tidy-select syntax:
@@ -1445,7 +1453,7 @@ as_survey_replicate <- function(
   # ── Read column and data frame metadata ─────────────────────────────────────
 
   metadata <- .metadata_from_data(data)
-  data <- .remove_transformation_attrs(data)
+  data <- .remove_promoted_attrs(data)
 
   # ── Validate calibration argument ──────────────────────────────────────────
 
@@ -2001,6 +2009,10 @@ as_survey_twophase <- function(
 #'   A column's `surveytidy_recode` attribute is copied into the metadata's
 #'   transformation records and removed from the column. See the
 #'   `transformations` argument of [survey_metadata()] for the format.
+#'   A column's `higher_is`, `reverse_coded` and `sata` attributes, which
+#'   [set_higher_is()], [set_reverse_coded()] and [set_sata()] write on a data
+#'   frame, are copied into the metadata and removed from the column. An
+#'   invalid value is not copied, and the constructor warns.
 #'
 #' @details
 #' Unlike probability samples, non-probability samples have no design weights
@@ -2159,7 +2171,7 @@ as_survey_nonprob <- function(
   # ── Read column and data frame metadata ─────────────────────────────────────
 
   metadata <- .metadata_from_data(data)
-  data <- .remove_transformation_attrs(data)
+  data <- .remove_promoted_attrs(data)
 
   # ── Resolve repweights (optional) ──────────────────────────────────────────
 
