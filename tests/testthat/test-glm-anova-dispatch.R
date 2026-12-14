@@ -150,6 +150,16 @@ test_that("get_anova(design) without formula errors with surveycore_error_anova_
   )
 })
 
+test_that("get_anova(design) refuses a one-level factor (#461)", {
+  d <- .disp_taylor()
+  d@data$g_single <- "only"
+  err <- expect_error(
+    get_anova(d, y1 ~ g_single + y2),
+    class = "surveycore_error_predictor_one_level"
+  )
+  expect_identical(rlang::call_name(err$call), "get_anova")
+})
+
 test_that("get_anova(design, ...) forwards additional args to survey_glm()", {
   d <- .disp_taylor()
   # Use quiet = TRUE (a known survey_glm arg) to confirm dots reach survey_glm

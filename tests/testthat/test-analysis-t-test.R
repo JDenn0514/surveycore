@@ -390,6 +390,34 @@ test_that("get_t_test() rejects empty cell in group stratum (T-3g)", {
   )
 })
 
+test_that("get_t_test() rejects a one-row domain with by_one_level (#461)", {
+  df <- .make_ttest_data()
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  d@data[[SURVEYCORE_DOMAIN_COL]] <- seq_len(nrow(df)) == 1L
+  expect_error(
+    get_t_test(d, outcome, by = grp2, min_cell_n = 0L),
+    class = "surveycore_error_by_one_level"
+  )
+  expect_snapshot(
+    error = TRUE,
+    get_t_test(d, outcome, by = grp2, min_cell_n = 0L)
+  )
+})
+
+test_that("get_t_test() rejects a group stratum with one by level (#461)", {
+  df <- .make_ttest_data()
+  df$grp2[df$gender == "M"] <- "A"
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  expect_error(
+    get_t_test(d, outcome, by = grp2, group = gender),
+    class = "surveycore_error_by_one_level"
+  )
+  expect_snapshot(
+    error = TRUE,
+    get_t_test(d, outcome, by = grp2, group = gender)
+  )
+})
+
 test_that("get_t_test() rejects non-numeric x", {
   d <- .make_ttest_design()
   expect_error(

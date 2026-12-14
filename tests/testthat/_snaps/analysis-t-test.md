@@ -58,6 +58,22 @@
       Error in `get_t_test()`:
       x In group stratum "gender = M", level B of `by` (grp2) has no non-NA observations.
 
+# get_t_test() rejects a one-row domain with by_one_level (#461)
+
+    Code
+      get_t_test(d, outcome, by = grp2, min_cell_n = 0L)
+    Condition
+      Error in `get_t_test()`:
+      x `by` (grp2) must have at least 2 active groups, not 1.
+
+# get_t_test() rejects a group stratum with one by level (#461)
+
+    Code
+      get_t_test(d, outcome, by = grp2, group = gender)
+    Condition
+      Error in `get_t_test()`:
+      x In group stratum "gender = M", `by` (grp2) must have at least 2 active groups, not 1.
+
 # get_t_test() rejects non-numeric x
 
     Code

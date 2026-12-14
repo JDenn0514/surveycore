@@ -523,6 +523,73 @@ survey_glm_fit <- S7::new_class(
 }
 
 
+# ── .glm_check_predictor_levels() ─────────────────────────────────────────────
+#
+# Refuse a factor or character predictor with fewer than 2 levels among the
+# rows the fit uses (#461). stats::model.matrix() sets contrasts on every
+# factor and character column of the model frame except the response, and
+# contrasts() raises an untyped base error on a column with one level. The
+# model frame is built as stats::glm() builds it: the same na.action, with
+# unused factor levels dropped. A column that already carries a contrasts
+# attribute is skipped, because model.matrix() does not set one on it. A
+# logical column is skipped too: contrasts() gives it the levels FALSE and
+# TRUE, so a one-value logical reaches the singular-matrix check instead.
+#
+# @param formula   Model formula.
+# @param data      The in-domain rows passed to stats::glm().
+# @param na_action The na.action passed to stats::glm().
+# @param call      The call the error names: survey_glm()'s.
+# @return invisible(TRUE); raises surveycore_error_predictor_one_level.
+#' @noRd
+.glm_check_predictor_levels <- function(
+  formula,
+  data,
+  na_action,
+  call = rlang::caller_env()
+) {
+  mf <- stats::model.frame(
+    formula,
+    data = data,
+    na.action = na_action,
+    drop.unused.levels = TRUE
+  )
+  resp <- attr(attr(mf, "terms"), "response")
+  cols <- if (resp > 0L) names(mf)[-resp] else names(mf)
+  for (col in cols) {
+    x <- mf[[col]]
+    if (!(is.factor(x) || is.character(x))) {
+      next
+    }
+    if (!is.null(attr(x, "contrasts"))) {
+      next
+    }
+    n_levels <- if (is.factor(x)) {
+      nlevels(x)
+    } else {
+      length(unique(x[!is.na(x)]))
+    }
+    if (n_levels < 2L) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "Predictor {.field {col}} has {n_levels} level{?s} in the ",
+            "rows used in the fit."
+          ),
+          "i" = "A factor predictor needs at least 2 levels.",
+          "v" = paste0(
+            "Remove {.field {col}} from the model, or use a domain where ",
+            "it has at least 2 levels."
+          )
+        ),
+        class = "surveycore_error_predictor_one_level",
+        call = call
+      )
+    }
+  }
+  invisible(TRUE)
+}
+
+
 # ── .glm_degrees_of_freedom() ─────────────────────────────────────────────────
 #
 # Compute design-based degf and warn if clamping is needed.
@@ -1034,6 +1101,10 @@ survey_glm <- function(
       )
     }
   }
+
+  # A factor predictor with one level among the rows the fit uses makes
+  # model.matrix() raise an untyped base error (#461).
+  .glm_check_predictor_levels(formula, fit_data, na.action)
 
   # ── Step 4: Fit weighted GLM ───────────────────────────────────────────────
   fam <- family
