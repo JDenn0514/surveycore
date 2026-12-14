@@ -1203,7 +1203,10 @@ test_that("get_freqs() group column is <fct> when group var has haven labels", {
   )
   d <- as_survey(df, weights = w)
 
-  r <- get_freqs(d, x, group = gender)
+  expect_warning(
+    r <- get_freqs(d, x, group = gender),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(is.factor(r$gender))
   expect_identical(levels(r$gender), c("Male", "Female"))
 })
@@ -1219,7 +1222,10 @@ test_that("get_freqs() group column retains raw codes when label_values = FALSE"
   )
   d <- as_survey(df, weights = w)
 
-  r <- get_freqs(d, x, group = gender, label_values = FALSE)
+  expect_warning(
+    r <- get_freqs(d, x, group = gender, label_values = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_false(is.factor(r$gender))
 })
 
@@ -1266,7 +1272,10 @@ test_that("get_freqs() meta$x stores value_labels regardless of label_values", {
 test_that("get_freqs() meta$group always present (empty list when no groups)", {
   df <- data.frame(x = 1:3, w = rep(1, 3))
   d <- as_survey(df, weights = w)
-  r <- get_freqs(d, x)
+  expect_warning(
+    r <- get_freqs(d, x),
+    class = "surveycore_warning_small_cell"
+  )
   expect_type(meta(r)$group, "list")
   expect_length(meta(r)$group, 0L)
 })
@@ -1429,7 +1438,10 @@ test_that("get_freqs() group NA exclusion: pct sums to ~1 within each non-NA gro
 
 test_that("get_freqs() default (na.rm = TRUE) excludes group NA rows", {
   d <- make_na_group_design()
-  r <- get_freqs(d, y3, group = grp)
+  expect_warning(
+    r <- get_freqs(d, y3, group = grp),
+    class = "surveycore_warning_small_cell"
+  )
   expect_false(anyNA(r$grp))
 })
 
@@ -1437,7 +1449,10 @@ test_that("get_freqs() default (na.rm = TRUE) excludes group NA rows", {
 
 test_that("get_freqs() includes NA group row when na.rm = FALSE", {
   d <- make_na_group_design()
-  r <- get_freqs(d, y3, group = grp, na.rm = FALSE)
+  expect_warning(
+    r <- get_freqs(d, y3, group = grp, na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(any(is.na(r$grp)))
 })
 
@@ -1445,7 +1460,10 @@ test_that("get_freqs() includes NA group row when na.rm = FALSE", {
 
 test_that("get_freqs() places NA group row after non-NA rows", {
   d <- make_na_group_design()
-  r <- get_freqs(d, y3, group = grp, na.rm = FALSE)
+  expect_warning(
+    r <- get_freqs(d, y3, group = grp, na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   na_idx <- which(is.na(r$grp))
   nn_idx <- which(!is.na(r$grp))
   expect_true(all(na_idx > max(nn_idx)))
@@ -1455,7 +1473,10 @@ test_that("get_freqs() places NA group row after non-NA rows", {
 
 test_that("get_freqs() NA group row has finite pct estimate", {
   d <- make_na_group_design()
-  r <- get_freqs(d, y3, group = grp, na.rm = FALSE)
+  expect_warning(
+    r <- get_freqs(d, y3, group = grp, na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   na_row <- get_na_group_rows(r, "grp")
   expect_true(all(is.finite(na_row$pct)))
 })
@@ -1464,7 +1485,10 @@ test_that("get_freqs() NA group row has finite pct estimate", {
 
 test_that("get_freqs() handles NA in first of two group vars (na.rm = FALSE)", {
   d <- make_na_group_design() # grp has NAs; grp2 has none
-  r <- get_freqs(d, y3, group = c(grp, grp2), na.rm = FALSE)
+  expect_warning(
+    r <- get_freqs(d, y3, group = c(grp, grp2), na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(any(is.na(r$grp) & !is.na(r$grp2)))
 })
 
@@ -1483,7 +1507,10 @@ test_that("get_freqs() handles NA in second of two group vars (na.rm = FALSE)", 
     fpc = fpc,
     nest = TRUE
   )
-  r <- get_freqs(d, y3, group = c(grp, grp2), na.rm = FALSE)
+  expect_warning(
+    r <- get_freqs(d, y3, group = c(grp, grp2), na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(any(!is.na(r$grp) & is.na(r$grp2)))
 })
 
@@ -1518,7 +1545,10 @@ test_that("get_freqs() regular NA group row is NA in factor when label_values = 
     fpc = fpc,
     nest = TRUE
   )
-  r <- get_freqs(d, y3, group = grp, na.rm = FALSE, label_values = TRUE)
+  expect_warning(
+    r <- get_freqs(d, y3, group = grp, na.rm = FALSE, label_values = TRUE),
+    class = "surveycore_warning_small_cell"
+  )
 
   expect_true(is.factor(r$grp))
   na_row <- get_na_group_rows(r, "grp")
@@ -1548,7 +1578,10 @@ test_that("get_freqs() haven-labeled NA group rows become factor levels when lab
     fpc = fpc,
     nest = TRUE
   )
-  r <- get_freqs(d, y3, group = grp, na.rm = FALSE, label_values = TRUE)
+  expect_warning(
+    r <- get_freqs(d, y3, group = grp, na.rm = FALSE, label_values = TRUE),
+    class = "surveycore_warning_small_cell"
+  )
 
   expect_true(is.factor(r$grp))
   expect_true("Refused" %in% levels(r$grp))
@@ -1561,7 +1594,10 @@ test_that("get_freqs() haven-labeled NA group rows become factor levels when lab
 test_that("get_freqs() includes NA group row when group set via group_by() and na.rm = FALSE", {
   skip_if_not_installed("surveytidy")
   d <- surveytidy::group_by(make_na_group_design(), grp)
-  r <- get_freqs(d, y3, na.rm = FALSE)
+  expect_warning(
+    r <- get_freqs(d, y3, na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(anyNA(r$grp))
 })
 
@@ -1570,7 +1606,10 @@ test_that("get_freqs() includes NA group row when group set via group_by() and n
 test_that("get_freqs() excludes NA group rows by default when group set via group_by()", {
   skip_if_not_installed("surveytidy")
   d <- surveytidy::group_by(make_na_group_design(), grp)
-  r <- get_freqs(d, y3)
+  expect_warning(
+    r <- get_freqs(d, y3),
+    class = "surveycore_warning_small_cell"
+  )
   expect_false(anyNA(r$grp))
 })
 
@@ -1603,7 +1642,10 @@ test_that("get_freqs() includes both focal-NA row and NA-group row when na.rm = 
     fpc = fpc,
     nest = TRUE
   )
-  r <- get_freqs(d, focal, group = grp_na, na.rm = FALSE)
+  expect_warning(
+    r <- get_freqs(d, focal, group = grp_na, na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
 
   expect_true(any(is.na(r$grp_na)))
   na_group_rows <- get_na_group_rows(r, "grp_na")
@@ -1634,13 +1676,19 @@ test_that("get_freqs() NA group row pct matches filtered taylor design [oracle]"
     fpc = fpc,
     nest = TRUE
   )
-  expected <- get_freqs(na_design, y3, variance = "se")
-  result <- get_freqs(
-    design_oracle,
-    y3,
-    group = grp,
-    na.rm = FALSE,
-    variance = "se"
+  expect_warning(
+    expected <- get_freqs(na_design, y3, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
+  expect_warning(
+    result <- get_freqs(
+      design_oracle,
+      y3,
+      group = grp,
+      na.rm = FALSE,
+      variance = "se"
+    ),
+    class = "surveycore_warning_small_cell"
   )
   na_row <- get_na_group_rows(result, "grp")
   expect_equal(na_row$pct, expected$pct, tolerance = 1e-10)
@@ -1674,13 +1722,19 @@ test_that("get_freqs() NA group row pct matches filtered replicate design [oracl
     repweights = tidyselect::all_of(repwt_cols_na),
     type = "BRR"
   )
-  expected <- get_freqs(na_design_rep, y3, variance = "se")
-  result <- get_freqs(
-    design_rep,
-    y3,
-    group = grp,
-    na.rm = FALSE,
-    variance = "se"
+  expect_warning(
+    expected <- get_freqs(na_design_rep, y3, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
+  expect_warning(
+    result <- get_freqs(
+      design_rep,
+      y3,
+      group = grp,
+      na.rm = FALSE,
+      variance = "se"
+    ),
+    class = "surveycore_warning_small_cell"
   )
   na_row <- get_na_group_rows(result, "grp")
   expect_equal(na_row$pct, expected$pct, tolerance = 1e-10)
@@ -1748,13 +1802,19 @@ test_that("get_freqs() NA group row pct matches filtered calibrated design [orac
   design_cal <- as_survey_nonprob(df_c, weights = wt)
   na_df_c <- df_c[is.na(df_c$grp), ]
   na_design_cal <- as_survey_nonprob(na_df_c, weights = wt)
-  expected <- get_freqs(na_design_cal, y3, variance = "se")
-  result <- get_freqs(
-    design_cal,
-    y3,
-    group = grp,
-    na.rm = FALSE,
-    variance = "se"
+  expect_warning(
+    expected <- get_freqs(na_design_cal, y3, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
+  expect_warning(
+    result <- get_freqs(
+      design_cal,
+      y3,
+      group = grp,
+      na.rm = FALSE,
+      variance = "se"
+    ),
+    class = "surveycore_warning_small_cell"
   )
   na_row <- get_na_group_rows(result, "grp")
   expect_equal(na_row$pct, expected$pct, tolerance = 1e-10)
@@ -1771,13 +1831,19 @@ test_that("get_freqs() NA group row pct matches filtered srs design [oracle]", {
   design_srs <- as_survey(df_s, weights = wt)
   na_df_s <- df_s[is.na(df_s$grp), ]
   na_design_srs <- as_survey(na_df_s, weights = wt)
-  expected <- get_freqs(na_design_srs, y3, variance = "se")
-  result <- get_freqs(
-    design_srs,
-    y3,
-    group = grp,
-    na.rm = FALSE,
-    variance = "se"
+  expect_warning(
+    expected <- get_freqs(na_design_srs, y3, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
+  expect_warning(
+    result <- get_freqs(
+      design_srs,
+      y3,
+      group = grp,
+      na.rm = FALSE,
+      variance = "se"
+    ),
+    class = "surveycore_warning_small_cell"
   )
   na_row <- get_na_group_rows(result, "grp")
   expect_equal(na_row$pct, expected$pct, tolerance = 1e-10)
@@ -1876,7 +1942,10 @@ test_that("get_freqs() works for survey_twophase design (covers .twophase_freq_c
     nest = TRUE
   )
   sc <- as_survey_twophase(phase1, subset = subset, method = "approx")
-  result <- get_freqs(sc, x = group)
+  expect_warning(
+    result <- get_freqs(sc, x = group),
+    class = "surveycore_warning_small_cell"
+  )
   test_result_invariants(result, "survey_freqs")
   expect_true(all(is.finite(result$pct)))
   expect_equal(sum(result$pct), 1, tolerance = 1e-10)
@@ -1894,7 +1963,10 @@ test_that("get_freqs() taylor design with FPC fraction covers FPC branch in .tay
     fpc = fpc_frac,
     nest = TRUE
   )
-  result <- get_freqs(sc, x = group)
+  expect_warning(
+    result <- get_freqs(sc, x = group),
+    class = "surveycore_warning_small_cell"
+  )
   test_result_invariants(result, "survey_freqs")
   expect_true(all(is.finite(result$pct)))
 })
@@ -1909,7 +1981,10 @@ test_that("get_freqs() SRS design fraction FPC path in .srs_freq_cell()", {
     frac = rep(frac, n)
   )
   sc <- as_survey(df, weights = w, fpc = frac)
-  result <- get_freqs(sc, x = x)
+  expect_warning(
+    result <- get_freqs(sc, x = x),
+    class = "surveycore_warning_small_cell"
+  )
   test_result_invariants(result, "survey_freqs")
   expect_equal(sum(result$pct), 1, tolerance = 1e-10)
 })
@@ -1931,7 +2006,10 @@ test_that("get_freqs() taylor design with nest=FALSE covers non-nested psu_id pa
   set.seed(502)
   df <- make_survey_data(n = 100, n_psu = 10, n_strata = 2, seed = 502)
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = FALSE)
-  result <- get_freqs(sc, x = group)
+  expect_warning(
+    result <- get_freqs(sc, x = group),
+    class = "surveycore_warning_small_cell"
+  )
   test_result_invariants(result, "survey_freqs")
   expect_true(all(is.finite(result$pct)))
 })
@@ -2205,7 +2283,10 @@ test_that("get_freqs() survey_nonprob handles grouped data consistently", {
     w = runif(100L, 1, 5)
   )
   d <- as_survey_nonprob(df, weights = w)
-  result <- get_freqs(d, cat, group = grp, variance = "se")
+  expect_warning(
+    result <- get_freqs(d, cat, group = grp, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
 
   test_result_invariants(result, "survey_freqs")
   # Proportions within each group should sum to 1
@@ -2266,7 +2347,10 @@ test_that("get_freqs() survey_nonprob edge: single-obs cell returns NA se", {
     w = c(2, 3, 1, 4)
   )
   d <- as_survey_nonprob(df, weights = w)
-  result <- get_freqs(d, x, variance = "se")
+  expect_warning(
+    result <- get_freqs(d, x, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
 
   # "A" has only 1 obs in its "domain" — HT variance needs n >= 2
   # But proportions use all rows as the denominator domain.
