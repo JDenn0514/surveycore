@@ -1092,37 +1092,47 @@ test_that("glm callers take svyglm()'s df for CIs and p-values on nonprob", {
   list(sc = sc, sv = sv, dom = df$dom)
 }
 
-test_that("survey_glm() on a calibrated design matches svyglm()", {
-  skip_if_not_installed("survey")
-  for (kind in c("linear", "poststrat", "raking")) {
-    pair <- .glm_cal_pair(kind)
-    .glm_oracle_check(
-      survey_glm(pair$sc, y1 ~ g + y2),
-      survey::svyglm(y1 ~ g + y2, design = pair$sv),
-      paste(kind, "whole sample")
-    )
-    d_dom <- pair$sc
-    d_dom@data[[SURVEYCORE_DOMAIN_COL]] <- pair$dom
-    # A subset of a calibrated survey design keeps the rows outside the
-    # domain at weight 0. svyglm() warns twice that the dispersion leaves
-    # them out.
-    zero_wt <- "observations with zero weight not used"
+.expect_glm_cal_match <- function(kind) {
+  pair <- .glm_cal_pair(kind)
+  .glm_oracle_check(
+    survey_glm(pair$sc, y1 ~ g + y2),
+    survey::svyglm(y1 ~ g + y2, design = pair$sv),
+    paste(kind, "whole sample")
+  )
+  d_dom <- pair$sc
+  d_dom@data[[SURVEYCORE_DOMAIN_COL]] <- pair$dom
+  # A subset of a calibrated survey design keeps the rows outside the
+  # domain at weight 0. svyglm() warns twice that the dispersion leaves
+  # them out.
+  zero_wt <- "observations with zero weight not used"
+  expect_warning(
     expect_warning(
-      expect_warning(
-        fit_sv_dom <- survey::svyglm(
-          y1 ~ g + y2,
-          design = subset(pair$sv, dom)
-        ),
-        zero_wt
+      fit_sv_dom <- survey::svyglm(
+        y1 ~ g + y2,
+        design = subset(pair$sv, dom)
       ),
       zero_wt
-    )
-    .glm_oracle_check(
-      survey_glm(d_dom, y1 ~ g + y2),
-      fit_sv_dom,
-      paste(kind, "domain")
-    )
-  }
+    ),
+    zero_wt
+  )
+  .glm_oracle_check(
+    survey_glm(d_dom, y1 ~ g + y2),
+    fit_sv_dom,
+    paste(kind, "domain")
+  )
+}
+
+test_that("survey_glm() on a calibrated design matches svyglm()", {
+  skip_if_not_installed("survey")
+  .expect_glm_cal_match("linear")
+  .expect_glm_cal_match("poststrat")
+})
+
+test_that("survey_glm() on a raked design matches svyglm()", {
+  skip_if_not_installed("survey")
+  # survey::calibrate(calfun = "raking") loads MASS.
+  skip_if_not_installed("MASS")
+  .expect_glm_cal_match("raking")
 })
 
 test_that("quasibinomial survey_glm() on a calibrated design matches svyglm", {
