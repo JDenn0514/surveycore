@@ -1,0 +1,659 @@
+file	line	title	kind	function	option	design	subset	edge	outputs	tolerance	notes
+test-analysis-t-test-numerical.R	40	get_t_test() estimate matches svyttest()	oracle	get_t_test	by=gender	T_sc+REAL:nhanes_2017	whole	na_rm_T	est	1e-10	survey na.omit; est only, siblings cover others
+test-analysis-t-test-numerical.R	53	get_t_test() t_stat matches svyttest()	oracle	get_t_test	by=gender	T_sc+REAL:nhanes_2017	whole	na_rm_T	stat	1e-10	
+test-analysis-t-test-numerical.R	61	get_t_test() df matches svyttest()	oracle	get_t_test	by=gender	T_sc+REAL:nhanes_2017	whole	na_rm_T	df	1e-10	
+test-analysis-t-test-numerical.R	69	get_t_test() p_value matches svyttest()	oracle	get_t_test	by=gender	T_sc+REAL:nhanes_2017	whole	na_rm_T	p	1e-10	
+test-analysis-t-test-numerical.R	82	get_t_test() CI bounds match svyttest()	oracle	get_t_test	by=gender	T_sc+REAL:nhanes_2017	whole	na_rm_T	ci	1e-6	
+test-analysis-diffs-numerical.R	54	get_diffs() clean path SEs match survey::svyglm	oracle	get_diffs	-	T_sc	whole	none	est,se	1e-8/1e-6	surveycore side no nest; survey nest=TRUE
+test-analysis-diffs-numerical.R	102	get_diffs() with covariates matches survey + marginaleffects	oracle	get_diffs	covariates=age	T_sc	whole	none	est,se	1e-10/1e-6	oracle via marginaleffects avg_slopes on svyglm
+test-analysis-diffs-numerical.R	159	get_diffs() quasibinomial AME matches survey + marginaleffects	oracle	get_diffs	family=quasibinomial	T_sc	whole	none	est,se	1e-10/1e-6	via marginaleffects
+test-analysis-diffs-numerical.R	254	get_diffs() with covariates produces correct off-diagonal vcov	oracle	survey_glm.vcov	-	T_wt	whole	none	vcov	1e-8	compares fit@vcov to vcov(svyglm)
+test-analysis-diffs-marginaleffects.R	154	get_diffs() ME path estimates use weighted averages	oracle	get_diffs	covariates=age	T_wt	whole	none	est,se	1e-10/1e-8	via marginaleffects
+test-edge-conditions.R	239	G5.10: extended GLM numerical accuracy test	oracle	survey_glm	family=gaussian	T_sc+REAL:gss_2024	whole	none	coef,se	1e-10/1e-8	extended-only (SURVEYCORE_EXTENDED_TESTS)
+test-edge-conditions.R	239	G5.10: extended GLM numerical accuracy test	oracle	survey_glm	family=quasibinomial	T_sc+REAL:gss_2024	whole	none	coef	1e-10	extended-only; coef only
+test-analysis-variance-twophase-nonprob.R	21	get_variance() twophase approx matches svyvar on pbc	oracle	get_variance	-	TP_approx+REAL:pbc	whole	none	est,se	1e-10/1e-8	
+test-analysis-variance-twophase-nonprob.R	57	get_variance() twophase full matches svyvar on pbc	oracle	get_variance	-	TP_full+REAL:pbc	whole	none	est,se	1e-10/1e-8	
+test-analysis-variance-twophase-nonprob.R	126	get_variance() on survey_nonprob matches svyvar()	oracle	get_variance	-	NP_wt	whole	none	est,se	1e-10/1e-8	
+test-analysis-variance-twophase-nonprob.R	154	get_variance() nonprob zero-weight rows	oracle	get_variance	-	NP_wt	whole	zero_wt	est,se	1e-10/1e-8	n checked vs literal
+test-analysis-variance.R	11	get_variance() Taylor point estimate matches svyvar() NHANES	oracle	get_variance	-	T_sc+REAL:nhanes_2017	dom_filter	na_rm_T	est	1e-10	ridstatr==2, wtmec2yr
+test-analysis-variance.R	41	get_variance() Taylor SE matches SE(svyvar()) NHANES	oracle	get_variance	-	T_sc+REAL:nhanes_2017	dom_filter	na_rm_T	se	1e-8	
+test-analysis-variance.R	100	get_variance() replicate (BRR) matches svyvar() ACS PUMS WY	oracle	get_variance	-	R_BRR_mse+REAL:acs_pums_wy	whole	none	est,se	1e-10/1e-8	ACS SDR weights declared BRR on both sides
+test-analysis-variance.R	141	get_variance() multi-variable pairwise matches per-variable svyvar()	oracle	get_variance	x=2 vars	T_sc+REAL:nhanes_2017	whole	na_rm_T	est,se	1e-10/1e-8	
+test-analysis-variance.R	188	get_variance() listwise matches svyvar() diagonal	oracle	get_variance	na_handling=listwise	T_sc+REAL:nhanes_2017	whole	na_rm_T	est	1e-10	est only
+test-analysis-variance.R	236	get_variance() group= matches svyby(svyvar)	oracle	get_variance	-	T_sc+REAL:nhanes_2017	grp1	none	est,se	1e-10/1e-8	
+test-analysis-variance.R	942	get_variance() nonprob domain SE matches svyvar() at 5, 45 rows	oracle	get_variance	-	NP_wt	dom_col	small_n	est,se,ci	1e-10/1e-8/1e-6	k=5
+test-analysis-variance.R	942	get_variance() nonprob domain SE matches svyvar() at 5, 45 rows	oracle	get_variance	-	NP_wt	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	k=45
+test-analysis-variance.R	984	get_variance() nonprob grouped SEs match svyvar() per group	oracle	get_variance	-	NP_wt	grp1	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-variance.R	1026	get_variance() nonprob domain SE counts NA rows	oracle	get_variance	-	NP_wt	dom_col	na_rm_T	est,se	1e-10/1e-8	
+test-analysis-variance.R	1050	get_variance() nonprob full-sample SE matches svyvar()	oracle	get_variance	-	NP_wt	whole	none	se	1e-8	plus literal
+test-analysis-covariance.R	13	get_covariance() Taylor point estimate matches svyvar() NHANES	oracle	get_covariance	-	T_sc+REAL:nhanes_2017	whole	na_rm_T	est	1e-10	
+test-analysis-covariance.R	42	get_covariance() Taylor SE matches SE(svyvar()) NHANES	oracle	get_covariance	-	T_sc+REAL:nhanes_2017	whole	na_rm_T	se	1e-8	
+test-analysis-covariance.R	308	get_covariance() nonprob matches svyvar() off-diag	oracle	get_covariance	-	NP_wt	whole	none	est,se	1e-10/1e-8	
+test-analysis-covariance.R	330	get_covariance() twophase matches svyvar() off-diag	oracle	get_covariance	-	TP_approx+REAL:pbc	whole	none	est,se	1e-10/1e-8	
+test-analysis-covariance.R	1039	get_covariance() group= matches svyby(svyvar) off-diag	oracle	get_covariance	-	T_sc	grp1	none	est	1e-10	est only
+test-analysis-covariance.R	1356	get_covariance() nonprob domain SE at 5, 45 rows	oracle	get_covariance	-	NP_wt	dom_col	small_n	est,se,ci	1e-10/1e-8/1e-6	k=5; CI from survey SE, normal
+test-analysis-covariance.R	1356	get_covariance() nonprob domain SE at 5, 45 rows	oracle	get_covariance	-	NP_wt	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	k=45
+test-analysis-covariance.R	1395	get_covariance() nonprob grouped SEs match svyvar() per group	oracle	get_covariance	-	NP_wt	grp1	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-covariance.R	1436	get_covariance() nonprob full-sample SE matches svyvar()	oracle	get_covariance	-	NP_wt	whole	none	se	1e-8	plus literal
+test-analysis-corr.R	487	get_corr() Fisher Z CI width for |r| > 0.9 matches oracle	oracle	get_corr	-	T_wt	whole	none	ci	1e-5	r/SE via delta method on svyvar
+test-analysis-corr.R	709	get_corr() r matches svyvar() oracle for Taylor	oracle	get_corr	-	T_sc	whole	none	est,se	1e-10/1e-8	delta method on svyvar
+test-analysis-corr.R	744	get_corr() r matches svyvar() oracle for BRR	oracle	get_corr	-	R_BRR_mse	whole	none	est,se	1e-10/1e-8	
+test-analysis-corr.R	784	get_corr() r matches svyvar() oracle for SRS	oracle	get_corr	-	T_wt	whole	none	est,se	1e-10/1e-8	
+test-analysis-corr.R	1888	get_corr() nonprob domain SE matches survey at 5, 45 rows	oracle	get_corr	-	NP_wt	dom_col	small_n	est,se,ci	1e-10/1e-8/1e-6	k=5; svycontrast
+test-analysis-corr.R	1888	get_corr() nonprob domain SE matches survey at 5, 45 rows	oracle	get_corr	-	NP_wt	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	k=45
+test-analysis-corr.R	1927	get_corr() nonprob grouped SEs match survey per group	oracle	get_corr	-	NP_wt	grp1	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-corr.R	1968	get_corr() nonprob full-sample SE matches survey	oracle	get_corr	-	NP_wt	whole	none	se	1e-8	plus literal
+test-analysis-freqs.R	952	get_freqs() Taylor pct matches svymean on indicator	oracle	get_freqs	-	T_sc_fpc	whole	character	est,se	1e-10/1e-8	vs svymean on 0/1 indicators
+test-analysis-freqs.R	1021	get_freqs() replicate (BRR) pct matches svymean	oracle	get_freqs	-	R_BRR_mse	whole	character	est,se	1e-10/1e-8	
+test-analysis-freqs.R	1112	get_freqs() SE on a calibrated Taylor design matches svymean()	partial	get_freqs	-	CAL_lin	whole	factor_unused	est,se	1e-10/1e-8	g-weights from survey::calibrate fed to caldata; edge=factor x
+test-analysis-freqs.R	1123	get_freqs() grouped SE on a calibrated Taylor design matches svyby()	partial	get_freqs	-	CAL_lin	grp1	none	est,se	1e-10/1e-8	g-weights from survey::calibrate
+test-analysis-freqs.R	2221	get_freqs() survey_nonprob matches the values from before #389	golden	get_freqs	-	NP_wt	whole	none	est,se,ci	1e-10/1e-8/1e-6	scenario ungrouped
+test-analysis-freqs.R	2221	get_freqs() survey_nonprob matches the values from before #389	golden	get_freqs	-	NP_wt	grp1	none	est,se,ci	1e-10/1e-8/1e-6	scenario grouped (empty cell)
+test-analysis-freqs.R	2221	get_freqs() survey_nonprob matches the values from before #389	golden	get_freqs	-	NP_wt	grp_single	none	est,se,ci	1e-10/1e-8/1e-6	scenario single_level
+test-analysis-freqs.R	2221	get_freqs() survey_nonprob matches the values from before #389	golden	get_freqs	-	NP_wt	grp1	small_n	est,se,ci	1e-10/1e-8/1e-6	scenario one_row_group
+test-analysis-freqs.R	2221	get_freqs() survey_nonprob matches the values from before #389	golden	get_freqs	-	NP_wt	whole	na_rm_F	est,se,ci	1e-10/1e-8/1e-6	scenario multi_na_kept
+test-analysis-freqs.R	2221	get_freqs() survey_nonprob matches the values from before #389	golden	get_freqs	-	NP_wt	grp_dom	none	est,se,ci	1e-10/1e-8/1e-6	scenario domain_grouped
+test-analysis-freqs.R	2283	get_freqs() on SRS design with non-proportional weights matches survey	oracle	get_freqs	-	T_wt	whole	character	est,se	1e-10/1e-8	
+test-analysis-freqs.R	2348	get_freqs() nonprob domain SE matches svymean() at 5, 45 rows	oracle	get_freqs	-	NP_wt	dom_col	small_n	est,se,ci	1e-10/1e-8/1e-6	k=5; factor x
+test-analysis-freqs.R	2348	get_freqs() nonprob domain SE matches svymean() at 5, 45 rows	oracle	get_freqs	-	NP_wt	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	k=45; factor x
+test-analysis-freqs.R	2394	get_freqs() nonprob grouped SEs match svymean() per group	oracle	get_freqs	-	NP_wt	grp1	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-freqs.R	2439	get_freqs() nonprob one-row domain has se 0, as svymean()	oracle	get_freqs	-	NP_wt	dom_one	none	se	1e-8	
+test-analysis-freqs.R	2461	get_freqs() nonprob full-sample SE matches svymean()	oracle	get_freqs	-	NP_wt	whole	none	se	1e-8	plus literal
+test-analysis-means.R	430	get_means() Taylor point + SE + CI match svymean() NHANES	oracle	get_means	-	T_sc+REAL:nhanes_2017	whole	na_rm_T	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-means.R	1290	get_means() calibrated domain SE matches svymean() across domain sizes	oracle	get_means	-	NP_wt	dom_col	none	est,se	1e-10/1e-8	k=50/20/10
+test-analysis-means.R	1290	get_means() calibrated domain SE matches svymean() across domain sizes	oracle	get_means	-	NP_wt	dom_col	small_n	est,se	1e-10/1e-8	k=5/2
+test-analysis-means.R	1323	get_means() calibrated domain SE rejects a domain-sized correction factor	oracle	get_means	-	NP_wt	dom_col	small_n	se	1e-8	
+test-analysis-means.R	1352	get_means() calibrated grouped SEs match svymean() per group	oracle	get_means	-	NP_wt	grp1	none	est,se	1e-10/1e-8	
+test-analysis-means.R	1383	get_means() calibrated domain SE matches svymean() with NA outcomes	oracle	get_means	-	NP_wt	dom_col	na_rm_T	est,se	1e-10/1e-8	
+test-analysis-means.R	1409	get_means() calibrated one-row domain matches svymean()	oracle	get_means	-	NP_wt	dom_one	none	est,se,ci,deff	1e-10/1e-8/1e-6	
+test-analysis-means.R	1447	get_means() calibrated one-row group: se 0, deff NA	oracle	get_means	-	NP_wt	grp1	small_n	se	1e-8	one-row group
+test-analysis-means.R	1480	get_means() calibrated full-sample SE matches svymean()	oracle	get_means	-	NP_wt	whole	none	est,se	1e-10/1e-8	
+test-analysis-totals.R	334	get_totals() Taylor point + SE + CI match svytotal() NHANES	oracle	get_totals	-	T_sc+REAL:nhanes_2017	whole	na_rm_T	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-totals.R	1062	get_totals() calibrated domain total matches svytotal()	oracle	get_totals	-	NP_wt	dom_one	none	est,se,ci	1e-10/1e-8/1e-6	k=1
+test-analysis-totals.R	1062	get_totals() calibrated domain total matches svytotal()	oracle	get_totals	-	NP_wt	dom_col	small_n	est,se,ci	1e-10/1e-8/1e-6	k=5
+test-analysis-totals.R	1062	get_totals() calibrated domain total matches svytotal()	oracle	get_totals	-	NP_wt	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	k=20/45
+test-analysis-totals.R	1087	get_totals() calibrated domain N matches svytotal()	oracle	get_totals	x=none (pop N)	NP_wt	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-totals.R	1106	get_totals() calibrated grouped totals match svyby()	oracle	get_totals	-	NP_wt	grp1	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-totals.R	1135	get_totals() calibrated domain, NA y, na.rm	oracle	get_totals	-	NP_wt	dom_col	na_rm_T	est,se	1e-10/1e-8	
+test-analysis-totals.R	1152	get_totals() calibrated whole-sample SE is unchanged	oracle	get_totals	-	NP_wt	whole	none	se	1e-8	
+test-analysis-totals.R	1169	get_totals() calibrated whole sample, NA y, na.rm	oracle	get_totals	-	NP_wt	whole	na_rm_T	est,se	1e-10/1e-8	
+test-analysis-totals.R	1308	get_totals() factor totals match svytotal() NHANES Taylor	oracle	get_totals	x=factor	T_sc+REAL:nhanes_2017	whole	none	est,se,ci	1e-10/1e-8/1e-6	wtint2yr
+test-analysis-totals.R	1342	get_totals() factor totals match svytotal() ACS replicate	oracle	get_totals	x=factor	R_SDR_mse+REAL:acs_pums_wy	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-totals.R	1376	get_totals() grouped factor totals match svyby()	oracle	get_totals	x=factor	T_sc	grp1	none	est,se	1e-10/1e-8	
+test-analysis-totals.R	1408	get_totals() factor totals on a filtered design match subset()	oracle	get_totals	x=factor	T_sc	dom_col	none	est,se	1e-10/1e-8	
+test-analysis-ratios.R	136	get_ratios() Taylor matches svyratio() synthetic	oracle	get_ratios	-	T_sc_fpc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-ratios.R	171	get_ratios() Taylor matches svyratio() NHANES	oracle	get_ratios	-	T_sc+REAL:nhanes_2017	whole	na_rm_T	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-ratios.R	198	get_ratios() BRR matches svyratio() mse=FALSE	oracle	get_ratios	-	R_BRR_nomse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-ratios.R	234	get_ratios() SRS matches svyratio() equal weights	oracle	get_ratios	-	T_wt	whole	none	est,se,ci	1e-10/1e-8/1e-6	equal weights
+test-analysis-ratios.R	1213	get_ratios() calibrated domain ratio matches svyratio()	oracle	get_ratios	-	NP_wt	dom_col	small_n	est,se,ci	1e-10/1e-8/1e-6	k=5
+test-analysis-ratios.R	1213	get_ratios() calibrated domain ratio matches svyratio()	oracle	get_ratios	-	NP_wt	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	k=45
+test-analysis-ratios.R	1245	get_ratios() calibrated grouped ratios match svyby()	oracle	get_ratios	-	NP_wt	grp1	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-ratios.R	1282	get_ratios() calibrated one-row domain matches svyratio	oracle	get_ratios	-	NP_wt	dom_one	none	est,se	1e-10/1e-8	
+test-analysis-quantiles.R	143	get_quantiles() Taylor IQR+median matches svyquantile()	oracle	get_quantiles	probs=.25/.5/.75	T_sc_fpc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-quantiles.R	194	get_quantiles() Taylor matches svyquantile() NHANES	oracle	get_quantiles	probs=.5	T_sc+REAL:nhanes_2017	whole	na_rm_T	est,se,ci	1e-10/1e-8/1e-6	wtint2yr
+test-analysis-quantiles.R	229	get_quantiles() BRR matches svyquantile() mse=FALSE	oracle	get_quantiles	-	R_BRR_nomse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-quantiles.R	278	get_quantiles() SRS matches svyquantile()	oracle	get_quantiles	probs=.5	T_wt	whole	none	est,se,ci	1e-10/1e-8/1e-6	equal weights
+test-analysis-quantiles.R	342	get_quantiles() twophase approx matches svyquantile()	oracle	get_quantiles	-	TP_approx	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-quantiles.R	374	get_quantiles() filtered twophase matches svyquantile()	oracle	get_quantiles	-	TP_approx	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-quantiles.R	402	get_quantiles() grouped twophase matches svyby(svyquantile)	oracle	get_quantiles	-	TP_approx	grp1	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-quantiles.R	439	get_quantiles() twophase ignores NA in phase-1-only rows	oracle	get_quantiles	-	TP_approx	whole	na_rm_F	est,se	1e-10/1e-8	
+test-analysis-quantiles.R	1638	get_quantiles() CI on a filtered Taylor design matches svyquantile(subset())	oracle	get_quantiles	-	T_sc	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	
+test-analysis-quantiles.R	1671	get_quantiles() stores the domain df on a filtered Taylor design	oracle	get_quantiles	-	T_sc	dom_col	none	df	exact	vs survey::degf(subset)
+test-analysis-quantiles.R	1691	get_quantiles() grouped CI matches svyquantile() on each group subset	oracle	get_quantiles	probs=.25	T_sc	grp1	none	ci	1e-6	
+test-analysis-quantiles.R	1723	get_quantiles() na.rm = TRUE CI matches svyquantile(na.rm = TRUE)	oracle	get_quantiles	-	T_sc	whole	na_rm_T	se,ci	1e-8/1e-6	
+test-analysis-methods-coef-vcov.R	508	vcov() diagonal matches vcov.svystat NHANES ungrouped mean	oracle	get_means.vcov	-	T_sc+REAL:nhanes_2017	whole	none	vcov	1e-8	wtint2yr
+test-analysis-methods-coef-vcov.R	539	SE() matches survey::SE for NHANES ungrouped mean	oracle	get_means.SE	-	T_sc+REAL:nhanes_2017	whole	none	se	1e-8	
+test-analysis-methods-coef-vcov.R	567	confint() uses t-distribution with design df for NHANES mean	partial	get_means.confint	-	T_sc+REAL:nhanes_2017	whole	none	ci	1e-8	expected uses surveycore stored df with survey est/SE
+test-analysis-methods-coef-vcov.R	601	coef() matches svytotal for acs_pums_wy replicate	oracle	get_totals.coef	-	R_SDR_mse?+REAL:acs_pums_wy	whole	none	est	1e-6	SE dropped as known divergence; survey mse not passed
+test-analysis-methods-coef-vcov.R	927	coef()/SE() for get_ratios() match svyratio	oracle	get_ratios.coef	-	T_sc+REAL:nhanes_2017	whole	na_rm_T	est	1e-6	
+test-analysis-methods-coef-vcov.R	927	coef()/SE() for get_ratios() match svyratio	oracle	get_ratios.SE	-	T_sc+REAL:nhanes_2017	whole	na_rm_T	se	1e-6	
+test-analysis-methods-coef-vcov.R	969	coef()/SE() for get_quantiles() match svyquantile	oracle	get_quantiles.coef	-	T_sc+REAL:nhanes_2017	whole	none	est	1e-4	est only, loose
+test-analysis-methods-coef-vcov.R	1007	coef()/SE() for get_covariance() match svyvar	oracle	get_covariance.coef	-	T_sc+REAL:nhanes_2017	whole	na_rm_T	est	1e-4	est only, loose
+test-analysis-methods-coef-vcov.R	1408	get_freqs() vcov matches svymean() NHANES Taylor	oracle	get_freqs.vcov	x=factor	T_sc+REAL:nhanes_2017	whole	none	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1420	get_freqs() vcov on a filtered design matches subset() NHANES	oracle	get_freqs.vcov	x=factor	T_sc+REAL:nhanes_2017	dom_col	none	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1434	grouped get_freqs() vcov matches svyby(covmat=TRUE) NHANES	oracle	get_freqs.vcov	x=factor	T_sc+REAL:nhanes_2017	grp1	none	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1454	get_totals() factor vcov matches svytotal() NHANES	oracle	get_totals.vcov	x=factor	T_sc+REAL:nhanes_2017	whole	none	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1466	get_totals() factor vcov on a filtered design NHANES	oracle	get_totals.vcov	x=factor	T_sc+REAL:nhanes_2017	dom_col	none	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1480	grouped numeric get_totals() vcov matches svyby NHANES	oracle	get_totals.vcov	-	T_sc+REAL:nhanes_2017	grp1	none	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1496	get_freqs() vcov matches svymean() ACS replicate	oracle	get_freqs.vcov	x=factor	R_SDR_mse+REAL:acs_pums_wy	whole	na_rm_T	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1508	get_freqs() vcov on a filtered design ACS replicate	oracle	get_freqs.vcov	x=factor	R_SDR_mse+REAL:acs_pums_wy	dom_col	na_rm_T	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1522	grouped get_freqs() vcov ACS replicate	oracle	get_freqs.vcov	x=factor	R_SDR_mse+REAL:acs_pums_wy	grp1	na_rm_T	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1541	get_totals() factor vcov ACS replicate	oracle	get_totals.vcov	x=factor	R_SDR_mse+REAL:acs_pums_wy	whole	na_rm_T	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1553	get_totals() factor vcov on a filtered design ACS replicate	oracle	get_totals.vcov	x=factor	R_SDR_mse+REAL:acs_pums_wy	dom_col	na_rm_T	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1806	grouped get_means() vcov matches svyby NHANES	oracle	get_means.vcov	-	T_sc+REAL:nhanes_2017	grp1	none	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1826	grouped get_means() vcov on a filtered design NHANES	oracle	get_means.vcov	-	T_sc+REAL:nhanes_2017	grp_dom	none	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1847	grouped get_means() vcov ACS replicate	oracle	get_means.vcov	-	R_SDR_mse+REAL:acs_pums_wy	grp1	none	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1866	grouped get_means() vcov on a filtered design ACS	oracle	get_means.vcov	-	R_SDR_mse+REAL:acs_pums_wy	grp_dom	none	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1887	grouped get_ratios() vcov NHANES	oracle	get_ratios.vcov	-	T_sc+REAL:nhanes_2017	grp1	na_rm_T	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1915	grouped get_ratios() vcov on a filtered design NHANES	oracle	get_ratios.vcov	-	T_sc+REAL:nhanes_2017	grp_dom	na_rm_T	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1938	grouped get_ratios() vcov ACS replicate	oracle	get_ratios.vcov	-	R_SDR_mse+REAL:acs_pums_wy	grp1	na_rm_T	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1959	grouped get_ratios() vcov on a filtered design ACS	oracle	get_ratios.vcov	-	R_SDR_mse+REAL:acs_pums_wy	grp_dom	na_rm_T	vcov	1e-8	
+test-analysis-methods-coef-vcov.R	1982	grouped get_means() vcov on a calibrated Taylor design	partial	get_means.vcov	-	CAL_lin	grp1	none	vcov	1e-8	g-weights from survey::calibrate
+test-calibration.R	340	calibration-adjusted SE from get_means() matches survey oracle	partial	get_means	-	CAL_lin+REAL:nhanes_2017	whole	na_rm_T	se	1e-8	g from survey calibrated weights / base
+test-calibration.R	350	post-calibration point estimate from get_means()	partial	get_means	-	CAL_lin+REAL:nhanes_2017	whole	na_rm_T	est	1e-10	g from survey
+test-calibration.R	358	calibration-adjusted SE from get_totals()	partial	get_totals	-	CAL_lin+REAL:nhanes_2017	whole	na_rm_T	se	1e-8	g from survey
+test-calibration.R	379	calibration-adjusted SE matches oracle on SRS design	partial	get_means	base=T_wt	CAL_lin	whole	none	se	1e-8	g from survey
+test-calibration.R	487	calibration-adjusted SE is applied to domain estimates	partial	get_means	-	CAL_lin+REAL:nhanes_2017	grp1	na_rm_T	se	1e-8	g from survey
+test-calibration.R	554	calibrated df on a filtered design counts only the domain's PSUs	oracle	get_means	g=1.01 intercept	CAL_lin	dom_col	none	df	exact	= survey::degf(subset) - 1
+test-calibration.R	576	calibration-adjusted SE from get_means() with ridageyr aux	partial	get_means	aux=ridageyr	CAL_lin+REAL:nhanes_2017	whole	na_rm_T	se	1e-8	g from survey
+test-calibration.R	653	calibration-adjusted SE matches calibrate(calfun='raking')	partial	get_means	-	CAL_rake+REAL:nhanes_2017	whole	na_rm_T	se	1e-8	g from survey::rake
+test-glm-numerical.R	20	Gaussian oracle: Taylor design (gss_2024)	oracle	survey_glm	family=gaussian	T_sc+REAL:gss_2024	whole	none	coef,se	1e-10/1e-8	
+test-glm-numerical.R	47	Gaussian oracle: Replicate BRR design (mse=FALSE)	oracle	survey_glm	family=gaussian	R_BRR_mse?	whole	none	coef,se	1e-10/1e-8	survey mse not passed (default FALSE)
+test-glm-numerical.R	77	Gaussian oracle: SRS design (no FPC)	oracle	survey_glm	family=gaussian	T_wt	whole	none	coef,se	1e-10/1e-8	
+test-glm-numerical.R	133	Family oracle: gaussian(identity)	oracle	survey_glm	family=gaussian	T_sc+REAL:gss_2024	whole	none	coef,se	1e-10/1e-8	
+test-glm-numerical.R	160	Family oracle: binomial(logit)	oracle	survey_glm	family=binomial	T_sc+REAL:gss_2024	whole	none	coef,se	1e-10/1e-8	survey uses quasibinomial
+test-glm-numerical.R	193	Family oracle: Gamma(inverse)	oracle	survey_glm	family=Gamma	T_sc+REAL:gss_2024	whole	none	coef,se	1e-10/1e-8	
+test-glm-numerical.R	224	Family oracle: inverse.gaussian	oracle	survey_glm	family=inverse.gaussian	T_sc+REAL:gss_2024	whole	none	coef,se	1e-10/1e-8	
+test-glm-numerical.R	263	Family oracle: quasi(identity, constant)	oracle	survey_glm	family=quasi	T_sc+REAL:gss_2024	whole	none	coef,se	1e-10/1e-8	
+test-glm-numerical.R	298	Family oracle: quasibinomial(logit)	oracle	survey_glm	family=quasibinomial	T_sc+REAL:gss_2024	whole	none	coef,se	1e-10/1e-8	
+test-glm-numerical.R	333	Family oracle: poisson(log)	oracle	survey_glm	family=poisson	T_sc_fpc	whole	none	coef,se	1e-10/1e-8	survey uses quasipoisson
+test-glm-numerical.R	371	Family oracle: quasipoisson(log)	oracle	survey_glm	family=quasipoisson	T_sc_fpc	whole	none	coef,se	1e-10/1e-8	
+test-glm-numerical.R	549	CI oracle: confint() bounds match svyglm confint()	oracle	survey_glm.confint	-	T_sc+REAL:gss_2024	whole	none	ci	1e-6	
+test-glm-numerical.R	615	survey_glm() nonprob domain SE matches svyglm() at 5, 45 rows	oracle	survey_glm	-	NP_wt	dom_col	small_n	coef,se,ci	1e-10/1e-8/1e-6	k=5; CI from survey SE, normal
+test-glm-numerical.R	615	survey_glm() nonprob domain SE matches svyglm() at 5, 45 rows	oracle	survey_glm	-	NP_wt	dom_col	none	coef,se,ci	1e-10/1e-8/1e-6	k=45
+test-glm-numerical.R	627	survey_glm() nonprob domain SE matches svyglm() with NA rows	oracle	survey_glm	-	NP_wt	dom_col	na_rm_T	coef,se,ci	1e-10/1e-8/1e-6	
+test-glm-numerical.R	639	survey_glm() nonprob full-sample SE matches svyglm()	oracle	survey_glm	-	NP_wt	whole	none	coef,se,ci	1e-10/1e-8/1e-6	
+test-glm-numerical.R	657	glm callers inherit the nonprob domain SE from survey_glm()	oracle	get_t_test	-	NP_wt	dom_col	none	stat	1e-8	
+test-glm-numerical.R	657	glm callers inherit the nonprob domain SE from survey_glm()	oracle	get_diffs	-	NP_wt	dom_col	none	se	1e-8	
+test-glm-numerical.R	657	glm callers inherit the nonprob domain SE from survey_glm()	oracle	get_pairwise	pval_adj=none	NP_wt	dom_col	none	se	1e-8	
+test-glm-numerical.R	657	glm callers inherit the nonprob domain SE from survey_glm()	oracle	get_anova	method=Wald	NP_wt	dom_col	none	stat	1e-8	
+test-glm-anova-numerical.R	24	get_anova() Taylor/LRT/F matches regTermTest()	oracle	get_anova	method=LRT,test=F	T_sc+REAL:nhanes_2017	whole	na_rm_T	stat,p	1e-8/1e-6	
+test-glm-anova-numerical.R	64	get_anova() Taylor/LRT/Chisq matches regTermTest()	oracle	get_anova	method=LRT,test=Chisq	T_sc+REAL:nhanes_2017	whole	na_rm_T	stat,p	1e-8/1e-6	
+test-glm-anova-numerical.R	112	get_anova() Taylor/Wald/F matches regTermTest()	oracle	get_anova	method=Wald,test=F	T_sc+REAL:nhanes_2017	whole	na_rm_T	stat,p	1e-8/1e-6	
+test-glm-anova-numerical.R	149	get_anova() Taylor/Wald/Chisq matches regTermTest()	oracle	get_anova	method=Wald,test=Chisq	T_sc+REAL:nhanes_2017	whole	na_rm_T	stat,p	1e-8/1e-6	
+test-glm-anova-numerical.R	196	get_anova() Taylor comparison LRT/F	oracle	get_anova	comparison,LRT,F	T_sc+REAL:nhanes_2017	whole	na_rm_T	stat,p	1e-8/1e-6	
+test-glm-anova-numerical.R	239	get_anova() Taylor comparison Wald/Chisq	oracle	get_anova	comparison,Wald,Chisq	T_sc+REAL:nhanes_2017	whole	na_rm_T	stat,p	1e-8/1e-6	
+test-glm-anova-numerical.R	284	get_anova() BRR replicate Wald/F matches regTermTest()	oracle	get_anova	method=Wald,test=F	R_BRR_mse?+REAL:acs_pums_wy	whole	none	stat,p	1e-8/1e-6	DEAD: regex ^prwgtp matches no columns, always skips
+test-degf-replicate.R	199	BRR median CI with a duplicated replicate column	oracle	get_quantiles	probs=.5	R_BRR_mse	whole	none	ci	1e-6	rank-deficient replicates
+test-degf-replicate.R	211	BRR p75 CI with two duplicated replicate columns	oracle	get_quantiles	probs=.75	R_BRR_mse	whole	none	ci	1e-6	
+test-degf-replicate.R	227	bootstrap p25 CI with a collinear replicate column	oracle	get_quantiles	probs=.25	R_boot_mse	whole	none	ci	1e-6	
+test-degf-replicate.R	237	BRR median CI from a padded Hadamard matrix	oracle	get_quantiles	probs=.5	R_BRR_mse	whole	none	ci	1e-6	
+test-degf-replicate.R	247	survey_glm() slope CI from a padded Hadamard BRR	oracle	survey_glm.confint	-	R_BRR_mse	whole	none	ci	1e-6	
+test-degf-replicate.R	259	survey_glm() slope p-value with a duplicated bootstrap column	oracle	survey_glm.summary	-	R_boot_mse	whole	none	p	1e-8	
+test-degf-replicate.R	271	get_t_test() df with two duplicated Fay columns	oracle	get_t_test	rho=0.5	R_Fay_mse	whole	none	df	exact	
+test-degf-replicate.R	287	get_t_test() ci_low with a duplicated JKn column	oracle	get_t_test	-	R_JKn_mse	whole	none	ci	1e-6	ci_low only
+test-degf-replicate.R	309	survey_glm() intercept CI with a collinear SDR column	oracle	survey_glm.confint	-	R_SDR_mse	whole	none	ci	1e-6	
+test-degf-replicate.R	324	get_t_test() df for a group with fewer rows than replicates	oracle	get_t_test	-	R_boot_mse	grp1	small_n	df	exact	
+test-degf-replicate.R	346	quantile SE for a 35-row group under 60 bootstrap replicates	oracle	get_quantiles	-	R_boot_mse	grp1	small_n	se	1e-8	
+test-degf-replicate.R	359	quantile SE for a Fay group where 11 replicates coincide	oracle	get_quantiles	rho=0.5	R_Fay_nomse	grp1	none	se	1e-8	
+test-degf-replicate.R	376	quantile SE for a JK1 group inside 5 of 60 PSUs	oracle	get_quantiles	-	R_JK1_nomse	grp1	none	se	1e-8	
+test-degf-replicate.R	389	quantile SE on a 35-row surveycore domain	oracle	get_quantiles	-	R_boot_nomse	dom_col	small_n	se	1e-8	
+test-degf-replicate.R	399	get_t_test() ci_low for a 35-row group under 60 replicates	oracle	get_t_test	-	R_boot_mse	grp1	small_n	ci	1e-6	ci_low only
+test-degf-replicate.R	418	get_t_test() df for a JK1 group inside 5 of 60 PSUs	oracle	get_t_test	-	R_JK1_mse	grp1	none	df	exact	
+test-degf-replicate.R	436	survey_glm() CI on a 35-row domain	oracle	survey_glm.confint	-	R_boot_mse	dom_col	small_n	ci	1e-6	
+test-degf-replicate.R	450	survey_glm() p-values on a Fay domain with coinciding replicates	oracle	survey_glm.summary	rho=0.3	R_Fay_mse	dom_col	none	p	1e-6	
+test-degf-replicate.R	468	get_diffs() ci_low on a 35-row domain	oracle	get_diffs	-	R_boot_nomse	dom_col	small_n	ci	1e-6	ci_low only
+test-degf-replicate.R	485	quantile SE with na.rm leaving 40 rows under 60 BRR replicates	oracle	get_quantiles	-	R_BRR_nomse	whole	na_rm_T	se	1e-8	
+test-degf-replicate.R	494	JKn quantile SE with NA where 10 replicates differ	oracle	get_quantiles	-	R_JKn_mse	whole	na_rm_T	se	1e-8	
+test-degf-replicate.R	511	quantile SE for an SDR group with 10 zero replicates	oracle	get_quantiles	-	R_SDR_mse	grp1	zero_wt	se	1e-8	
+test-degf-replicate.R	548	get_t_test() df with a JK1 PSU missing the outcome	oracle	get_t_test	-	R_JK1_mse	whole	na_rm_T	df	exact	
+test-degf-replicate.R	556	get_pairwise() df with a JK1 PSU missing the outcome	oracle	get_pairwise	-	R_JK1_mse	whole	na_rm_T	df	exact	
+test-degf-replicate.R	564	survey_glm() CI with a JK1 PSU missing the outcome	oracle	survey_glm.confint	-	R_JK1_mse	whole	na_rm_T	ci	1e-6	
+test-degf-replicate.R	578	quantile SE on a full-rank bootstrap design	oracle	get_quantiles	-	R_boot_mse	whole	none	se	1e-8	
+test-degf-replicate.R	586	full-rank BRR median CI	oracle	get_quantiles	probs=.5	R_BRR_mse	whole	none	ci	1e-6	
+test-degf-replicate.R	596	Taylor quantile SE for a small group	oracle	get_quantiles	-	T_sc	grp1	small_n	se	1e-8	
+test-degf-replicate.R	617	Taylor survey_glm() slope CI	oracle	survey_glm.confint	-	T_sc	whole	none	ci	1e-6	
+test-degf-replicate.R	637	Taylor median CI	oracle	get_quantiles	probs=.5	T_sc	whole	none	ci	1e-6	
+test-glm.R	421	survey_glm() domain: filter() domain matches svyglm subset	oracle	survey_glm	-	T_sc+REAL:nhanes_2017	dom_filter	na_rm_T	coef,se	1e-10/1e-8	
+test-glm.R	1178	survey_glm() matches svyglm() for 2-stage design	oracle	survey_glm	-	T_multi	whole	none	coef,se	1e-10/1e-8	
+test-glm.R	1460	survey_glm() on a filtered Taylor design stores the domain df	oracle	survey_glm	-	T_sc	dom_col	none	df	exact	
+test-glm.R	1480	confint() on a filtered survey_glm() fit matches svyglm(subset())	oracle	survey_glm.confint	-	T_sc	dom_col	none	se,ci	1e-8/1e-6	
+test-glm.R	1508	confint() on survey_glm() with NA rows matches svyglm()	oracle	survey_glm.confint	-	T_sc	whole	na_rm_T	ci	1e-6	
+test-glm.R	1560	confint() on a two-phase survey_glm() fit matches svyglm()	oracle	survey_glm.confint	-	TP_approx	whole	none	se,ci,df	1e-8/1e-6	
+test-glm.R	1580	confint() on a filtered two-phase survey_glm() fit	oracle	survey_glm.confint	-	TP_approx	dom_col	none	se,ci,df	1e-8/1e-6	
+test-nonprob-bootstrap-variance.R	532	get_means() SE matches svymean() SE for JK1	oracle	get_means	-	NP_JK1	whole	none	est,se	1e-10/1e-8	survey guesses JK1 scale (suppressWarnings)
+test-nonprob-bootstrap-variance.R	578	get_totals() SE matches svytotal() SE for JK1	oracle	get_totals	-	NP_JK1	whole	none	est,se	1e-10/1e-8	
+test-variance-srs.R	16	get_means() matches svymean() for uniform-weight SRS	oracle	get_means	-	T_wt	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-srs.R	34	get_means() SRS non-uniform weights [HT linearization]	oracle	get_means	-	T_wt	whole	none	est,se	1e-10/1e-8	
+test-variance-srs.R	52	get_means() SRS unweighted uniform weights	oracle	get_means	-	T_wt	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-srs.R	66	get_means() SRS non-uniform weights [formula verification]	oracle	get_means	-	T_wt	whole	none	est,se	1e-10/1e-8	
+test-variance-srs.R	78	get_means() SRS population FPC	oracle	get_means	fpc=pop size	T_srs_fpc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-srs.R	94	get_means() SRS fraction FPC	oracle	get_means	fpc=fraction	T_srs_fpc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-srs.R	110	get_totals() SRS no FPC	oracle	get_totals	-	T_wt	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-srs.R	124	get_totals() SRS population FPC	oracle	get_totals	fpc=pop size	T_srs_fpc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-srs.R	140	get_totals() SRS fraction FPC	oracle	get_totals	fpc=fraction	T_srs_fpc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-srs.R	316	get_means() on SRS design after refactor	oracle	get_means	-	T_wt	whole	none	est,se	1e-10/1e-8	
+test-variance-srs.R	346	get_means() SRS non-proportional weights	oracle	get_means	-	T_wt	whole	none	est,se	1e-10/1e-8	
+test-variance-srs.R	359	get_totals() SRS non-proportional weights	oracle	get_totals	-	T_wt	whole	none	est,se	1e-10/1e-8	
+test-variance-srs.R	372	get_means() SRS non-prop weights + population FPC	oracle	get_means	fpc=pop size	T_srs_fpc	whole	none	est,se	1e-10/1e-8	
+test-variance-srs.R	389	get_totals() SRS non-prop weights + population FPC	oracle	get_totals	fpc=pop size	T_srs_fpc	whole	none	est,se	1e-10/1e-8	
+test-variance-srs.R	406	get_means() SRS non-prop weights + fraction FPC	oracle	get_means	fpc=fraction	T_srs_fpc	whole	none	est,se	1e-10/1e-8	
+test-variance-srs.R	423	get_totals() SRS non-prop weights + fraction FPC	oracle	get_totals	fpc=fraction	T_srs_fpc	whole	none	est,se	1e-10/1e-8	
+test-variance-srs.R	440	get_means() SRS integration non-prop weights	oracle	get_means	-	T_wt	whole	none	est,se	1e-10/1e-8	
+test-variance-srs.R	453	get_totals() SRS integration non-prop weights	oracle	get_totals	-	T_wt	whole	none	est,se	1e-10/1e-8	
+test-variance-taylor.R	12	get_means() Taylor SE matches svymean() NHANES	oracle	get_means	-	T_sc+REAL:nhanes_2017	whole	na_rm_T	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-taylor.R	42	get_totals() Taylor SE matches svytotal() NHANES	oracle	get_totals	-	T_sc+REAL:nhanes_2017	whole	na_rm_T	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-taylor.R	75	get_means() stratified design	oracle	get_means	-	T_strat	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-taylor.R	97	get_totals() stratified design	oracle	get_totals	-	T_strat	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-taylor.R	123	get_means() cluster-only design	oracle	get_means	-	T_clus	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-taylor.R	149	get_means() population-size FPC	oracle	get_means	-	T_sc_fpc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-taylor.R	184	get_means() na.rm = TRUE with NAs	oracle	get_means	-	T_sc	whole	na_rm_T	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-taylor.R	217	get_means() Taylor fraction FPC	oracle	get_means	fpc=fraction	T_clus_fpc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-taylor.R	698	get_means() on single-stage NHANES [regression oracle]	oracle	get_means	-	T_sc+REAL:nhanes_2017	whole	na_rm_T	est,se	1e-10/1e-8	
+test-variance-taylor.R	823	get_means() on 2-stage design (no FPC)	oracle	get_means	-	T_multi	whole	none	est,se	1e-10/1e-8	
+test-variance-taylor.R	863	get_totals() on 2-stage design (no FPC)	oracle	get_totals	-	T_multi	whole	none	est,se	1e-10/1e-8	
+test-variance-taylor.R	903	get_means() on 2-stage design with NAs	oracle	get_means	-	T_multi	whole	na_rm_T	est,se	1e-10/1e-8	
+test-variance-taylor.R	949	get_means() 2-stage FPC at stage 1 only	oracle	get_means	-	T_multi_fpc1	whole	none	est,se	1e-10/1e-8	survey side fpc2=Inf
+test-variance-taylor.R	998	get_means() 2-stage FPC at both stages	oracle	get_means	-	T_multi_fpc2	whole	none	est,se	1e-10/1e-8	
+test-variance-taylor.R	1041	get_freqs() 2-stage binary variable	oracle	get_freqs	-	T_multi	whole	factor_unused	est,se	1e-10/1e-8	factor x; one level compared
+test-variance-taylor.R	1081	get_totals() 2-stage design, seed 42	oracle	get_totals	-	T_multi	whole	none	est,se	1e-10/1e-8	
+test-variance-taylor.R	1122	get_corr() matches cov2cor(svyvar()) 2-stage	oracle	get_corr	-	T_multi	whole	none	est	1e-10	est only
+test-variance-taylor.R	1159	get_quantiles() matches svyquantile() 2-stage	oracle	get_quantiles	probs=.5	T_multi	whole	none	est	1e-6	est only
+test-variance-taylor.R	1200	get_ratios() matches svyratio() 2-stage	oracle	get_ratios	-	T_multi	whole	none	est,se	1e-10/1e-8	
+test-variance-taylor.R	1248	get_means() 3-stage, no FPC	oracle	get_means	-	other:3stage_nofpc	whole	none	est,se	1e-10/1e-8	
+test-variance-taylor.R	1290	get_means() 3-stage, FPC at stage 1 only	oracle	get_means	-	other:3stage_fpc1	whole	none	est,se	1e-10/1e-8	
+test-variance-taylor.R	1341	get_means() 3-stage, FPC at all stages	oracle	get_means	-	other:3stage_fpc_all	whole	none	est,se	1e-10/1e-8	
+test-variance-taylor.R	1389	get_means() 2-stage with nest = TRUE	oracle	get_means	nest=TRUE	T_multi	whole	none	est,se	1e-10/1e-8	PSU ids reused across strata
+test-variance-taylor.R	1434	get_means() 2-stage, single SSU per PSU	oracle	get_means	-	T_multi	whole	none	est,se	1e-10/1e-8	one SSU per PSU
+test-variance-taylor.R	1480	get_means() 2-stage with na.rm = TRUE, all-NA PSU	oracle	get_means	-	T_multi	whole	na_rm_T	est,se	1e-10/1e-8	all-NA PSU
+test-variance-taylor.R	1524	get_means() 2-stage with domain estimation	oracle	get_means	-	T_multi	dom_filter	none	est,se	1e-10/1e-8	
+test-variance-taylor.R	1576	get_means() 2-stage domain + na.rm = TRUE	oracle	get_means	-	T_multi	dom_filter	na_rm_T	est,se	1e-10/1e-8	
+test-variance-taylor.R	1634	get_means() 2-stage grouped estimate matches svyby()	oracle	get_means	-	T_multi	grp1	none	est,se	1e-10/1e-8	
+test-variance-taylor.R	1686	get_means() single-stage output unchanged after refactor	oracle	get_means	-	T_sc_fpc	whole	none	est,se	1e-10/1e-8	
+test-variance-taylor.R	1747	get_means() CI columns on a filtered Taylor design	oracle	get_means	-	T_sc	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-taylor.R	1763	confint() on a filtered get_means() result	oracle	get_means.confint	-	T_sc	dom_col	none	ci	1e-6	
+test-variance-taylor.R	1775	get_totals() CI columns on a filtered Taylor design	oracle	get_totals	-	T_sc	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-taylor.R	1791	confint() on a filtered get_totals() result	oracle	get_totals.confint	-	T_sc	dom_col	none	ci	1e-6	
+test-variance-taylor.R	1803	get_ratios() CI columns on a filtered Taylor design	oracle	get_ratios	-	T_sc	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-taylor.R	1823	confint() on a filtered get_ratios() result	oracle	get_ratios.confint	-	T_sc	dom_col	none	ci	1e-6	
+test-variance-taylor.R	1835	get_freqs() CI columns on a filtered Taylor design	oracle	get_freqs	-	T_sc	dom_col	character	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-taylor.R	1852	confint() on a filtered get_freqs() result	oracle	get_freqs.confint	-	T_sc	dom_col	character	ci	1e-6	
+test-variance-taylor.R	1864	na_weights = 'warn' matches svydesign(na_weights='warn')	oracle	get_means	na_weights=warn	T_sc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-taylor.R	1864	na_weights = 'warn' matches svydesign(na_weights='warn')	oracle	get_totals	na_weights=warn	T_sc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	12	get_means() replicate SE BRR	oracle	get_means	-	R_BRR_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	56	get_totals() replicate SE BRR	oracle	get_totals	-	R_BRR_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	98	get_means() replicate SE JK1	oracle	get_means	-	R_JK1_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	survey guesses scale
+test-variance-replicate.R	152	get_means() replicate SE JK2	oracle	get_means	-	R_JK2_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	241	get_means() replicate mse=FALSE	oracle	get_means	-	R_BRR_nomse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	311	get_means() BRR scale 1/n_rep for n_rep != 4	oracle	get_means	n_rep=10	R_BRR_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	406	get_means() successive-difference SE	oracle	get_means	-	R_SDR_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	448	get_totals() successive-difference SE	oracle	get_totals	-	R_SDR_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	490	get_means() ACS SE	oracle	get_means	-	R_ACS_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	532	get_totals() ACS SE	oracle	get_totals	-	R_ACS_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	809	get_means() JKn SE issue #253	oracle	get_means	rscales=1	R_JKn_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	866	get_means() bootstrap SE issue #253	oracle	get_means	-	R_boot_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	919	get_means() replicate SE other design	oracle	get_means	-	R_other_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	1098	get_means() Fay SE at rho = 0.3	oracle	get_means	rho=0.3	R_Fay_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	1120	get_means() Fay SE at rho = 0	oracle	get_means	rho=0	R_Fay_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	1138	get_means() Fay SE at rho = 0.5	oracle	get_means	rho=0.5	R_Fay_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	1159	get_means() Fay SE at rho = 0.9	oracle	get_means	rho=0.9	R_Fay_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	1180	get_means() Fay SE with mse = FALSE	oracle	get_means	rho=0.3	R_Fay_nomse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	1202	get_totals() Fay SE at rho = 0.3	oracle	get_totals	rho=0.3	R_Fay_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	1223	get_means() grouped Fay SE matches svyby() per group	oracle	get_means	rho=0.3	R_Fay_mse	grp1	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	1404	one bootstrap replicate: a moving estimate gives an infinite SE	oracle	get_means	n_rep=1	R_boot_mse	whole	none	se,ci	literal	both sides checked against literal Inf; no direct compare
+test-variance-replicate.R	1474	one bootstrap replicate: an equal estimate gives a NaN SE	oracle	get_means	n_rep=1	R_boot_mse	whole	none	se,ci	literal	both sides checked against literal NaN
+test-variance-replicate.R	1562	get_means() SE with a supplied scale kept JK1	oracle	get_means	scale=0.6	R_JK1_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	1631	get_means() SE with a supplied scale kept JKn	oracle	get_means	scale=0.6	R_JKn_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	1701	get_means() SE with a supplied scale kept bootstrap	oracle	get_means	scale=0.6	R_boot_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	1770	get_means() SE with a supplied scale kept other	oracle	get_means	scale=0.6	R_other_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-replicate.R	2134	na_weights = 'allow' BRR SE matches survey on the remaining rows	oracle	get_means	na_weights=allow	R_BRR_mse	whole	none	est,se,ci	1e-10/1e-8/1e-6	survey rebuilt on kept rows
+test-variance-twophase.R	39	get_means() full method on pbc	oracle	get_means	-	TP_full+REAL:pbc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	77	get_means() approx method on pbc	oracle	get_means	-	TP_approx+REAL:pbc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	106	get_totals() full method on pbc	oracle	get_totals	-	TP_full+REAL:pbc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	144	get_totals() approx method on pbc	oracle	get_totals	-	TP_approx+REAL:pbc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	175	get_means() full method on nwtco	oracle	get_means	-	TP_full+REAL:nwtco	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	210	get_means() approx method on nwtco	oracle	get_means	-	TP_approx+REAL:nwtco	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	243	get_totals() full method on nwtco	oracle	get_totals	-	TP_full+REAL:nwtco	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	278	get_totals() approx method on nwtco	oracle	get_totals	-	TP_approx+REAL:nwtco	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	453	two-phase with SRS phase-1	oracle	get_means	phase1=SRS	TP_approx+REAL:pbc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	482	two-phase with SRS phase-1 get_totals	oracle	get_totals	phase1=SRS	TP_approx+REAL:pbc	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	537	get_means() simple method	oracle	get_means	-	TP_simple	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	550	get_totals() simple method	oracle	get_totals	-	TP_simple	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	563	survey_glm() simple method	oracle	survey_glm	-	TP_simple	whole	none	coef,se	1e-10/1e-8	
+test-variance-twophase.R	578	get_quantiles() simple method	oracle	get_quantiles	default probs	TP_simple	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	745	get_means() full method with strata2	oracle	get_means	strata2	TP_full	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	752	get_means() full method with strata2 on a domain	oracle	get_means	strata2	TP_full	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	757	get_means() full method with ids2	oracle	get_means	ids2	TP_full	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	762	get_means() full method with ids2 on a domain	oracle	get_means	ids2	TP_full	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	767	get_totals() full method with strata2	oracle	get_totals	strata2	TP_full	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	772	get_totals() full method with strata2 on a domain	oracle	get_totals	strata2	TP_full	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	777	get_totals() full method with ids2	oracle	get_totals	ids2	TP_full	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	782	get_totals() full method with ids2 on a domain	oracle	get_totals	ids2	TP_full	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	787	survey_glm() full method with strata2	oracle	survey_glm	strata2	TP_full	whole	none	coef,se	1e-10/1e-8	
+test-variance-twophase.R	792	survey_glm() full method with strata2 on a domain	oracle	survey_glm	strata2	TP_full	dom_col	none	coef,se	1e-10/1e-8	
+test-variance-twophase.R	800	survey_glm() full method with ids2	oracle	survey_glm	ids2	TP_full	whole	none	coef,se	1e-10/1e-8	
+test-variance-twophase.R	805	survey_glm() full method with ids2 on a domain	oracle	survey_glm	ids2	TP_full	dom_col	none	coef,se	1e-10/1e-8	
+test-variance-twophase.R	813	get_totals() full method with fpc2	oracle	get_totals	fpc2=pop	TP_full	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	907	full method with no phase-1 fpc	oracle	get_means	no phase-1 fpc	TP_full	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	907	full method with no phase-1 fpc	oracle	get_totals	no phase-1 fpc	TP_full	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	907	full method with no phase-1 fpc	oracle	survey_glm	no phase-1 fpc	TP_full	whole	none	coef,se	1e-10/1e-8	
+test-variance-twophase.R	935	get_totals() full method with fpc2 as sampling fractions	oracle	get_totals	fpc2=fraction	TP_full	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	1052	get_means() approx method with ids2	oracle	get_means	ids2	TP_approx	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	1057	get_means() approx ids2 on a domain (zero-filled ratio)	oracle	get_means	ids2	TP_approx	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	survey side zero-filled svyratio
+test-variance-twophase.R	1062	get_totals() approx method with ids2	oracle	get_totals	ids2	TP_approx	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	1067	get_totals() approx ids2 on a domain (zero-filled total)	oracle	get_totals	ids2	TP_approx	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	survey side zero-filled
+test-variance-twophase.R	1072	survey_glm() approx method with ids2	oracle	survey_glm	ids2	TP_approx	whole	none	coef,se	1e-10/1e-8	
+test-variance-twophase.R	1079	survey_glm() approx ids2 on a domain matches survey's coefficients	oracle	survey_glm	ids2	TP_approx	dom_col	none	coef	1e-10	coef only
+test-variance-twophase.R	1091	get_means() approx unclustered weighted phase 1	oracle	get_means	phase1=unclustered	TP_approx	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	1096	get_totals() approx unclustered weighted phase 1	oracle	get_totals	phase1=unclustered	TP_approx	whole	none	est,se,ci	1e-10/1e-8/1e-6	
+test-variance-twophase.R	1101	get_means() approx unclustered phase 1 on a domain	oracle	get_means	phase1=unclustered	TP_approx	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	survey zero-filled ratio
+test-variance-twophase.R	1108	get_totals() approx unclustered phase 1 on a domain	oracle	get_totals	phase1=unclustered	TP_approx	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	survey zero-filled total
+test-conversion.R	952	svymean() on the as_svydesign() output matches get_means()	partial	get_means	-	T_sc	whole	none	est,se	1e-10/1e-8	survey side is as_svydesign(d)
+test-conversion.R	1145	from_svydesign() matches survey on an uncompressed source	oracle	get_means	-	R_BRR_mse?	whole	none	est,se	1e-10/1e-8	surveycore design via from_svydesign
+test-conversion.R	1179	from_svydesign() matches survey on a compressed source	oracle	get_means	-	R_BRR_mse?	whole	none	est,se	1e-10/1e-8	via from_svydesign; compressed
+test-conversion.R	1450	from_svydesign() matches survey on a JKn factor-form source	oracle	get_means	-	R_JKn_mse?	whole	none	est,se,ci	1e-10/1e-8/1e-6	via from_svydesign
+test-conversion.R	1824	from_svydesign() matches survey when a replicate equals base weights	oracle	get_means	-	R_BRR_mse?	whole	none	est,se,ci	1e-10/1e-8/1e-6	via from_svydesign; suppressWarnings
+test-conversion.R	2202	as_svydesign() with a dropped FPC reproduces surveycore	partial	get_means	fpc dropped	R_BRR_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	2220	as_svydesign() without an FPC reproduces surveycore	partial	get_means	-	R_BRR_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	2324	as_svydesign() reproduces surveycore in every FPC state	partial	get_means	4 fpc states	R_BRR_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	2348	as_svydesign() does not apply a numeric fpc a second time	partial	get_means	fpc=fraction	R_JK1_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	2607	as_svydesign() exports a Fay design rho = 0.3	partial	get_means	rho=0.3	R_Fay_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	2641	as_svydesign() exports a Fay design with a domain column	partial	get_means	rho=0.3	R_Fay_mse	dom_col	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	2940	as_svydesign() reproduces mean and SE for bootstrap	partial	get_means	-	R_boot_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	2956	as_svydesign() reproduces mean and SE for JKn	partial	get_means	-	R_JKn_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3055	as_svydesign() JK2 design built with no scale	partial	get_means	-	R_JK2_mse	whole	none	se	1e-8	as_svydesign
+test-conversion.R	3173	as_svydesign() reproduces get_means() for all nine types	partial	get_means	scale=0.6	R_BRR_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3173	as_svydesign() reproduces get_means() for all nine types	partial	get_means	scale=0.6	R_Fay_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3173	as_svydesign() reproduces get_means() for all nine types	partial	get_means	scale=0.6	R_JK1_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3173	as_svydesign() reproduces get_means() for all nine types	partial	get_means	scale=0.6	R_JK2_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3173	as_svydesign() reproduces get_means() for all nine types	partial	get_means	scale=0.6	R_JKn_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3173	as_svydesign() reproduces get_means() for all nine types	partial	get_means	scale=0.6	R_boot_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3173	as_svydesign() reproduces get_means() for all nine types	partial	get_means	scale=0.6	R_ACS_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3173	as_svydesign() reproduces get_means() for all nine types	partial	get_means	scale=0.6	R_SDR_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3173	as_svydesign() reproduces get_means() for all nine types	partial	get_means	scale=0.6	R_other_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3259	from_svydesign() stores the rho of a survey Fay design	oracle	get_means	rho=0.3	R_Fay_mse?	whole	none	se	1e-8	via from_svydesign
+test-conversion.R	3353	as_svydesign() converts a bootstrap design with no FPC	partial	get_means	-	R_boot_mse	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3373	as_svydesign() passes a zeroed replicate column through	partial	get_means	-	R_JK1_mse	whole	zero_wt	est,se	1e-10/1e-8	as_svydesign; zeroed replicate column
+test-conversion.R	3552	as_svydesign() reproduces a replicate nonprob	partial	get_means	-	NP_boot	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3568	as_svydesign() reproduces a plain nonprob	partial	get_means	-	NP_wt	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3591	default confint() on a converted replicate nonprob	partial	get_means	-	NP_boot	whole	none	ci	1e-6	as_svydesign
+test-conversion.R	3604	default confint() on a converted plain nonprob	partial	get_means	-	NP_wt	whole	none	ci	1e-6	as_svydesign
+test-conversion.R	3647	as_svydesign() converts a nonprob design carrying a zero weight	partial	get_means	-	NP_wt	whole	zero_wt	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3772	as_svydesign() converts a filtered Taylor design to the domain	partial	get_means	-	T_sc_fpc	dom_col	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3793	as_svydesign() converts a filter()-marked Taylor design	partial	get_means	-	T_sc_fpc	dom_filter	none	est,se	1e-10/1e-8	as_svydesign; surveytidy filter
+test-conversion.R	3812	as_svydesign() converts a filtered nhanes design	partial	get_means	-	T_sc+REAL:nhanes_2017	dom_col	na_rm_T	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3840	as_svydesign() converts a filtered plain-shaped nonprob	partial	get_means	-	NP_wt	dom_col	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	3911	as_svydesign() converts an all-TRUE marker to every row	partial	get_means	-	T_sc_fpc	dom_col	none	est,se	1e-10/1e-8	as_svydesign; all-TRUE marker
+test-conversion.R	4145	round trip on a filtered Taylor design agrees on the numbers	partial	get_means	-	T_sc_fpc	dom_col	none	est,se,ci	1e-10/1e-8/1e-6	from_svydesign(as_svydesign(d)) vs svymean(as_svydesign(d))
+test-conversion.R	4230	as_svydesign() converts a filtered replicate design	partial	get_means	-	R_BRR_mse	dom_col	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	4256	as_svydesign() converts a filter()-marked replicate design	partial	get_means	-	R_BRR_mse	dom_filter	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	4276	as_svydesign() converts a filtered replicate nonprob	partial	get_means	-	NP_boot	dom_col	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	4583	get_means() vs svymean() on a converted unfiltered two-phase	partial	get_means	ids2	TP_full	whole	none	est,se	1e-10/1e-8	as_svydesign; also checked vs hand formula
+test-conversion.R	4606	get_means() vs svymean() on converted two-phase, iid phase 1	partial	get_means	strata2; phase1 iid unweighted	TP_full	whole	none	est,se	1e-10/1e-8	as_svydesign
+test-conversion.R	5215	from_svydesign(twophase2 with strata2) agrees with survey	oracle	get_means	strata2	TP_full	whole	none	est,se,ci	1e-10/1e-8/1e-6	via from_svydesign; expect_twophase_oracle
+test-conversion.R	5215	from_svydesign(twophase2 with strata2) agrees with survey	oracle	get_totals	strata2	TP_full	whole	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5215	from_svydesign(twophase2 with strata2) agrees with survey	oracle	survey_glm	strata2	TP_full	whole	none	coef,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5223	from_svydesign(twophase2 with ids2) agrees with survey	oracle	get_means	ids2	TP_full	whole	none	est,se,ci	1e-10/1e-8/1e-6	via from_svydesign
+test-conversion.R	5223	from_svydesign(twophase2 with ids2) agrees with survey	oracle	get_totals	ids2	TP_full	whole	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5223	from_svydesign(twophase2 with ids2) agrees with survey	oracle	survey_glm	ids2	TP_full	whole	none	coef,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5231	from_svydesign(twophase with strata2) agrees with survey	oracle	get_means	strata2	TP_approx	whole	none	est,se,ci	1e-10/1e-8/1e-6	via from_svydesign
+test-conversion.R	5231	from_svydesign(twophase with strata2) agrees with survey	oracle	get_totals	strata2	TP_approx	whole	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5231	from_svydesign(twophase with strata2) agrees with survey	oracle	survey_glm	strata2	TP_approx	whole	none	coef,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5238	from_svydesign(twophase with ids2) agrees with survey	oracle	get_means	ids2	TP_approx	whole	none	est,se,ci	1e-10/1e-8/1e-6	via from_svydesign
+test-conversion.R	5238	from_svydesign(twophase with ids2) agrees with survey	oracle	get_totals	ids2	TP_approx	whole	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5238	from_svydesign(twophase with ids2) agrees with survey	oracle	survey_glm	ids2	TP_approx	whole	none	coef,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5246	filtered from_svydesign(twophase2 with strata2) agrees with survey's domain	oracle	get_means	strata2	TP_full	dom_col	none	est,se	1e-10/1e-8	via from_svydesign; expect_twophase_domain_oracle
+test-conversion.R	5246	filtered from_svydesign(twophase2 with strata2) agrees with survey's domain	oracle	get_totals	strata2	TP_full	dom_col	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5246	filtered from_svydesign(twophase2 with strata2) agrees with survey's domain	oracle	survey_glm	strata2	TP_full	dom_col	none	coef,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5254	filtered from_svydesign(twophase2 with ids2) agrees with survey's domain	oracle	get_means	ids2	TP_full	dom_col	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5254	filtered from_svydesign(twophase2 with ids2) agrees with survey's domain	oracle	get_totals	ids2	TP_full	dom_col	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5254	filtered from_svydesign(twophase2 with ids2) agrees with survey's domain	oracle	survey_glm	ids2	TP_full	dom_col	none	coef,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5262	filtered from_svydesign(twophase with strata2) agrees with survey's domain	oracle	get_means	strata2	TP_approx	dom_col	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5262	filtered from_svydesign(twophase with strata2) agrees with survey's domain	oracle	get_totals	strata2	TP_approx	dom_col	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5262	filtered from_svydesign(twophase with strata2) agrees with survey's domain	oracle	survey_glm	strata2	TP_approx	dom_col	none	coef,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5269	filtered from_svydesign(twophase with ids2) agrees with survey's domain	oracle	get_means	ids2	TP_approx	dom_col	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5269	filtered from_svydesign(twophase with ids2) agrees with survey's domain	oracle	get_totals	ids2	TP_approx	dom_col	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5269	filtered from_svydesign(twophase with ids2) agrees with survey's domain	oracle	survey_glm	ids2	TP_approx	dom_col	none	coef,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5361	from_svydesign() stores an expression probs2	oracle	get_means	probs2 expr	TP_full	whole	none	est,se,ci	1e-10/1e-8/1e-6	via from_svydesign
+test-conversion.R	5361	from_svydesign() stores an expression probs2	oracle	get_totals	probs2 expr	TP_full	whole	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5361	from_svydesign() stores an expression probs2	oracle	survey_glm	probs2 expr	TP_full	whole	none	coef,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5385	from_svydesign() stores an expression strata2	oracle	get_means	strata2 expr	TP_full	whole	none	est,se,ci	1e-10/1e-8/1e-6	via from_svydesign
+test-conversion.R	5385	from_svydesign() stores an expression strata2	oracle	get_totals	strata2 expr	TP_full	whole	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5385	from_svydesign() stores an expression strata2	oracle	survey_glm	strata2 expr	TP_full	whole	none	coef,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5405	from_svydesign() stores an expression ids2	oracle	get_means	ids2 expr	TP_approx	whole	none	est,se,ci	1e-10/1e-8/1e-6	via from_svydesign
+test-conversion.R	5405	from_svydesign() stores an expression ids2	oracle	get_totals	ids2 expr	TP_approx	whole	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5405	from_svydesign() stores an expression ids2	oracle	survey_glm	ids2 expr	TP_approx	whole	none	coef,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5424	from_svydesign() stores approx phase 2 weights as probs2	oracle	get_means	probs2	TP_approx	whole	none	est,se,ci	1e-10/1e-8/1e-6	via from_svydesign
+test-conversion.R	5424	from_svydesign() stores approx phase 2 weights as probs2	oracle	get_totals	probs2	TP_approx	whole	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5424	from_svydesign() stores approx phase 2 weights as probs2	oracle	survey_glm	probs2	TP_approx	whole	none	coef,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5445	from_svydesign() rebuilds a twophase2 phase 2 with no stored call	oracle	get_means	strata2; no call	TP_full	whole	none	est,se,ci	1e-10/1e-8/1e-6	via from_svydesign
+test-conversion.R	5445	from_svydesign() rebuilds a twophase2 phase 2 with no stored call	oracle	get_totals	strata2; no call	TP_full	whole	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5445	from_svydesign() rebuilds a twophase2 phase 2 with no stored call	oracle	survey_glm	strata2; no call	TP_full	whole	none	coef,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5466	from_svydesign() rebuilds a twophase phase 2 with no stored call	oracle	get_means	ids2; no call	TP_approx	whole	none	est,se,ci	1e-10/1e-8/1e-6	via from_svydesign
+test-conversion.R	5466	from_svydesign() rebuilds a twophase phase 2 with no stored call	oracle	get_totals	ids2; no call	TP_approx	whole	none	est,se	1e-10/1e-8	via from_svydesign
+test-conversion.R	5466	from_svydesign() rebuilds a twophase phase 2 with no stored call	oracle	survey_glm	ids2; no call	TP_approx	whole	none	coef,se	1e-10/1e-8	via from_svydesign
+test-constructors.R	3317	as_survey_replicate() with rscales*(1-f) matches survey's fpc	oracle	get_means	fpc via rscales	R_JKn_mse	whole	none	est,se	1e-10/1e-8	survey side uses fpc=f, fpctype=fraction
+test-constructors.R	5196	get_means() matches svymean() for survey_nonprob	oracle	get_means	-	NP_wt	whole	none	est,se	1e-10/1e-8	
+test-constructors.R	5216	get_totals() matches svytotal() for survey_nonprob	oracle	get_totals	-	NP_wt	whole	none	est,se	1e-10/1e-8	
+test-analysis-cell-equivalence.R	124	golden:freqs/tay	golden	get_freqs	-	T_sc_fpc	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture from surveycore base commit, not survey
+test-analysis-cell-equivalence.R	124	golden:freqs/tay_nofpc	golden	get_freqs	-	T_sc	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/tay_probs	golden	get_freqs	-	T_probs	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/srs	golden	get_freqs	-	T_wt	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/strat	golden	get_freqs	-	T_strat	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/multi	golden	get_freqs	-	T_multi_fpc2	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/lonely_remove	golden	get_freqs	-	T_lonely_remove	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/lonely_adjust	golden	get_freqs	-	T_lonely_adjust	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/lonely_average	golden	get_freqs	-	T_lonely_average	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/lonely_certainty	golden	get_freqs	-	T_lonely_certainty	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/cal	golden	get_freqs	base=T_sc	CAL_lin	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture; caldata g=1.01 ~y2
+test-analysis-cell-equivalence.R	124	golden:freqs/rep	golden	get_freqs	-	R_BRR_mse	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/np_rep	golden	get_freqs	-	NP_boot	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/tph	golden	get_freqs	-	TP_approx	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/tay_dom	golden	get_freqs	-	T_sc_fpc	grp_dom	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/rep_dom	golden	get_freqs	-	R_BRR_mse	grp_dom	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/cal_dom	golden	get_freqs	base=T_sc	CAL_lin	grp_dom	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/np_rep_dom	golden	get_freqs	-	NP_boot	grp_dom	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/tph_dom	golden	get_freqs	-	TP_approx	grp_dom	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/tay_fail	golden	get_freqs	lonely.psu=fail	T_sc_fpc	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/tay_ungrouped	golden	get_freqs	-	T_sc_fpc	whole	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/tay_multi_na	golden	get_freqs	x=c(y3,f5_na)	T_sc_fpc	whole	na_rm_F	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/tay_two_groups	golden	get_freqs	-	T_sc_fpc	grp2	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/tay_default_variance	golden	get_freqs	variance=default	T_sc_fpc	grp1	character	est,se,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/cal_srs	golden	get_freqs	base=T_wt	CAL_lin	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/gss	golden	get_freqs	-	T_sc+REAL:gss_2024	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/gss_multi	golden	get_freqs	x=c(partyid,happy)	T_sc+REAL:gss_2024	whole	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	124	golden:freqs/rep_zero	golden	get_freqs	-	R_BRR_mse	grp1	zero_wt	est,se,ci,var,deff,n,vcov	1e-12	fixture; repwt_3 zero for group B
+test-analysis-cell-equivalence.R	124	golden:freqs/lab_broom	golden	get_freqs	label_values,label_vars,name_style=broom	T_sc_fpc	grp1	labelled	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	156	golden:freqs/np_srs	golden	get_freqs	-	NP_wt	whole	none	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	156	golden:freqs/single	golden	get_freqs	-	T_sc_fpc	grp_single	character	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	156	golden:freqs/tay_empty_dom	golden	get_freqs	-	T_sc_fpc	dom_empty	character	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	128	golden:means/tay	golden	get_means	-	T_sc_fpc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tay_nofpc	golden	get_means	-	T_sc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tay_probs	golden	get_means	-	T_probs	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/srs	golden	get_means	-	T_wt	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/strat	golden	get_means	-	T_strat	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/multi	golden	get_means	-	T_multi_fpc2	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/lonely_remove	golden	get_means	-	T_lonely_remove	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/lonely_adjust	golden	get_means	-	T_lonely_adjust	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/lonely_average	golden	get_means	-	T_lonely_average	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/lonely_certainty	golden	get_means	-	T_lonely_certainty	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/cal	golden	get_means	base=T_sc	CAL_lin	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/rep	golden	get_means	-	R_BRR_mse	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/np_rep	golden	get_means	-	NP_boot	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tph	golden	get_means	-	TP_approx	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tay_dom	golden	get_means	-	T_sc_fpc	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/rep_dom	golden	get_means	-	R_BRR_mse	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/cal_dom	golden	get_means	base=T_sc	CAL_lin	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/np_rep_dom	golden	get_means	-	NP_boot	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tph_dom	golden	get_means	-	TP_approx	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tay_fail	golden	get_means	lonely.psu=fail	T_sc_fpc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tay_ungrouped	golden	get_means	-	T_sc_fpc	whole	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tay_two_groups	golden	get_means	-	T_sc_fpc	grp2	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tay_default_variance	golden	get_means	variance=default	T_sc_fpc	grp1	none	est,se,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/cal_srs	golden	get_means	base=T_wt	CAL_lin	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/cal_strat	golden	get_means	base=T_strat	CAL_lin	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/cal_ids	golden	get_means	base=T_clus	CAL_lin	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/cal_multi	golden	get_means	base=T_multi_fpc2	CAL_lin	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/gss	golden	get_means	-	T_sc+REAL:gss_2024	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/gss_two_groups	golden	get_means	-	T_sc+REAL:gss_2024	grp2	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tay_y1_na	golden	get_means	-	T_sc_fpc	grp1	na_rm_F	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/cal_y1_na	golden	get_means	base=T_sc	CAL_lin	grp1	na_rm_F	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/multi_y1_na	golden	get_means	-	T_multi_fpc2	grp1	na_rm_F	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tay_y1_inf	golden	get_means	-	T_sc_fpc	grp1	other:inf	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tay_c_na	golden	get_means	-	T_sc_fpc	grp1	all_na	est,se,ci,var,deff,n,vcov	1e-12	fixture; group C all NA
+test-analysis-cell-equivalence.R	128	golden:means/tay_allna	golden	get_means	-	T_sc_fpc	whole	all_na	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tay_empty_dom	golden	get_means	-	T_sc_fpc	dom_empty	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/tay_group_na	golden	get_means	na.rm=FALSE	T_sc_fpc	grp1	na_group	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/rep_y1_inf	golden	get_means	-	R_BRR_mse	grp1	other:inf	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/np_rep_y1_inf	golden	get_means	-	NP_boot	grp1	other:inf	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	128	golden:means/lab_broom	golden	get_means	label_values,label_vars,name_style=broom	T_sc_fpc	grp1	labelled	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	160	golden:means/np_srs	golden	get_means	-	NP_wt	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	160	golden:means/single	golden	get_means	-	T_sc_fpc	grp_single	none	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	160	golden:means/zero_combos	golden	get_means	-	T_sc_fpc	grp1	na_group	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy; group var all NA
+test-analysis-cell-equivalence.R	160	golden:means/small_cell	golden	get_means	min_cell_n=1000	T_sc_fpc	grp2	small_n	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	160	golden:means/np_rep_y1_na	golden	get_means	-	NP_boot	grp1	na_rm_F	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	160	golden:means/np_srs_dom	golden	get_means	-	NP_wt	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	160	golden:means/cal_srs_two	golden	get_means	base=T_wt	CAL_lin	grp1	small_n	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy; 2-row group
+test-analysis-cell-equivalence.R	132	golden:totals/tay	golden	get_totals	-	T_sc_fpc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/tay_nofpc	golden	get_totals	-	T_sc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/tay_probs	golden	get_totals	-	T_probs	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/srs	golden	get_totals	-	T_wt	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/strat	golden	get_totals	-	T_strat	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/multi	golden	get_totals	-	T_multi_fpc2	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/lonely_remove	golden	get_totals	-	T_lonely_remove	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/lonely_adjust	golden	get_totals	-	T_lonely_adjust	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/lonely_average	golden	get_totals	-	T_lonely_average	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/lonely_certainty	golden	get_totals	-	T_lonely_certainty	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/cal	golden	get_totals	base=T_sc	CAL_lin	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/rep	golden	get_totals	-	R_BRR_mse	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/np_rep	golden	get_totals	-	NP_boot	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/tph	golden	get_totals	-	TP_approx	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/tay_dom	golden	get_totals	-	T_sc_fpc	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/rep_dom	golden	get_totals	-	R_BRR_mse	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/cal_dom	golden	get_totals	base=T_sc	CAL_lin	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/np_rep_dom	golden	get_totals	-	NP_boot	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/tph_dom	golden	get_totals	-	TP_approx	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/tay_fail	golden	get_totals	lonely.psu=fail	T_sc_fpc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/tay_ungrouped	golden	get_totals	-	T_sc_fpc	whole	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/tay_categorical	golden	get_totals	-	T_sc_fpc	grp1	character	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/tay_popsize	golden	get_totals	x=none (pop N)	T_sc_fpc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/gss	golden	get_totals	-	T_sc+REAL:gss_2024	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/tay_y1_na	golden	get_totals	-	T_sc_fpc	grp1	na_rm_F	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/multi_y1_na	golden	get_totals	-	T_multi_fpc2	grp1	na_rm_F	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/tay_y1_inf	golden	get_totals	-	T_sc_fpc	grp1	other:inf	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/tay_c_na	golden	get_totals	-	T_sc_fpc	grp1	all_na	est,se,ci,var,deff,n,vcov	1e-12	fixture; group C all NA
+test-analysis-cell-equivalence.R	132	golden:totals/tay_empty_dom	golden	get_totals	-	T_sc_fpc	dom_empty	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	132	golden:totals/tay_allna	golden	get_totals	-	T_sc_fpc	whole	all_na	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	164	golden:totals/np_srs	golden	get_totals	-	NP_wt	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	164	golden:totals/single	golden	get_totals	-	T_sc_fpc	grp_single	none	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	164	golden:totals/zero_combos	golden	get_totals	-	T_sc_fpc	grp1	na_group	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	164	golden:totals/small_cell	golden	get_totals	min_cell_n=1000	T_sc_fpc	grp1	small_n	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	136	golden:variance/tay	golden	get_variance	x=c(y1,y2)	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/tay_nofpc	golden	get_variance	x=c(y1,y2)	T_sc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/tay_probs	golden	get_variance	x=c(y1,y2)	T_probs	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/srs	golden	get_variance	x=c(y1,y2)	T_wt	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/strat	golden	get_variance	x=c(y1,y2)	T_strat	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/multi	golden	get_variance	x=c(y1,y2)	T_multi_fpc2	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/lonely_remove	golden	get_variance	x=c(y1,y2)	T_lonely_remove	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/lonely_adjust	golden	get_variance	x=c(y1,y2)	T_lonely_adjust	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/lonely_average	golden	get_variance	x=c(y1,y2)	T_lonely_average	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/lonely_certainty	golden	get_variance	x=c(y1,y2)	T_lonely_certainty	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/cal	golden	get_variance	base=T_sc	CAL_lin	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/rep	golden	get_variance	x=c(y1,y2)	R_BRR_mse	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/np_rep	golden	get_variance	x=c(y1,y2)	NP_boot	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/tph	golden	get_variance	x=c(y1,y2)	TP_approx	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/tay_dom	golden	get_variance	x=c(y1,y2)	T_sc_fpc	grp_dom	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/rep_dom	golden	get_variance	x=c(y1,y2)	R_BRR_mse	grp_dom	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/cal_dom	golden	get_variance	base=T_sc	CAL_lin	grp_dom	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/np_rep_dom	golden	get_variance	x=c(y1,y2)	NP_boot	grp_dom	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/tph_dom	golden	get_variance	x=c(y1,y2)	TP_approx	grp_dom	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/tay_fail	golden	get_variance	lonely.psu=fail	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/blk16	golden	get_variance	levels=16	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/blk17	golden	get_variance	levels=17	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/blk32	golden	get_variance	levels=32	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/blk33	golden	get_variance	levels=33	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/blk64	golden	get_variance	levels=64	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/blk65	golden	get_variance	levels=65	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/tay_one_cell	golden	get_variance	-	T_sc_fpc	whole	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/tay_ungrouped	golden	get_variance	x=c(y1,y2)	T_sc_fpc	whole	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/tay_listwise	golden	get_variance	na_handling=listwise	T_sc_fpc	grp1	na_rm_T	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/tay_narm_false	golden	get_variance	-	T_sc_fpc	grp1	na_rm_F	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/tay_many	golden	get_variance	x=5 vars	T_sc_fpc	grp2	na_rm_T	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/tay_empty_dom	golden	get_variance	-	T_sc_fpc	dom_empty	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/gss	golden	get_variance	-	T_sc+REAL:gss_2024	grp1	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/tay_y1_inf	golden	get_variance	-	T_sc_fpc	grp1	other:inf	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	136	golden:variance/blk65_inf	golden	get_variance	levels=65	T_sc_fpc	grp1	other:inf	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	168	golden:variance/tay_c_na	golden	get_variance	-	T_sc_fpc	grp1	all_na	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	168	golden:variance/np_srs	golden	get_variance	-	NP_wt	whole	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	168	golden:variance/single	golden	get_variance	-	T_sc_fpc	grp_single	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	168	golden:variance/zero_combos	golden	get_variance	-	T_sc_fpc	grp1	na_group	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	168	golden:variance/small_cell	golden	get_variance	min_cell_n=1000	T_sc_fpc	grp1	small_n	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	168	golden:variance/tay_allna	golden	get_variance	-	T_sc_fpc	whole	all_na	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	168	golden:variance/tay_one	golden	get_variance	-	T_sc_fpc	grp1	small_n	est,se,ci,var,deff,n	1e-12	fixture; noisy; one-row group
+test-analysis-cell-equivalence.R	168	golden:variance/blk65_gap	golden	get_variance	levels=65	T_sc_fpc	grp1	small_n	est,se,ci,var,deff,n	1e-12	fixture; noisy; one non-NA in a group
+test-analysis-cell-equivalence.R	172	golden:covariance/tay	golden	get_covariance	x=c(y1,y2,y3)	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy (cv_undefined)
+test-analysis-cell-equivalence.R	172	golden:covariance/tay_nofpc	golden	get_covariance	-	T_sc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/tay_probs	golden	get_covariance	-	T_probs	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/srs	golden	get_covariance	-	T_wt	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/strat	golden	get_covariance	-	T_strat	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/multi	golden	get_covariance	-	T_multi_fpc2	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/lonely_remove	golden	get_covariance	-	T_lonely_remove	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/lonely_adjust	golden	get_covariance	-	T_lonely_adjust	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/lonely_average	golden	get_covariance	-	T_lonely_average	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/lonely_certainty	golden	get_covariance	-	T_lonely_certainty	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/cal	golden	get_covariance	base=T_sc	CAL_lin	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/rep	golden	get_covariance	-	R_BRR_mse	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/np_rep	golden	get_covariance	-	NP_boot	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/tph	golden	get_covariance	-	TP_approx	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/tay_dom	golden	get_covariance	-	T_sc_fpc	grp_dom	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/rep_dom	golden	get_covariance	-	R_BRR_mse	grp_dom	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/cal_dom	golden	get_covariance	base=T_sc	CAL_lin	grp_dom	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/np_rep_dom	golden	get_covariance	-	NP_boot	grp_dom	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/tph_dom	golden	get_covariance	-	TP_approx	grp_dom	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/tay_fail	golden	get_covariance	lonely.psu=fail	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	140	golden:covariance/tay_pair	golden	get_covariance	x=c(y1,y2)	T_sc_fpc	whole	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	140	golden:covariance/tay_empty_dom	golden	get_covariance	-	T_sc_fpc	dom_empty	none	est,se,ci,var,deff,n	1e-12	fixture
+test-analysis-cell-equivalence.R	172	golden:covariance/tay_ungrouped	golden	get_covariance	-	T_sc_fpc	whole	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/tay_full	golden	get_covariance	redundant=TRUE,diagonal=TRUE	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/tay_narm_false	golden	get_covariance	-	T_sc_fpc	grp1	na_rm_F	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/tay_many	golden	get_covariance	diagonal=TRUE	T_sc_fpc	grp2	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/tay_c_na	golden	get_covariance	-	T_sc_fpc	grp1	all_na	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/gss	golden	get_covariance	-	T_sc+REAL:gss_2024	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/tay_y1_inf	golden	get_covariance	-	T_sc_fpc	grp1	other:inf	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/blk16	golden	get_covariance	levels=16	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/blk17	golden	get_covariance	levels=17	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/blk32	golden	get_covariance	levels=32	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/blk33	golden	get_covariance	levels=33	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/blk64	golden	get_covariance	levels=64	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/blk65	golden	get_covariance	levels=65	T_sc_fpc	grp1	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/blk65_inf	golden	get_covariance	levels=65	T_sc_fpc	grp1	other:inf	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/np_srs	golden	get_covariance	-	NP_wt	whole	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/single	golden	get_covariance	-	T_sc_fpc	grp_single	none	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/zero_combos	golden	get_covariance	-	T_sc_fpc	grp1	na_group	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/small_cell	golden	get_covariance	min_cell_n=1000	T_sc_fpc	grp1	small_n	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/tay_allna	golden	get_covariance	-	T_sc_fpc	whole	all_na	est,se,ci,var,deff,n	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	172	golden:covariance/tay_one	golden	get_covariance	-	T_sc_fpc	grp1	small_n	est,se,ci,var,deff,n	1e-12	fixture; noisy; one-row group
+test-analysis-cell-equivalence.R	144	golden:ratios/tay	golden	get_ratios	-	T_sc_fpc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/tay_nofpc	golden	get_ratios	-	T_sc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/tay_probs	golden	get_ratios	-	T_probs	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/srs	golden	get_ratios	-	T_wt	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/strat	golden	get_ratios	-	T_strat	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/multi	golden	get_ratios	-	T_multi_fpc2	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/lonely_remove	golden	get_ratios	-	T_lonely_remove	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/lonely_adjust	golden	get_ratios	-	T_lonely_adjust	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/lonely_average	golden	get_ratios	-	T_lonely_average	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/lonely_certainty	golden	get_ratios	-	T_lonely_certainty	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/cal	golden	get_ratios	base=T_sc	CAL_lin	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/rep	golden	get_ratios	-	R_BRR_mse	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/np_rep	golden	get_ratios	-	NP_boot	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/tph	golden	get_ratios	-	TP_approx	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/tay_dom	golden	get_ratios	-	T_sc_fpc	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/rep_dom	golden	get_ratios	-	R_BRR_mse	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/cal_dom	golden	get_ratios	base=T_sc	CAL_lin	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/np_rep_dom	golden	get_ratios	-	NP_boot	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/tph_dom	golden	get_ratios	-	TP_approx	grp_dom	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/tay_fail	golden	get_ratios	lonely.psu=fail	T_sc_fpc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/tay_ungrouped	golden	get_ratios	-	T_sc_fpc	whole	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/gss	golden	get_ratios	-	T_sc+REAL:gss_2024	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/tay_num_na	golden	get_ratios	-	T_sc_fpc	grp1	na_rm_F	est,se,ci,var,deff,n,vcov	1e-12	fixture; NA numerator
+test-analysis-cell-equivalence.R	144	golden:ratios/tay_den_na	golden	get_ratios	-	T_sc_fpc	grp1	na_rm_F	est,se,ci,var,deff,n,vcov	1e-12	fixture; NA denominator
+test-analysis-cell-equivalence.R	144	golden:ratios/multi_num_na	golden	get_ratios	-	T_multi_fpc2	grp1	na_rm_F	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/tay_c_zero_den	golden	get_ratios	na.rm=FALSE	T_sc_fpc	grp1	other:zero_den	est,se,ci,var,deff,n,vcov	1e-12	fixture; group C denominator 0
+test-analysis-cell-equivalence.R	144	golden:ratios/tay_c_na	golden	get_ratios	-	T_sc_fpc	grp1	all_na	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/tay_empty_dom	golden	get_ratios	-	T_sc_fpc	dom_empty	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/tay_allna	golden	get_ratios	-	T_sc_fpc	whole	all_na	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/blk16	golden	get_ratios	levels=16	T_sc_fpc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/blk17	golden	get_ratios	levels=17	T_sc_fpc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/blk32	golden	get_ratios	levels=32	T_sc_fpc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	144	golden:ratios/blk33	golden	get_ratios	levels=33	T_sc_fpc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture
+test-analysis-cell-equivalence.R	176	golden:ratios/blk64	golden	get_ratios	levels=64	T_sc_fpc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	176	golden:ratios/blk65	golden	get_ratios	levels=65	T_sc_fpc	grp1	none	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	176	golden:ratios/blk65_na	golden	get_ratios	levels=65	T_sc_fpc	grp1	na_rm_F	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	176	golden:ratios/np_srs	golden	get_ratios	-	NP_wt	whole	none	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	176	golden:ratios/single	golden	get_ratios	-	T_sc_fpc	grp_single	none	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	176	golden:ratios/zero_combos	golden	get_ratios	-	T_sc_fpc	grp1	na_group	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	176	golden:ratios/small_cell	golden	get_ratios	min_cell_n=1000	T_sc_fpc	grp1	small_n	est,se,ci,var,deff,n,vcov	1e-12	fixture; noisy
+test-analysis-cell-equivalence.R	148	golden:quantiles/tay	golden	get_quantiles	-	T_sc_fpc	grp1	none	est,se,ci,n	1e-12	fixture
+test-analysis-cell-equivalence.R	148	golden:quantiles/rep	golden	get_quantiles	-	R_BRR_mse	grp1	none	est,se,ci,n	1e-12	fixture
+test-analysis-cell-equivalence.R	148	golden:quantiles/cal	golden	get_quantiles	base=T_sc	CAL_lin	grp1	none	est,se,ci,n	1e-12	fixture
+test-analysis-cell-equivalence.R	148	golden:effn/tay	golden	get_effective_n	method=deff	T_sc_fpc	grp1	none	est,n	1e-12	fixture

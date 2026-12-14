@@ -1,0 +1,34 @@
+id,status,family,design,subset,variant,output,detail,note,label,issue
+GLMCAL,D,.*,.*,.*,.*,.*,.*,cause=G1 ,"survey_glm() vcov on a calibrated Taylor design skips the calibration projection; reaches get_diffs(), get_t_test(), get_pairwise() and get_anova()",#453
+PREDSE,D,.*,.*,.*,.*,.*,.*,cause=G2 ,"predict(se_fit = TRUE) returns the model-based SE of the inner glm",#454
+DFRESID,D,.*,.*,.*,.*,.*,.*,cause=G3 ,"df.residual() returns n - p; svyglm() returns degf - p + 1",#455
+RAWW,D,.*,.*,.*,.*,.*,.*,cause=G(4|6|8) |cause=G7 IRLS,"survey_glm() passes raw weights to glm(): deviance, dispersion and logLik scale with the weights; IRLS path moves; binomial fits diverge with large weights",#456
+AIC,D,.*,.*,.*,.*,.*,.*,cause=G5 ,"AIC() and BIC() are the glm likelihood criteria, not survey's design-based dAIC and dBIC",#457
+SEPAR,N,.*,.*,.*,.*,.*,.*,cause=G7 separated,"A separated cell: both fits run toward infinity and stop at different points",
+MEFD,DD,.*,.*,.*,.*,.*,.*,cause=D1 ,"get_diffs() marginaleffects path uses a forward-difference Jacobian: SE off by up to 4e-6 (numerical; Richardson option removes it)",
+CONFINT,D,.*,.*,.*,.*,.*,.*,cause=D2 ,"get_diffs() stores the design df where its p-values and CI use the residual df, so confint() disagrees with the CI columns",#458
+DIFFSN,D,.*,.*,.*,.*,.*,.*,cause=D3 ,"get_diffs() n counts rows the model drops",#459
+TTESTN,D,.*,.*,.*,.*,.*,.*,cause=T1 ,"get_t_test() n_a and n_b count phase-1-only rows of a two-phase design",#460
+ONELEVEL,D,.*,.*,.*,.*,.*,.*,cause=D4 |cause=T2 |untyped contrasts,"A single-level factor (one-row domain, single-level group) raises an untyped base contrasts error",#461
+LRTDOM,D,.*,.*,.*,.*,.*,.*,cause=A1 ,"get_anova(method = ""LRT"") statistic and deff on a domain scaled by mean(w[domain]) / mean(w)",#462
+REFCHOICE,DD,.*,.*,.*,.*,.*,.*,cause=reference choice,"get_pairwise() df is the pair's own domain df, not the all-levels model df (a reference choice)",
+DFCLAMP,N,.*,.*,.*,.*,.*,.*,cause=by design: df clamped,"df clamped to 1 with surveycore_warning_insufficient_df where survey has df <= 0 and NaN",
+MCONST,N,.*,.*,.*,.*,.*,.*,cause=constant outcome,"Constant outcome: SEs are rounding noise or the statistic is 0/0 on both sides",
+BOTHREF,N,.*,.*,.*,.*,.*,.*,cause=both refuse|cause=survey refuses|cause=by design: zero,"Both sides refuse, or survey refuses the 8-row two-phase design",
+EMPTY,N,.*,.*,dom_empty|dom_one,.*,.*,.*,.*,"Empty domain (or a one-row domain with no phase 2 row): surveycore returns NA or errors, survey returns 0, NaN or errors",
+ALLNA,N,.*,.*,.*,all_na|na_rm_F,.*,.*,.*,"All-NA outcome or na.rm = FALSE with NA present: surveycore returns NA, survey returns 0, values or an error",
+QNAN,N,quantiles,.*,.*,.*,.*,sv=NaN|sv=.*NaN,.*,"survey returns NaN for a Woodruff bound outside the data; surveycore clamps the bound and reports an SE",
+FPC,D,.*,T_multi_fpc2|T_srs_fpc,.*,.*,.*,.*,.*,"as_survey() with fpc and no weights or probs uses weight 1; survey derives the sampling probabilities from fpc",#447
+TP341,DD,.*,TP_approx|TP_simple,.*,.*,.*,.*,.*,"Two-phase approx/simple with strata2 cutting across phase 1 PSUs: survey pairs PSU totals with the wrong phase 2 fractions (survey defect, kept by design in #347)",#341
+DEFF,D,.*,.*,.*,.*,deff,.*,.*,"deff divides by the unweighted SRS variance without the 1 - n/N factor; survey uses the weighted svyvar() estimate and, for deff = TRUE, 1 - n/N",#448
+DEFFN,D,effective_n,.*,.*,deff.*,.*,.*,.*,"get_effective_n(method = ""deff"") is n / deff and inherits the deff definition",#448
+CALVAR,D,variance|covariance|corr,CAL_.*,.*,.*,se|ci_low|ci_high,.*,.*,"get_variance(), get_covariance() and get_corr() SEs on a calibrated Taylor design differ from svyvar() on the calibrate()d design",#449
+CORRCI,D,corr,.*,.*,.*,ci_low|ci_high,.*,.*,"get_corr() Pearson CI puts the SE of r on the Fisher-z scale; the delta-method SE of atanh(r) is se / (1 - r^2)",#450
+NPQ,N,quantiles,NP_.*,.*,.*,.*,.*,.*,"get_quantiles() on survey_nonprob: SE (and replicate CI bounds) differ from the same weights on survey_taylor / survey_replicate",#451
+CALCI,DD,.*,CAL_.*,.*,.*,ci_low|ci_high,.*,.*,"Calibrated Taylor CIs use a t with design df minus calibration rank; survey's confint() uses the normal (archive/calibrate-survey-taylor spec, by design)",
+NPBOOT,N,.*,NP_boot,.*,.*,.*,.*,.*,"Nonprob bootstrap scale 1/R by design; survey's bootstrap uses 1/(R-1), so SE is sqrt((R-1)/R) of the nearest reference",
+VCOVNA,DD,methods,NP_wt|TP_full,.*,.*,vcov,.*,.*,"vcov() off-diagonals are NA with surveycore_warning_vcov_incomplete on nonprob SRS and two-phase full designs",
+NP443,D,glm|diffs|ttest|pairwise|anova,NP_.*,.*,.*,.*,.*,.*,"Nonprob GLM residual df is Inf: df, p and CI differ (fix in progress)",#443
+DEGEN,N,corr,.*,.*,small_n|constant,.*,.*,.*,"Degenerate correlation (a constant variable, or |r| = 1 in a two-row group): survey returns NaN; surveycore returns NA or a bound of -1",
+SVTP,N,variance|covariance,TP_full,.*,.*,rows,.*,.*,"survey's svyvar() fails on a subset() of a twophase2 design (invalid 'times' argument), so grouped two-phase full cells have no reference",
+SVLOGLIK,N,glm,.*,.*,.*,.*,.*,.*,"survey refuses logLik() on a replicate-weight fit; no reference",

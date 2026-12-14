@@ -76,6 +76,16 @@
       x Model matrix is singular.
       i Check for perfect collinearity or empty factor levels.
 
+# survey_glm() refuses a factor predictor with one level
+
+    Code
+      survey_glm(d, y1 ~ g_single + y2)
+    Condition
+      Error in `survey_glm()`:
+      x Predictor g_single has 1 level in the rows used in the fit.
+      i A factor predictor needs at least 2 levels.
+      v Remove g_single from the model, or use a domain where it has at least 2 levels.
+
 # survey_glm() errors when weight column has NA (P2-11)
 
     Code

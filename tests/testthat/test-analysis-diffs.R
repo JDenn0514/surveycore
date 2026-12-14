@@ -74,6 +74,26 @@ test_that("get_diffs() rejects treats with only 1 level", {
   expect_snapshot(error = TRUE, get_diffs(d, dv, single))
 })
 
+test_that("get_diffs() refuses a group with one level (#461)", {
+  df <- .make_diffs_data()
+  df$g_single <- "only"
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  expect_error(
+    get_diffs(d, dv, treats, group = g_single, min_cell_n = 0L),
+    class = "surveycore_error_predictor_one_level"
+  )
+})
+
+test_that("get_diffs() refuses a domain with one treats level (#461)", {
+  df <- .make_diffs_data()
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  d@data[[SURVEYCORE_DOMAIN_COL]] <- df$treats == "A"
+  expect_error(
+    get_diffs(d, dv, treats, min_cell_n = 0L),
+    class = "surveycore_error_predictor_one_level"
+  )
+})
+
 test_that("get_diffs() rejects invalid ref_level", {
   d <- .make_diffs_design()
   expect_error(
