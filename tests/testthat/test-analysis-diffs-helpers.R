@@ -797,25 +797,36 @@ test_that(".build_diffs_output() small-cell warning fires for rows with 0 < n < 
   domain_mask <- .apply_domain(d_tiny)
   wt_var <- d_tiny@variables$weights
 
+  # Each of the three levels is under 30 rows (Control 3, A 2, B 1), so
+  # each raises its own warning.
   expect_warning(
-    .build_diffs_output(
-      result = result,
-      design = d_tiny,
-      treats_name = "treats",
-      group_names = character(0),
-      ref_level = "Control",
-      domain_mask = domain_mask,
-      wt_var = wt_var,
-      show_means = TRUE,
-      use_marginaleffects = FALSE,
-      pval_adj = NULL,
-      show_pct_change = FALSE,
-      suppress_mean = FALSE,
-      min_cell_n = 30L,
-      variance = "ci",
-      n_weighted = FALSE
+    expect_warning(
+      expect_warning(
+        .build_diffs_output(
+          result = result,
+          design = d_tiny,
+          treats_name = "treats",
+          group_names = character(0),
+          ref_level = "Control",
+          domain_mask = domain_mask,
+          wt_var = wt_var,
+          show_means = TRUE,
+          use_marginaleffects = FALSE,
+          pval_adj = NULL,
+          show_pct_change = FALSE,
+          suppress_mean = FALSE,
+          min_cell_n = 30L,
+          variance = "ci",
+          n_weighted = FALSE
+        ),
+        class = "surveycore_warning_small_cell",
+        regexp = 'Treatment level "Control" has only 3'
+      ),
+      class = "surveycore_warning_small_cell",
+      regexp = 'Treatment level "A" has only 2'
     ),
-    class = "surveycore_warning_small_cell"
+    class = "surveycore_warning_small_cell",
+    regexp = 'Treatment level "B" has only 1'
   )
 })
 

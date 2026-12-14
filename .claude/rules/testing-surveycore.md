@@ -26,17 +26,19 @@ variance 1e-8, CI bounds 1e-6. A spec may fix another value with a reason.
   -1073741819 (an access violation), in a different file each time. It hit
   2 of 22 runs. Other packages show the same crash in their CRAN Windows
   checks. Run again; it is not a test failure.
-- Each parallel worker raises marginaleffects' once-per-session warning, so
-  the WARN count of a parallel run is 3 to 5 higher than a serial run.
-  Compare warning counts from a serial run only.
-  `.claude/scripts/covr-report.R` runs serially. Run it with
+- `.claude/scripts/covr-report.R` runs serially. Run it with
   `NOT_CRAN=true`, as CI does: without it, it deletes the same snapshot
   files as `test_local()` does.
 - The test-coverage CI job compares the warning count with
-  `.claude/scripts/warning-baseline`. A new warning must be asserted with
-  `expect_warning(class = )`. The baseline is the ubuntu CI count; Windows
-  gave the same count (102) on 2026-12-12. On a mismatch, the job log lists
-  `WARN_FILE` counts per file.
+  `.claude/scripts/warning-baseline`. The baseline is 0 since #374: every
+  warning the suite raises is asserted in its block. A serial run on
+  Windows 11 with R 4.6.1 gave 0 on the tree of the last #374 PR, and the
+  ubuntu CI run of that PR gave 0. Assert a new warning with
+  `expect_warning(r <- fn(...), class = )`. A warning with no class (base
+  R, `survey`, marginaleffects) is asserted by its message. A call that
+  raises two warnings needs two nested `expect_warning()` calls: each one
+  catches the first warning that matches it. On a mismatch, the job log
+  lists `WARN_FILE` and `WARN_TEXT` lines.
 - On Windows, do not set `LANG` or `LC_ALL` to `C.UTF-8`. R falls back to
   the C locale and 10 UTF-8 snapshot tests fail.
 
@@ -75,6 +77,17 @@ A block that asserts the warning, or asserts its absence, calls
 `local_nonprob_srs_armed()` before its first counted call. A helper that
 loops over calls arms before each one. A count-0 block that forgets to arm
 passes without testing anything.
+
+## The marginaleffects model-data warning
+
+marginaleffects warns once per session that it could not extract the
+training data from the model, the first time `get_diffs()` takes its
+marginaleffects path. `tests/testthat/setup-marginaleffects.R` sets the
+option `marginaleffects_modeldata_from_environment` to `FALSE` for the test
+run, so no block sees it by accident and each parallel worker does not raise
+it again. A parallel run and a serial run now give the same WARN count. A
+block that asserts the warning first calls
+`withr::local_options(marginaleffects_modeldata_from_environment = TRUE)`.
 
 ## Oracle tests against `survey`
 

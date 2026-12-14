@@ -1779,8 +1779,11 @@ test_that(".nonprob_rep_na_warn() domain-NA warning does not say 'bootstrap' for
   d <- .make_jk1_nonprob_na(n = 50L, R = 20L, na_reps = 3L, seed = 101L)
 
   expect_warning(
-    get_means(d, y, group = grp),
-    class = "surveycore_warning_domain_replicates_na"
+    expect_warning(
+      get_means(d, y, group = grp),
+      class = "surveycore_warning_domain_replicates_na"
+    ),
+    class = "surveycore_warning_small_cell"
   )
 
   # Snapshot the warning message — must NOT contain "bootstrap"
@@ -1801,12 +1804,15 @@ test_that("domain-NA warning does NOT fire at exactly 5% NA rate (boundary)", {
 
   # Check that domain_replicates_na class is NOT raised (other warnings OK)
   domain_na_warned <- FALSE
-  withCallingHandlers(
-    get_means(d, y, group = grp),
-    surveycore_warning_domain_replicates_na = function(w) {
-      domain_na_warned <<- TRUE
-      invokeRestart("muffleWarning")
-    }
+  expect_warning(
+    withCallingHandlers(
+      get_means(d, y, group = grp),
+      surveycore_warning_domain_replicates_na = function(w) {
+        domain_na_warned <<- TRUE
+        invokeRestart("muffleWarning")
+      }
+    ),
+    class = "surveycore_warning_small_cell"
   )
   expect_false(
     domain_na_warned,

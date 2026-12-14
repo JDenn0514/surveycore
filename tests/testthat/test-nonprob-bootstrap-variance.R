@@ -330,8 +330,11 @@ test_that("surveycore_warning_domain_replicates_na fires when >5% replicates are
   )
 
   expect_warning(
-    get_means(d_np, y1, group = grp),
-    class = "surveycore_warning_domain_replicates_na"
+    expect_warning(
+      get_means(d_np, y1, group = grp),
+      class = "surveycore_warning_domain_replicates_na"
+    ),
+    class = "surveycore_warning_small_cell"
   )
 })
 
@@ -407,7 +410,10 @@ test_that("get_freqs() on JK1 nonprob with factor column: no error", {
     repweights = tidyselect::starts_with("jk"),
     type = "JK1"
   )
-  result <- get_freqs(d, fac)
+  expect_warning(
+    result <- get_freqs(d, fac),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(inherits(result, "survey_freqs"))
   expect_gte(nrow(result), 1L)
 })
@@ -482,7 +488,10 @@ test_that("single-level grouping for JK1 nonprob: no error", {
     repweights = tidyselect::starts_with("jk"),
     type = "JK1"
   )
-  result <- get_means(d, y, group = grp)
+  expect_warning(
+    result <- get_means(d, y, group = grp),
+    class = "surveycore_warning_single_level"
+  )
   expect_gte(nrow(result), 1L)
 })
 

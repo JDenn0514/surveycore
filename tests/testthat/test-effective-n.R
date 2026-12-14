@@ -316,7 +316,13 @@ test_that("get_effective_n() kish: n==0 domain returns NA for n_eff and deff_kis
   # Let's create a scenario with a filtered domain (all B rows removed by filter)
   df4 <- data.frame(grp = c("A", "A", "A"), w = c(1, 2, 3))
   d4 <- as_survey(df4, weights = w)
-  result <- get_effective_n(d4, group = grp)
+  expect_warning(
+    expect_warning(
+      result <- get_effective_n(d4, group = grp),
+      class = "surveycore_warning_single_level"
+    ),
+    class = "surveycore_warning_small_cell"
+  )
   expect_equal(nrow(result), 1L) # only "A"
   expect_true(is.finite(result$n_eff[[1L]]))
 })
@@ -334,7 +340,13 @@ test_that("get_effective_n() kish: n==0 domain (from domain filter) returns NA",
   # Actually .apply_domain handles this, not grouping
   # Let's verify: group B doesn't appear in result when all B rows are filtered
   d_domain <- surveytidy::filter(d, grp == "A")
-  result <- get_effective_n(d_domain, group = grp)
+  expect_warning(
+    expect_warning(
+      result <- get_effective_n(d_domain, group = grp),
+      class = "surveycore_warning_single_level"
+    ),
+    class = "surveycore_warning_small_cell"
+  )
   # Only A rows in domain, so only 1 row
   expect_equal(nrow(result), 1L)
   expect_equal(result$grp[[1L]], "A")
