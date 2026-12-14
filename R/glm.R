@@ -54,6 +54,8 @@
 #' @param df_null Classical null df (`fit$df.null` from `stats::glm()`).
 #' @param df_residual Classical residual df (`fit$df.residual`, i.e. `n - p`).
 #'   Used for the deviance display; **not** the design-based residual df.
+#'   `df.residual()` on the fit returns the design-based residual df,
+#'   `degf - (p - 1)`, the value `survey::svyglm()` stores, clamped at 1.
 #' @param converged Logical; whether IRLS converged.
 #' @param call The `survey_glm()` call (language object or `NULL`).
 #' @param fit_ Internal raw `stats::glm()` result; `NULL` after serialisation.

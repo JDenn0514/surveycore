@@ -593,6 +593,11 @@ test_that("CI oracle: confint() bounds match survey::svyglm confint() within 1e-
     as.numeric(sv_fit$df.residual),
     label = paste("residual df,", lbl)
   )
+  expect_identical(
+    stats::df.residual(sc_fit),
+    as.numeric(stats::df.residual(sv_fit)),
+    label = paste("df.residual(),", lbl)
+  )
   expect_equal(
     unname(stats::coef(sc_fit)),
     unname(est),
@@ -624,6 +629,54 @@ test_that("CI oracle: confint() bounds match survey::svyglm confint() within 1e-
     label = paste("p-value,", lbl)
   )
 }
+
+test_that("df.residual() matches svyglm(): whole sample, domain, replicate", {
+  skip_if_not_installed("survey")
+  df <- make_survey_data(n = 400L, n_psu = 40L, n_strata = 4L, seed = 455L)
+  df$g <- factor(c("a", "b", "c"))[(seq_len(nrow(df)) %% 3L) + 1L]
+  df$dom <- df$y2 > -0.5
+  d_sc <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+  d_sv <- survey::svydesign(
+    ids = ~psu,
+    strata = ~strata,
+    weights = ~wt,
+    data = df,
+    nest = TRUE
+  )
+  fit_sc <- survey_glm(d_sc, y1 ~ g + y2)
+  fit_sv <- survey::svyglm(y1 ~ g + y2, design = d_sv)
+  # The design df differs from the classical n - p here.
+  expect_false(identical(stats::df.residual(fit_sc), fit_sc@df_residual))
+  .glm_oracle_check(fit_sc, fit_sv, "Taylor whole sample")
+
+  d_dom <- d_sc
+  d_dom@data[[SURVEYCORE_DOMAIN_COL]] <- df$dom
+  fit_dom <- survey_glm(d_dom, y1 ~ g + y2)
+  fit_sv_dom <- survey::svyglm(y1 ~ g + y2, design = subset(d_sv, dom))
+  .glm_oracle_check(fit_dom, fit_sv_dom, "Taylor domain")
+
+  df_rep <- make_survey_data(design = "replicate", type = "BRR", seed = 455L)
+  repwt_cols <- grep("^repwt_", names(df_rep), value = TRUE)
+  r_sc <- as_survey_replicate(
+    df_rep,
+    weights = wt,
+    repweights = tidyselect::all_of(repwt_cols),
+    type = "BRR",
+    mse = FALSE
+  )
+  r_sv <- survey::svrepdesign(
+    data = df_rep,
+    weights = ~wt,
+    repweights = df_rep[, repwt_cols],
+    type = "BRR",
+    mse = FALSE
+  )
+  .glm_oracle_check(
+    survey_glm(r_sc, y1 ~ y2 + y3),
+    survey::svyglm(y1 ~ y2 + y3, design = r_sv),
+    "BRR"
+  )
+})
 
 test_that("survey_glm() nonprob domain SE matches svyglm() at 5, 45 rows", {
   skip_if_not_installed("survey")
