@@ -418,12 +418,17 @@ get_anova <- function(
     )
   }
 
-  fit <- survey_glm(
-    design = design,
-    formula = formula,
-    response = response,
-    predictors = predictors,
-    ...
+  # An error from the fit names the user's get_anova() call, not
+  # survey_glm() (#412).
+  fit <- .with_error_call(
+    survey_glm(
+      design = design,
+      formula = formula,
+      response = response,
+      predictors = predictors,
+      ...
+    ),
+    call = call
   )
 
   .get_anova_single(

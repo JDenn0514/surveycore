@@ -1680,3 +1680,20 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   }
   invisible(TRUE)
 }
+
+# ── .with_error_call() ────────────────────────────────────────────────────────
+#
+# Evaluates `expr` and gives any error it raises the call `call`, then raises
+# the same condition again. The class, message, parent and backtrace stay as
+# they were; only conditionCall() changes. Warnings and messages pass through
+# untouched. get_anova() wraps its internal survey_glm() fits in it, so an
+# error from a fit names get_anova() and not survey_glm() (#412).
+.with_error_call <- function(expr, call) {
+  tryCatch(
+    expr,
+    error = function(cnd) {
+      cnd$call <- call
+      rlang::cnd_signal(cnd)
+    }
+  )
+}

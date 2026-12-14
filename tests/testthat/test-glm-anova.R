@@ -975,3 +975,73 @@ test_that("get_anova() comparison .meta$model2 is present with same shape as mod
     c("formula", "family", "link", "n_obs", "coefficients") %in% names(m$model2)
   ))
 })
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 11. ERROR CALL — errors from the internal survey_glm() fits (#412)
+# ═══════════════════════════════════════════════════════════════════════════
+
+# A design saved before #401 can hold a non-finite replicate weight, because
+# readRDS() does not run the S7 validators. attr<- writes the data the same
+# way, past the validator. survey_glm() refuses the design with
+# surveycore_error_repweights_nonfinite, which makes it a trigger for an
+# error raised inside the fit.
+.anova_rep_pair <- function() {
+  df <- make_survey_data(
+    n = 100L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "replicate",
+    type = "brr",
+    seed = 11L
+  )
+  rep_cols <- grep("^repwt_", names(df), value = TRUE)
+  good <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(rep_cols),
+    type = "BRR"
+  )
+  bad <- good
+  bad_data <- bad@data
+  bad_data$repwt_2[3L] <- NA_real_
+  attr(bad, "data") <- bad_data
+  list(good = good, bad = bad)
+}
+
+test_that("get_anova(design) names get_anova() on an error from the fit", {
+  pair <- .anova_rep_pair()
+  e <- expect_error(
+    get_anova(pair$bad, y1 ~ y2),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+  expect_identical(conditionCall(e)[[1L]], quote(get_anova))
+})
+
+test_that("get_anova(fit) LRT names get_anova() on an error from a refit", {
+  pair <- .anova_rep_pair()
+  fit <- survey_glm(pair$good, y1 ~ y2 + y3)
+  attr(fit, "design") <- pair$bad
+  e <- expect_error(
+    get_anova(fit, method = "LRT"),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+  expect_identical(conditionCall(e)[[1L]], quote(get_anova))
+})
+
+test_that("get_anova(fit) Wald names get_anova() on an error from a refit", {
+  pair <- .anova_rep_pair()
+  fit <- survey_glm(pair$good, y1 ~ y2 + y3)
+  attr(fit, "design") <- pair$bad
+  e <- expect_error(
+    get_anova(fit, method = "Wald"),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+  expect_identical(conditionCall(e)[[1L]], quote(get_anova))
+})
+
+test_that("an error from a refit keeps its message under get_anova()", {
+  pair <- .anova_rep_pair()
+  fit <- survey_glm(pair$good, y1 ~ y2 + y3)
+  attr(fit, "design") <- pair$bad
+  expect_snapshot(error = TRUE, get_anova(fit))
+})
