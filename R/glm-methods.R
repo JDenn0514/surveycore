@@ -328,7 +328,6 @@ vcov.survey_glm_fit <- function(object, ...) {
 }
 
 
-
 #' @exportS3Method
 predict.survey_glm_fit <- function(
   object,
