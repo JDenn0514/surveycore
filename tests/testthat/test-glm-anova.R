@@ -4,7 +4,7 @@
 # Spec: plans/spec-get-anova.R
 # Impl plan: plans/impl-get-anova.md (Task 2.1, 4.1)
 #
-# Error classes: plans/error-messages.md rows A-1 (reused), A-2..A-20
+# Error classes: plans/error-messages.md rows A-1 (reused), A-2..A-19
 #
 # Structure:
 #   1. Shared fixtures
@@ -231,8 +231,11 @@ test_that("get_anova() label_vars=TRUE: plain term with stored label gets label"
   # same length OR per-cell attributes. Check via labelled vec if present.
   labelled_terms <- attr(r$term, "labels")
   if (!is.null(labelled_terms)) {
-    expect_true("Outcome 2" %in% unname(labelled_terms) ||
-                "Outcome 2" %in% names(labelled_terms))
+    expect_true(
+      "Outcome 2" %in%
+        unname(labelled_terms) ||
+        "Outcome 2" %in% names(labelled_terms)
+    )
   }
   # The core requirement: when variable labels exist, the composed display
   # value is discoverable. We accept per-row labels on the tibble cell via
@@ -473,14 +476,6 @@ test_that("get_anova() rejects negative tolerance (A-18)", {
   )
 })
 
-test_that("get_anova() errors on clobbered domain indicator (A-20)", {
-  # A-20 is a defensive invariant: `.refit_drop_terms()` asserts that the
-  # domain column is identical between the full and reduced fits. Under
-  # normal execution paths it cannot fire (the refit uses the same design
-  # object), so we exercise the helper directly with hand-built S7 fits.
-  skip("A-20 requires a hand-built fit whose @design@data domain column differs from the refit's; deferred to follow-up PR")
-})
-
 test_that("get_anova() rejects invalid decimals (reused class)", {
   d <- .anova_taylor()
   fit <- survey_glm(d, y1 ~ y2 + y3)
@@ -523,12 +518,22 @@ test_that("get_anova() saddlepoint fallback fires A-8 (direct helper test)", {
   expect_true(is.finite(p))
 })
 
-test_that("get_anova() fires A-13 for singular V0 (direct helper test)", {
-  # Build a survey_glm where V0 on a multi-coef term is near-singular.
-  # Use a rare factor level with only 1 PSU — the vcov block for that
-  # coefficient pair is numerically rank-deficient without being
-  # infeasible for the fit itself.
-  skip("A-13 trigger requires careful numerical construction; tracked for follow-up PR")
+test_that("get_anova() fires A-13 when rcond(V0) < tolerance", {
+  # rcond() is never above 1, so tolerance = 2 forces the singular-V0 branch
+  # on any fit. grp has three or more levels, so the tested term has two or
+  # more coefficients and V0 is a matrix, not a scalar.
+  d <- .anova_taylor()
+  fit <- survey_glm(d, y1 ~ grp)
+  expect_gte(nlevels(d@data$grp), 3L)
+  expect_warning(
+    r <- get_anova(fit, tolerance = 2),
+    class = "surveycore_warning_singular_v0"
+  )
+  expect_identical(as.character(r$term), "grp")
+  expect_true(all(is.finite(r$p_value)))
+  # V0 is well conditioned here, so its pseudoinverse equals its inverse and
+  # the p-value matches the default (solve()) path.
+  expect_equal(r$p_value, get_anova(fit)$p_value, tolerance = 1e-8)
 })
 
 test_that("get_anova() fires A-14 once per call on survey_nonprob", {
@@ -587,7 +592,7 @@ test_that("get_anova() replicate non-convergence surfaces A-19", {
 # 5. EDGE CASES — sequential mode
 # ═══════════════════════════════════════════════════════════════════════════
 
-test_that("get_anova() on domain-filtered design runs without A-20", {
+test_that("get_anova() runs on a domain-filtered design", {
   d <- .anova_taylor()
   d@data[[SURVEYCORE_DOMAIN_COL]] <- d@data$y2 > -5
   fit <- survey_glm(d, y1 ~ y2 + y3)
@@ -638,8 +643,14 @@ test_that("get_anova() .meta contains required keys", {
   r <- get_anova(fit)
   m <- meta(r)
   required_keys <- c(
-    "design_type", "replicate_type", "n_respondents",
-    "call", "model", "method", "test", "terms"
+    "design_type",
+    "replicate_type",
+    "n_respondents",
+    "call",
+    "model",
+    "method",
+    "test",
+    "terms"
   )
   expect_true(all(required_keys %in% names(m)))
 })
@@ -671,7 +682,9 @@ test_that("get_anova() .meta$terms has one sub-list per result row with required
   expect_length(m$terms, nrow(r))
   for (i in seq_along(m$terms)) {
     sub <- m$terms[[i]]
-    expect_true(all(c("raw_chisq", "lambda", "ddf_used", "test_terms") %in% names(sub)))
+    expect_true(all(
+      c("raw_chisq", "lambda", "ddf_used", "test_terms") %in% names(sub)
+    ))
   }
 })
 
@@ -694,7 +707,12 @@ test_that("get_anova() .meta$model has formula/family/link/n_obs/coefficients", 
 test_that("get_anova() print snapshot: Taylor + LRT/F + decimals=3", {
   d <- .anova_taylor()
   fit <- survey_glm(d, y1 ~ y2 + y3)
-  expect_snapshot(print(get_anova(fit, method = "LRT", test = "F", decimals = 3)))
+  expect_snapshot(print(get_anova(
+    fit,
+    method = "LRT",
+    test = "F",
+    decimals = 3
+  )))
 })
 
 test_that("get_anova() print snapshot: Taylor + Wald suppresses deff column in body", {
@@ -709,7 +727,12 @@ test_that("get_anova() print snapshot: Taylor + Wald suppresses deff column in b
 test_that("get_anova() print snapshot: BRR replicate + LRT/F", {
   designs <- make_all_designs()
   fit <- survey_glm(designs$replicate, y1 ~ y2 + y3)
-  expect_snapshot(print(get_anova(fit, method = "LRT", test = "F", decimals = 3)))
+  expect_snapshot(print(get_anova(
+    fit,
+    method = "LRT",
+    test = "F",
+    decimals = 3
+  )))
 })
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -948,5 +971,7 @@ test_that("get_anova() comparison .meta$model2 is present with same shape as mod
   r <- get_anova(list(fit_s, fit_b))
   m <- meta(r)
   expect_true("model2" %in% names(m))
-  expect_true(all(c("formula", "family", "link", "n_obs", "coefficients") %in% names(m$model2)))
+  expect_true(all(
+    c("formula", "family", "link", "n_obs", "coefficients") %in% names(m$model2)
+  ))
 })
