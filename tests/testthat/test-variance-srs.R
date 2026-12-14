@@ -87,10 +87,10 @@ test_that("get_means() SRS design: population FPC matches survey::svymean() [pro
   # Oracle comparison requires w = N/n so HT and classical SRS formulas agree.
   skip_if_not_installed("survey")
   set.seed(11)
-  N <- 500L
+  pop_n <- 500L
   n <- 50L
-  w_val <- N / n # = 10
-  df <- data.frame(y = rnorm(n), w = rep(w_val, n), pop = rep(N, n))
+  w_val <- pop_n / n # = 10
+  df <- data.frame(y = rnorm(n), w = rep(w_val, n), pop = rep(pop_n, n))
   sc <- suppressWarnings(as_survey(df, weights = w, fpc = pop))
   sv <- survey::svydesign(ids = ~1, weights = ~w, fpc = ~pop, data = df)
   sc_mean <- get_means(sc, y, variance = c("se", "ci"))
@@ -137,10 +137,10 @@ test_that("get_totals() SRS design: population FPC matches survey::svytotal() [p
   # Oracle comparison requires w = N/n so HT and classical SRS formulas agree.
   skip_if_not_installed("survey")
   set.seed(44)
-  N <- 500L
+  pop_n <- 500L
   n <- 50L
-  w_val <- N / n # = 10
-  df <- data.frame(y = rnorm(n), w = rep(w_val, n), pop = rep(N, n))
+  w_val <- pop_n / n # = 10
+  df <- data.frame(y = rnorm(n), w = rep(w_val, n), pop = rep(pop_n, n))
   sc <- suppressWarnings(as_survey(df, weights = w, fpc = pop))
   sv <- survey::svydesign(ids = ~1, weights = ~w, fpc = ~pop, data = df)
   sc_tot <- get_totals(sc, y, variance = c("se", "ci"))
@@ -298,10 +298,10 @@ test_that("get_corr() works for Taylor with no ids/strata (SRS design)", {
 test_that("get_corr() SRS design with FPC covers Taylor FPC path", {
   set.seed(205)
   n <- 80L
-  N <- 800L
+  pop_n <- 800L
   x <- rnorm(n)
   y <- x + rnorm(n, sd = 0.5)
-  df <- data.frame(x = x, y = y, w = rep(N / n, n), pop = rep(N, n))
+  df <- data.frame(x = x, y = y, w = rep(pop_n / n, n), pop = rep(pop_n, n))
   sc <- suppressWarnings(as_survey(df, weights = w, fpc = pop))
   result <- get_corr(sc, x = c(x, y), variance = "se")
   expect_true(is.finite(result$r[[1L]]))
@@ -416,11 +416,11 @@ test_that("get_means() SRS design: non-proportional weights + population FPC mat
   skip_if_not_installed("survey")
   set.seed(43)
   n <- 50
-  N <- 500
+  pop_n <- 500
   df <- data.frame(
     y = rnorm(n, 50, 10),
     w = c(rep(1, 25), rep(5, 25)),
-    pop = rep(N, n)
+    pop = rep(pop_n, n)
   )
   sc <- suppressWarnings(as_survey(df, weights = w, fpc = pop))
   sv <- survey::svydesign(ids = ~1, weights = ~w, fpc = ~pop, data = df)
@@ -438,11 +438,11 @@ test_that("get_totals() SRS design: non-proportional weights + population FPC ma
   skip_if_not_installed("survey")
   set.seed(43)
   n <- 50
-  N <- 500
+  pop_n <- 500
   df <- data.frame(
     y = rnorm(n, 50, 10),
     w = c(rep(1, 25), rep(5, 25)),
-    pop = rep(N, n)
+    pop = rep(pop_n, n)
   )
   sc <- suppressWarnings(as_survey(df, weights = w, fpc = pop))
   sv <- survey::svydesign(ids = ~1, weights = ~w, fpc = ~pop, data = df)
