@@ -79,7 +79,15 @@ Point estimates and standard errors do not move.
   `as_survey_nonprob()` keeps the `1 / R` scale on purpose (#253). The new
   replicate oracle uses JK1, where both sides default to `(R - 1) / R`.
 
-## Files
+## Changes
+
+- `fix(analysis)`: use `svyglm()`'s df for `survey_glm()` on a nonprob
+  design.
+- `test(analysis)`: pin the nonprob `get_anova()` df refusal and use a
+  full-rank replicate fixture.
+- `style(analysis)`: name the nonprob replicate test in `survey_glm()`.
+
+## Files Modified
 
 - `R/glm.R`: `.glm_degf()`; `survey_glm()` takes the replicate rows for a
   nonprob design with replicate weights; `@param degf` and a
@@ -94,6 +102,8 @@ Point estimates and standard errors do not move.
   callers.
 - `tests/testthat/test-nonprob-warn-once.R`: a full-rank replicate fixture.
 - `tests/testthat/_snaps/glm.md`: the printed df is 199, not `Inf`.
+- `man/survey_glm.Rd`, `man/survey_glm_fit.Rd`, `man/as_svydesign.Rd`:
+  regenerated.
 
 ## Release note
 
