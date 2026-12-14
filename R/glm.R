@@ -1151,10 +1151,10 @@ survey_glm <- function(
   # rows with NA (svyglm.svyrep.design), and of a Taylor or two-phase design
   # after it drops them (svyglm.survey.design). Match each (#399). A
   # survey_nonprob design follows the survey class it converts to (#443).
+  is_nonprob_rep <- S7::S7_inherits(design, survey_nonprob) &&
+    .nonprob_has_repweights(design)
   degf_rows <- if (
-    S7::S7_inherits(design, survey_replicate) ||
-      (S7::S7_inherits(design, survey_nonprob) &&
-        .nonprob_has_repweights(design))
+    S7::S7_inherits(design, survey_replicate) || is_nonprob_rep
   ) {
     domain_mask
   } else {
