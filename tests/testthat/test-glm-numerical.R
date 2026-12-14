@@ -749,6 +749,22 @@ test_that("survey_glm() warns on a 2-row nonprob domain with no residual df", {
   expect_identical(sc_fit@degf, 1)
 })
 
+test_that("get_anova() refuses a nonprob fit with no residual df", {
+  # A 4-row domain gives degf 3; y1 ~ y2 + g3 has 4 coefficients, so the
+  # residual df is 3 - 3 = 0. survey's regTermTest() returns p = NA here.
+  # Before issue #443 the nonprob df was Inf and get_anova() ran.
+  df <- make_nonprob_domain_frame()
+  pair <- make_nonprob_domain_pair(df, 4L)
+  expect_warning(
+    sc_fit <- survey_glm(pair$sc, y1 ~ y2 + g3),
+    class = "surveycore_warning_insufficient_df"
+  )
+  expect_error(
+    get_anova(sc_fit, method = "Wald"),
+    class = "surveycore_error_insufficient_df_for_anova"
+  )
+})
+
 test_that("glm callers inherit the nonprob domain SE from survey_glm()", {
   skip_if_not_installed("survey")
   # All four fit survey_glm(), so a domain must agree with the matching

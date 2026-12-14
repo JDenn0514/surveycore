@@ -11,14 +11,20 @@ df$grp <- factor(df$group)
 
 d_np <- as_survey_nonprob(df, weights = wt)
 
+# 20 replicate columns of full rank. survey_glm() takes its df from their
+# rank (issue #443), so scalar multiples of wt would give rank 1 and raise
+# surveycore_warning_insufficient_df in every GLM caller below.
 df_rw <- df
-df_rw$rw1 <- df_rw$wt * 1.02
-df_rw$rw2 <- df_rw$wt * 0.98
-df_rw$rw3 <- df_rw$wt * 1.01
+rw_names <- paste0("rw", seq_len(20L))
+withr::with_seed(443L, {
+  for (nm in rw_names) {
+    df_rw[[nm]] <- df_rw$wt * exp(stats::rnorm(nrow(df_rw), sd = 0.1))
+  }
+})
 d_np_rep <- as_survey_nonprob(
   df_rw,
   weights = wt,
-  repweights = tidyselect::all_of(c("rw1", "rw2", "rw3")),
+  repweights = tidyselect::all_of(rw_names),
   type = "bootstrap"
 )
 

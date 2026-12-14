@@ -60,6 +60,17 @@ Point estimates and standard errors do not move.
   `surveycore_warning_insufficient_df`, as it already did on the other design
   classes: a 2-row domain with 2 coefficients leaves 0 residual df, which is
   clamped to 1.
+- `get_anova()` now stops with `surveycore_error_insufficient_df_for_anova`
+  on a nonprob fit whose residual df is below 1, as it already did on the
+  other classes. Before, the df was `Inf` and it returned a table with
+  `ddf = Inf`. `survey::regTermTest()` gives `p = NA` in this case. The case
+  arises from a tiny domain, or from replicate columns of low rank, such as
+  columns that are all multiples of the weight column (rank 1, `degf` 1).
+- `tests/testthat/test-nonprob-warn-once.R` built its replicate-weighted
+  nonprob fixture from three multiples of `wt`, which have rank 1. The GLM
+  callers in that file then raised 8 new `insufficient_df` warnings. The
+  fixture now has 20 replicate columns of full rank, and the file raises no
+  warnings, as before.
 - `get_pairwise()` fits each pair on that pair's rows, so its df is the pair's
   row count minus 2. Its oracle is `svyttest()` on the subset holding the two
   levels.
@@ -81,6 +92,7 @@ Point estimates and standard errors do not move.
   coefficients, replicate weights (JK1, whole sample and domain with `NA`),
   an `NA` weight, a 2-row domain, and the CIs and p-values of the four
   callers.
+- `tests/testthat/test-nonprob-warn-once.R`: a full-rank replicate fixture.
 - `tests/testthat/_snaps/glm.md`: the printed df is 199, not `Inf`.
 
 ## Release note
