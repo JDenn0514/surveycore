@@ -34,20 +34,46 @@ separately.
   calibration rank from the df; `svyglm()` does not, and the oracle tests
   confirm the GLM df already equals `svyglm()`'s.
 
+## Review pass
+
+One opus review agent compared the SEs with `svyglm()` on linear,
+post-stratified and raked designs, for Gaussian, quasibinomial and
+quasipoisson fits, on the whole sample, a domain column, `filter()`, a
+lonely-PSU domain, a domain that drops a stratum, and `NA` rows. All
+matched (6e-15 Gaussian, 5e-9 quasibinomial). `get_t_test()` and
+`get_diffs()` matched `svyttest()` and `svyglm()`. It found no numerical
+defect and one change in behaviour:
+
+- A calibrated design that lost rows through `subset()` or
+  `surveytidy::slice()` keeps `@calibration` at its full length. Before,
+  `survey_glm()` returned an unprojected SE for it without a word; now it
+  raises `surveycore_error_caldata_projection_dimension_mismatch`, as
+  `get_means()` already did. The error is kept, because the old SE was
+  wrong, and it gains a "v" bullet that names the two ways out. A new test
+  asserts the GLM error. The cause, `subset()` and `slice()` keeping a
+  full-length `@calibration`, is in surveytidy and is not changed here.
+
 ## Changes
 
 - `survey_glm()` applies the calibration projection to the score matrix on
   a calibrated `survey_taylor` design.
 - The `survey_glm()` help page says so under "Calibrated designs".
+- `surveycore_error_caldata_projection_dimension_mismatch` gains a "v"
+  bullet: use `surveytidy::filter()` for a domain, or clear `@calibration`
+  after removing rows.
 
 ## Files Modified
 
 - `R/glm.R` — `.glm_vcov_dispatch()` and the `survey_glm()` roxygen.
+- `R/calibration.R` — the "v" bullet on the dimension-mismatch error.
+- `plans/error-messages.md` — row CAL-11 carries the full message.
+- `tests/testthat/_snaps/calibration.md` — the new bullet.
 - `man/survey_glm.Rd` — regenerated.
 - `tests/testthat/test-glm-numerical.R` — oracle blocks against `svyglm()`
   on linear, post-stratified and raked calibrations, whole sample and a
   domain (Gaussian), a quasibinomial fit, and `get_t_test()` against
-  `svyttest()`. Removing the projection turns 10 expectations red.
+  `svyttest()`. Removing the projection turns 10 expectations red. One
+  block asserts the error on a calibrated design with rows removed.
 
 ## Published numbers
 
@@ -71,3 +97,7 @@ design df do not move. Uncalibrated designs do not move.
   `survey::calibrate()` design. The SEs move by 0.07% to 17% (median 0.5%),
   and so do the SEs, CIs and p-values of `get_diffs()`, `get_t_test()`,
   `get_pairwise()` and `get_anova()` on such a design (#453).
+- `survey_glm()` on a calibrated design that lost rows (for example through
+  `subset()`) now raises `surveycore_error_caldata_projection_dimension_mismatch`,
+  as `get_means()` does. Before, it returned standard errors without the
+  calibration projection.

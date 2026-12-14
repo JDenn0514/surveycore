@@ -1161,3 +1161,15 @@ test_that("get_t_test() on a calibrated design matches svyttest()", {
   expect_equal(r$t_stat, sv$statistic[["t"]], tolerance = 1e-8, ignore_attr = TRUE)
   expect_equal(r$p_value, sv$p.value[[1L]], tolerance = 1e-8, ignore_attr = TRUE)
 })
+
+test_that("survey_glm() refuses a calibrated design with rows removed", {
+  skip_if_not_installed("survey")
+  # Removing rows leaves @calibration at the full length, so the projection
+  # cannot run. Before #453 the fit returned an unprojected SE silently.
+  d <- .glm_cal_pair("linear")$sc
+  d@data <- d@data[seq(1L, nrow(d@data), by = 2L), ]
+  expect_error(
+    survey_glm(d, y1 ~ y2),
+    class = "surveycore_error_caldata_projection_dimension_mismatch"
+  )
+})
