@@ -283,10 +283,11 @@
 # ── .calibrated_total_cell() ──────────────────────────────────────────────────
 #
 # Domain estimation of a weighted total for calibrated designs.
-# Uses the HT variance of the total (matching survey::svydesign(ids=~1)):
-#   z_i = w_i * y_i   (contribution to the total)
-#   Var(T_hat) = n/(n-1) * sum((z_i - T_hat/n)^2)
-#
+# Uses the HT variance of the domain total over the FULL sample, as
+# survey::svytotal() does on subset(svydesign(ids = ~1), dom):
+#   z_i = w_i * y_i inside the domain, 0 outside, for all n rows
+#   Var(T_hat) = n/(n-1) * sum((z_i - mean(z))^2)
+# This is the estimator .taylor_total_cell() uses on an SRS design.
 #
 # @param design  A survey_nonprob object.
 # @param y_col   Character: variable name, OR NULL for population size.
@@ -321,28 +322,25 @@
 
   N_d <- sum(w_sub)
 
-  if (n_d == 1L) {
-    return(list(
-      total = T_hat,
-      se = NA_real_,
-      se_srs = NA_real_,
-      n = if (is.null(y_col)) NULL else 1L,
-      n_weighted = N_d
-    ))
-  }
-
-  # HT variance of total: n/(n-1) * sum((z_i - T_hat/n)^2), z_i = w_i * y_i
-  z_sub <- w_sub * y_sub
-  T_mean <- T_hat / n_d
-  var_T <- (n_d / (n_d - 1L)) * sum((z_sub - T_mean)^2)
+  # Full-sample domain estimator (issue #438). Rows outside the domain stay in
+  # the sample with z_i = 0, and the mean and the factor n/(n-1) come from all
+  # n rows. Treating the domain as its own sample, centred on T_hat / n_d,
+  # left out the between-domain variation: the SE read 3.6 times too low on
+  # a domain of 5 of 100 rows. A one-row domain has a finite variance here,
+  # T_hat^2, as survey reports.
+  n_full <- nrow(data)
+  z <- numeric(n_full)
+  z[idx] <- w_sub * y_sub
+  var_T <- (n_full / (n_full - 1L)) * sum((z - mean(z))^2)
   se <- sqrt(max(0, var_T))
 
-  # SRS-equivalent SE for deff (uses unweighted sample mean)
+  # SRS-equivalent SE for deff (uses unweighted sample mean). One row has no
+  # sample variance, so se_srs is NA and deff is NA.
   se_srs <- if (n_d >= 2L) {
     s2 <- sum((y_sub - mean(y_sub))^2) / (n_d - 1L)
     N_d * sqrt(s2 / n_d)
   } else {
-    0
+    NA_real_
   }
 
   list(

@@ -1210,6 +1210,92 @@ test_that("get_ratios() NA group row ratio matches filtered calibrated design [o
   expect_equal(na_row$n, expected$n)
 })
 
+test_that("get_ratios() calibrated domain ratio matches svyratio() [oracle]", {
+  skip_if_not_installed("survey")
+  # Issue #438: the SE comes from .calibrated_total_cell(), which now keeps
+  # all n rows with z_i = 0 outside the domain, as survey does.
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
+  sc <- as_survey_nonprob(df, weights = wt)
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  for (k in c(5L, 20L, 45L)) {
+    dom <- seq_len(100L) <= k
+    sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- dom
+    sc_est <- get_ratios(
+      sc,
+      y1,
+      y2,
+      variance = c("se", "ci"),
+      min_cell_n = 1L
+    )
+    sv_est <- survey::svyratio(~y1, ~y2, subset(sv, dom))
+    sv_ci <- confint(sv_est)
+
+    expect_equal(sc_est$ratio, as.numeric(coef(sv_est)), tolerance = 1e-10)
+    expect_equal(
+      sc_est$se,
+      as.numeric(survey::SE(sv_est)),
+      tolerance = 1e-8
+    )
+    expect_equal(sc_est$ci_low, sv_ci[1L, 1L], tolerance = 1e-6)
+    expect_equal(sc_est$ci_high, sv_ci[1L, 2L], tolerance = 1e-6)
+  }
+})
+
+test_that("get_ratios() calibrated grouped ratios match svyby() [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
+  # Groups of 5, 20, 45 and 30 rows.
+  df$g <- cut(
+    seq_len(100L),
+    c(0, 5, 25, 70, 100),
+    labels = c("a", "b", "c", "d")
+  )
+  sc <- as_survey_nonprob(df, weights = wt)
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  sc_est <- get_ratios(
+    sc,
+    y1,
+    y2,
+    group = g,
+    variance = c("se", "ci"),
+    min_cell_n = 1L,
+    label_values = FALSE
+  )
+  sv_est <- survey::svyby(
+    ~y1,
+    ~g,
+    sv,
+    survey::svyratio,
+    denominator = ~y2
+  )
+  sv_ci <- confint(sv_est)
+
+  expect_identical(as.character(sc_est$g), c("a", "b", "c", "d"))
+  expect_equal(sc_est$ratio, unname(coef(sv_est)), tolerance = 1e-10)
+  expect_equal(sc_est$se, unname(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_equal(sc_est$ci_low, unname(sv_ci[, 1L]), tolerance = 1e-6)
+  expect_equal(sc_est$ci_high, unname(sv_ci[, 2L]), tolerance = 1e-6)
+})
+
+test_that("get_ratios() calibrated one-row domain matches svyratio() [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
+  dom <- seq_len(100L) == 1L
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- dom
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  sc_est <- get_ratios(sc, y1, y2, variance = "se", min_cell_n = 1L)
+  sv_est <- survey::svyratio(~y1, ~y2, subset(sv, dom))
+
+  expect_equal(sc_est$ratio, as.numeric(coef(sv_est)), tolerance = 1e-10)
+  # One row: y_1 - R * x_1 is 0, so the SE is 0 on both sides.
+  expect_equal(sc_est$se, as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_equal(sc_est$se, 0, tolerance = 1e-8)
+})
+
 test_that("get_ratios() NA group row ratio matches filtered srs design [oracle]", {
   df_s <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 42L)
   set.seed(43L)
