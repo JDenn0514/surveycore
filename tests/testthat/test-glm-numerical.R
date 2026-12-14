@@ -1092,7 +1092,7 @@ test_that("glm callers take svyglm()'s df for CIs and p-values on nonprob", {
   list(sc = sc, sv = sv, dom = df$dom)
 }
 
-test_that("survey_glm() on a calibrated design matches svyglm(): whole, domain", {
+test_that("survey_glm() on a calibrated design matches svyglm()", {
   skip_if_not_installed("survey")
   for (kind in c("linear", "poststrat", "raking")) {
     pair <- .glm_cal_pair(kind)
@@ -1125,7 +1125,7 @@ test_that("survey_glm() on a calibrated design matches svyglm(): whole, domain",
   }
 })
 
-test_that("survey_glm() quasibinomial on a calibrated design matches svyglm()", {
+test_that("quasibinomial survey_glm() on a calibrated design matches svyglm", {
   skip_if_not_installed("survey")
   pair <- .glm_cal_pair("poststrat")
   # A tight IRLS stop rule on both sides: the two fits pass the weights to
@@ -1158,8 +1158,18 @@ test_that("get_t_test() on a calibrated design matches svyttest()", {
     tolerance = 1e-10,
     ignore_attr = TRUE
   )
-  expect_equal(r$t_stat, sv$statistic[["t"]], tolerance = 1e-8, ignore_attr = TRUE)
-  expect_equal(r$p_value, sv$p.value[[1L]], tolerance = 1e-8, ignore_attr = TRUE)
+  expect_equal(
+    r$t_stat,
+    sv$statistic[["t"]],
+    tolerance = 1e-8,
+    ignore_attr = TRUE
+  )
+  expect_equal(
+    r$p_value,
+    sv$p.value[[1L]],
+    tolerance = 1e-8,
+    ignore_attr = TRUE
+  )
 })
 
 test_that("survey_glm() refuses a calibrated design with rows removed", {
