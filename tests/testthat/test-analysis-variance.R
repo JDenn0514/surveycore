@@ -163,10 +163,26 @@ test_that("get_variance() multi-variable pairwise matches per-variable svyvar() 
   sv_a <- survey::svyvar(~ridageyr, sv, na.rm = TRUE)
   sv_b <- survey::svyvar(~bpxsy1, sv, na.rm = TRUE)
 
-  expect_equal(sc_est$variance[[1L]], as.numeric(coef(sv_a))[[1L]], tolerance = 1e-10)
-  expect_equal(sc_est$variance[[2L]], as.numeric(coef(sv_b))[[1L]], tolerance = 1e-10)
-  expect_equal(sc_est$se[[1L]], as.numeric(survey::SE(sv_a))[[1L]], tolerance = 1e-8)
-  expect_equal(sc_est$se[[2L]], as.numeric(survey::SE(sv_b))[[1L]], tolerance = 1e-8)
+  expect_equal(
+    sc_est$variance[[1L]],
+    as.numeric(coef(sv_a))[[1L]],
+    tolerance = 1e-10
+  )
+  expect_equal(
+    sc_est$variance[[2L]],
+    as.numeric(coef(sv_b))[[1L]],
+    tolerance = 1e-10
+  )
+  expect_equal(
+    sc_est$se[[1L]],
+    as.numeric(survey::SE(sv_a))[[1L]],
+    tolerance = 1e-8
+  )
+  expect_equal(
+    sc_est$se[[2L]],
+    as.numeric(survey::SE(sv_b))[[1L]],
+    tolerance = 1e-8
+  )
 })
 
 test_that("get_variance() listwise matches svyvar() diagonal on shared complete cases [oracle]", {
@@ -196,11 +212,19 @@ test_that("get_variance() listwise matches svyvar() diagonal on shared complete 
       na_handling = "listwise"
     )
   )
-  sv_est <- survey::svyvar(~ridageyr + bpxsy1, sv, na.rm = TRUE)
+  sv_est <- survey::svyvar(~ ridageyr + bpxsy1, sv, na.rm = TRUE)
   diag_var <- diag(as.matrix(sv_est))
 
-  expect_equal(sc_est$variance[[1L]], as.numeric(diag_var[["ridageyr"]]), tolerance = 1e-10)
-  expect_equal(sc_est$variance[[2L]], as.numeric(diag_var[["bpxsy1"]]), tolerance = 1e-10)
+  expect_equal(
+    sc_est$variance[[1L]],
+    as.numeric(diag_var[["ridageyr"]]),
+    tolerance = 1e-10
+  )
+  expect_equal(
+    sc_est$variance[[2L]],
+    as.numeric(diag_var[["bpxsy1"]]),
+    tolerance = 1e-10
+  )
   # Under listwise, every row shares n
   expect_identical(sc_est$n[[1L]], sc_est$n[[2L]])
 })
@@ -493,7 +517,16 @@ test_that("get_variance() decimals = 3 rounds every numeric output column exactl
     decimals = 3
   )
 
-  for (nm in c("variance", "se", "var", "ci_low", "ci_high", "moe", "deff", "n_weighted")) {
+  for (nm in c(
+    "variance",
+    "se",
+    "var",
+    "ci_low",
+    "ci_high",
+    "moe",
+    "deff",
+    "n_weighted"
+  )) {
     if (is.finite(res_full[[nm]][[1L]])) {
       expect_identical(
         res_r[[nm]][[1L]],
