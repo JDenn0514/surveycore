@@ -331,8 +331,8 @@
   n_full <- nrow(data)
   z <- numeric(n_full)
   z[idx] <- w_sub * y_sub
-  var_T <- (n_full / (n_full - 1L)) * sum((z - mean(z))^2)
-  se <- sqrt(max(0, var_T))
+  var_total <- (n_full / (n_full - 1L)) * sum((z - mean(z))^2)
+  se <- sqrt(max(0, var_total))
 
   # SRS-equivalent SE for deff (uses unweighted sample mean). One row has no
   # sample variance, so se_srs is NA and deff is NA.

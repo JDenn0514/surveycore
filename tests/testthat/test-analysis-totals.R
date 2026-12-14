@@ -1041,7 +1041,7 @@ test_that("get_totals() calibrated empty domain returns NA (covers .calibrated_t
   expect_identical(result$ci_low[[1L]], NA_real_)
 })
 
-test_that("get_totals() calibrated one-row domain gives se equal to |total| (#438)", {
+test_that("get_totals() calibrated one-row domain gives se |total| (#438)", {
   set.seed(703)
   df <- data.frame(y = rnorm(20), w = runif(20, 0.5, 2))
   sc <- as_survey_nonprob(df, weights = w)
@@ -1084,7 +1084,7 @@ test_that("get_totals() calibrated domain total matches svytotal() [oracle]", {
   }
 })
 
-test_that("get_totals() calibrated domain population size matches svytotal() [oracle]", {
+test_that("get_totals() calibrated domain N matches svytotal() [oracle]", {
   skip_if_not_installed("survey")
   df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
   df$one <- 1
@@ -1132,7 +1132,7 @@ test_that("get_totals() calibrated grouped totals match svyby() [oracle]", {
   expect_equal(sc_est$ci_high, unname(sv_ci[, 2L]), tolerance = 1e-6)
 })
 
-test_that("get_totals() calibrated domain with NA y and na.rm matches svytotal() [oracle]", {
+test_that("get_totals() calibrated domain, NA y, na.rm [oracle]", {
   skip_if_not_installed("survey")
   df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
   df$y1[c(3L, 12L, 60L)] <- NA
@@ -1149,7 +1149,7 @@ test_that("get_totals() calibrated domain with NA y and na.rm matches svytotal()
   expect_equal(sc_est$se, as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
 })
 
-test_that("get_totals() calibrated whole-sample total is unchanged by #438 [oracle]", {
+test_that("get_totals() calibrated whole-sample SE is unchanged [oracle]", {
   skip_if_not_installed("survey")
   # With no domain, the full-sample estimator equals the old subset formula:
   # n_d = n and T_hat / n is the mean of z.
@@ -1166,7 +1166,7 @@ test_that("get_totals() calibrated whole-sample total is unchanged by #438 [orac
   expect_equal(sc_est$se, sqrt(old_var), tolerance = 1e-8)
 })
 
-test_that("get_totals() calibrated whole sample with NA y and na.rm matches svytotal() [oracle]", {
+test_that("get_totals() calibrated whole sample, NA y, na.rm [oracle]", {
   skip_if_not_installed("survey")
   # na.rm = TRUE makes the non-NA rows a domain, so the SE moves under #438
   # even with no filter and no group. survey keeps the NA rows in n.

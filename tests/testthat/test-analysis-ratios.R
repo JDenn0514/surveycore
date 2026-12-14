@@ -1279,7 +1279,7 @@ test_that("get_ratios() calibrated grouped ratios match svyby() [oracle]", {
   expect_equal(sc_est$ci_high, unname(sv_ci[, 2L]), tolerance = 1e-6)
 })
 
-test_that("get_ratios() calibrated one-row domain matches svyratio() [oracle]", {
+test_that("get_ratios() calibrated one-row domain matches svyratio [oracle]", {
   skip_if_not_installed("survey")
   df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
   dom <- seq_len(100L) == 1L
