@@ -10,7 +10,8 @@ set_higher_is(x, ..., variable = NULL, direction = NULL)
 \item{x}{A survey design object or \code{data.frame}.}
 
 \item{...}{Named arguments where the name is the variable and the value is
-the direction (\code{"better"} or \code{"worse"}). Supports Convention 1 (named
+the direction (\code{"better"}, \code{"worse"} or \code{"neutral"}). Supports
+Convention 1 (named
 args: \code{bpxsy1 = "worse"}) and Convention 2 (named character vector:
 \code{c(bpxsy1 = "worse", lbxtc = "better")}). Mutually exclusive with
 \code{variable}.}
@@ -19,16 +20,20 @@ args: \code{bpxsy1 = "worse"}) and Convention 2 (named character vector:
 to \code{...}. Mutually exclusive with \code{...}.}
 
 \item{direction}{\code{character}. Direction value(s) for Convention 3. Must be
-\code{"better"}, \code{"worse"}, or \code{NULL} (to remove the attribute). Same length
+\code{"better"}, \code{"worse"}, \code{"neutral"}, or \code{NULL} (to remove the
+attribute). Same length
 as \code{variable}, or \code{NULL} to remove.}
 }
 \value{
 The modified object, invisibly.
 }
 \description{
-Records whether a higher value is better (\code{"better"}) or worse (\code{"worse"})
-for one or more variables in a survey design object or data frame. This
-metadata is used by \code{\link[=get_diffs]{get_diffs()}} when \code{show_favorability = TRUE}.
+Records whether a higher value is better (\code{"better"}), worse (\code{"worse"})
+or neither (\code{"neutral"}) for one or more variables in a survey design
+object or data frame. Use \code{"neutral"} for an ordinal item whose higher
+values have no valence, such as age bands or frequency of attendance.
+A variable with no entry has an unset direction. This metadata is used by
+\code{\link[=get_diffs]{get_diffs()}} when \code{show_favorability = TRUE}.
 }
 \examples{
 d <- as_survey(

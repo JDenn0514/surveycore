@@ -1777,9 +1777,7 @@ set_dataset_metadata <- function(x, ..., key = NULL, value = NULL) {
   # resurrect the value through the legacy read. Only a deletion cleans up;
   # writing a new field_period leaves `dates` in place, and the reader ignores
   # it because field_period is then present.
-  if (
-    "field_period" %in% names(pairs) && is.null(pairs[["field_period"]])
-  ) {
+  if ("field_period" %in% names(pairs) && is.null(pairs[["field_period"]])) {
     attr(x, .dataset_legacy_period_attr) <- NULL
   }
   invisible(x)
@@ -3273,20 +3271,25 @@ extract_sata <- function(x, ..., format = "named_vector", fill = FALSE) {
 
 #' Set Direction-of-Improvement Attribute
 #'
-#' Records whether a higher value is better (`"better"`) or worse (`"worse"`)
-#' for one or more variables in a survey design object or data frame. This
-#' metadata is used by [get_diffs()] when `show_favorability = TRUE`.
+#' Records whether a higher value is better (`"better"`), worse (`"worse"`)
+#' or neither (`"neutral"`) for one or more variables in a survey design
+#' object or data frame. Use `"neutral"` for an ordinal item whose higher
+#' values have no valence, such as age bands or frequency of attendance.
+#' A variable with no entry has an unset direction. This metadata is used by
+#' [get_diffs()] when `show_favorability = TRUE`.
 #'
 #' @param x A survey design object or `data.frame`.
 #' @param ... Named arguments where the name is the variable and the value is
-#'   the direction (`"better"` or `"worse"`). Supports Convention 1 (named
+#'   the direction (`"better"`, `"worse"` or `"neutral"`). Supports
+#'   Convention 1 (named
 #'   args: `bpxsy1 = "worse"`) and Convention 2 (named character vector:
 #'   `c(bpxsy1 = "worse", lbxtc = "better")`). Mutually exclusive with
 #'   `variable`.
 #' @param variable `character`. Variable name(s) — Convention 3 alternative
 #'   to `...`. Mutually exclusive with `...`.
 #' @param direction `character`. Direction value(s) for Convention 3. Must be
-#'   `"better"`, `"worse"`, or `NULL` (to remove the attribute). Same length
+#'   `"better"`, `"worse"`, `"neutral"`, or `NULL` (to remove the
+#'   attribute). Same length
 #'   as `variable`, or `NULL` to remove.
 #'
 #' @return The modified object, invisibly.
@@ -3333,17 +3336,19 @@ set_higher_is <- function(x, ..., variable = NULL, direction = NULL) {
     )
   }
 
+  allowed <- .higher_is_values
+
   # Convention 3 pre-check: scalar direction validation before parse
   if (
     var_used &&
       length(direction) == 1L &&
       !is.null(direction) &&
-      !direction %in% c("better", "worse")
+      !direction %in% allowed
   ) {
     cli::cli_abort(
       c(
         "x" = paste0(
-          "{.arg direction} must be {.val \"better\"} or {.val \"worse\"} ",
+          "{.arg direction} must be {.or {.val {allowed}}} ",
           "(or {.code NULL} to remove). Got {.val {direction}}."
         )
       ),
@@ -3378,11 +3383,11 @@ set_higher_is <- function(x, ..., variable = NULL, direction = NULL) {
       next
     }
     val <- pairs[[v]]
-    if (!is.null(val) && !val %in% c("better", "worse")) {
+    if (!is.null(val) && !val %in% allowed) {
       cli::cli_abort(
         c(
           "x" = paste0(
-            "{.arg direction} must be {.val \"better\"} or {.val \"worse\"} ",
+            "{.arg direction} must be {.or {.val {allowed}}} ",
             "(or {.code NULL} to remove). Got {.val {val}}."
           )
         ),
@@ -3403,9 +3408,9 @@ set_higher_is <- function(x, ..., variable = NULL, direction = NULL) {
 
 #' Extract Direction-of-Improvement Attributes
 #'
-#' Returns the direction-of-improvement (`"better"` or `"worse"`) for one or
-#' more variables in a survey design object or data frame. Variables with no
-#' direction set return `NA_character_`.
+#' Returns the direction-of-improvement (`"better"`, `"worse"` or
+#' `"neutral"`) for one or more variables in a survey design object or data
+#' frame. Variables with no direction set return `NA_character_`.
 #'
 #' @param x A survey design object or `data.frame`.
 #' @param ... <[`tidy-select`][tidyselect::language]> Variables to query.

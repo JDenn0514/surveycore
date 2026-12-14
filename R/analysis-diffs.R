@@ -60,8 +60,8 @@
 #'   to the result: `favorable` (the difference is statistically significant
 #'   and in the direction indicated by `higher_is` metadata on `x`) and
 #'   `backlash` (significant but in the opposite direction). Requires
-#'   `higher_is` metadata set on `x` via [set_higher_is()]; if not set,
-#'   both columns are all `FALSE`. Default `FALSE`.
+#'   `higher_is` metadata set on `x` via [set_higher_is()]. If it is not
+#'   set, or is `"neutral"`, both columns are all `FALSE`. Default `FALSE`.
 #' @param min_cell_n Integer(1). Minimum unweighted cell size before
 #'   `surveycore_warning_small_cell` fires. Default `30L`.
 #' @param n_weighted Logical. If `TRUE`, includes an `n_weighted` column
@@ -514,6 +514,7 @@ get_diffs <- function(
         favorable[sig] <- est[sig] < 0
         backlash[sig] <- est[sig] > 0
       }
+      # "neutral" matches neither branch, so both columns stay FALSE.
     }
 
     attr(favorable, "label") <- "Favorable"

@@ -90,8 +90,8 @@ is statistically significant. Uses strict \code{<} (p < alpha). Default
 to the result: \code{favorable} (the difference is statistically significant
 and in the direction indicated by \code{higher_is} metadata on \code{x}) and
 \code{backlash} (significant but in the opposite direction). Requires
-\code{higher_is} metadata set on \code{x} via \code{\link[=set_higher_is]{set_higher_is()}}; if not set,
-both columns are all \code{FALSE}. Default \code{FALSE}.}
+\code{higher_is} metadata set on \code{x} via \code{\link[=set_higher_is]{set_higher_is()}}. If it is not
+set, or is \code{"neutral"}, both columns are all \code{FALSE}. Default \code{FALSE}.}
 
 \item{min_cell_n}{Integer(1). Minimum unweighted cell size before
 \code{surveycore_warning_small_cell} fires. Default \code{30L}.}

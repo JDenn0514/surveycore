@@ -270,7 +270,8 @@ against the messages defined here.
 |---|----------|-----------|-------|-------------|----------------------|
 | HI-1 | `set_higher_is()`, `extract_higher_is()` | Both `...` and `variable` provided simultaneously | ERROR | `surveycore_error_higher_is_ambiguous_input` | `"x" = "Provide variable names via {.arg ...} or via {.arg variable}, not both."` |
 | HI-2 | `set_higher_is()` | Neither `...` nor `variable` provided | ERROR | `surveycore_error_higher_is_no_vars` | `"x" = "{.fn set_higher_is} requires at least one variable name."` |
-| HI-3 | `set_higher_is()` | `direction` value is not `"better"`, `"worse"`, or `NULL` | ERROR | `surveycore_error_direction_invalid` | `"x" = "{.arg direction} must be {.val \"better\"} or {.val \"worse\"} (or {.code NULL} to remove). Got {.val {bad}}."` |
+| HI-3 | `set_higher_is()` | `direction` value is not `"better"`, `"worse"`, `"neutral"`, or `NULL` | ERROR | `surveycore_error_direction_invalid` | `"x" = "{.arg direction} must be {.or {.val {allowed}}} (or {.code NULL} to remove). Got {.val {bad}}."` |
+| HI-4 | S7 validator (`survey_metadata`) | A stored `higher_is` entry is not one of `"better"`, `"worse"`, `"neutral"` (wrong type, length, `NA`, or other string) | ERROR | `surveycore_error_direction_invalid` | Layer 1, plain: `"higher_is for {v} must be better, worse or neutral."` |
 
 ### reverse_coded rows (PR 2 — 2026-05-08)
 
@@ -431,7 +432,7 @@ Which test files cover which error table rows:
 | `test-glm-anova-dispatch.R` | A-21, A-22, A-23, A-24, A-25 (polymorphic dispatch for `get_anova()`) |
 | `test-analysis-pool-pvals.R` | PP-1, PP-2, PP-3, PP-4, PP-5, PP-6, PP-7, PP-8 |
 | `test-effective-n.R` | EN-1, EN-2, EN-3, EN-4 |
-| `test-metadata-system.R` | HI-1, HI-2, HI-3 (PR 1 — higher_is); RC-1, RC-2, RC-3 (PR 2 — reverse_coded); M-16, M-17 (var-extension-slot) |
+| `test-metadata-system.R` | HI-1, HI-2, HI-3, HI-4 (PR 1 — higher_is; HI-4 from #387); RC-1, RC-2, RC-3 (PR 2 — reverse_coded); M-16, M-17 (var-extension-slot) |
 | `test-calibration.R` | CAL-15, CAL-16 |
 | `test-analysis-methods-coef-vcov.R` | SCR-1, SCR-3, SCR-W1, SCR-W3, SCR-W4 |
 | `test-dataset-metadata.R` | DM-1b, DM-2b, DM-3b, DM-4b, DM-5b, DM-6a, DM-6b, DM-8, DM-9; M-3, M-4, M-5, M-12, M-14, M-15 (dataset-metadata variants) |
