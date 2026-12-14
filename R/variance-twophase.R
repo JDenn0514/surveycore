@@ -300,11 +300,12 @@
   popsize2_mat <- if (!is.null(ph2_vars$fpc)) {
     # Explicit FPC column, as population sizes or sampling fractions (issue
     # #466: as.integer() read every fraction as 0)
-    popsize2_vec <- .fpc2_popsize(
-      ph2_data[[ph2_vars$fpc]],
-      sampsize2_vec,
-      rep(TRUE, n_ph2)
-    )
+    fpc2_vals <- as.numeric(ph2_data[[ph2_vars$fpc]])
+    popsize2_vec <- if (.fpc2_is_fraction(fpc2_vals, rep(TRUE, n_ph2))) {
+      sampsize2_vec / fpc2_vals
+    } else {
+      fpc2_vals
+    }
     matrix(popsize2_vec, ncol = 1L)
   } else if (!is.null(ph2_vars$strata) || !is.null(ph2_vars$ids)) {
     # Auto-compute popsize from all Phase 1 rows
@@ -512,7 +513,8 @@
     units <- .phase2_units(design)
     n2_h <- .count_units(units$psu, units$strata, subset)
     pi2 <- if (!is.null(vars$phase2$fpc)) {
-      n2_h / .fpc2_popsize(data[[vars$phase2$fpc]], n2_h, subset)
+      fpc2 <- as.numeric(data[[vars$phase2$fpc]])
+      if (.fpc2_is_fraction(fpc2, subset)) fpc2 else n2_h / fpc2
     } else {
       n2_h / .count_units(units$psu, units$strata, rep(TRUE, nrow(data)))
     }
@@ -523,14 +525,14 @@
 }
 
 
-# Phase 2 population size per row from an fpc2 column. survey::as.fpc() reads
-# a column whose Phase 2 values are all <= 1 as sampling fractions, giving
-# population size = sample size / fraction, and any other column as
-# population sizes. `n2` is each row's Phase 2 stratum sample size.
+# Does an fpc2 column hold sampling fractions? survey::as.fpc() reads a column
+# whose Phase 2 values are all <= 1 as sampling fractions (population size =
+# sample size / fraction) and any other column as population sizes. The
+# Phase 2 probabilities and the Phase 2 variance both read the column through
+# this test, so they cannot disagree on its form (issue #466).
 #' @noRd
-.fpc2_popsize <- function(fpc2, n2, subset) {
-  fpc2 <- as.numeric(fpc2)
-  if (all(fpc2[subset] <= 1)) n2 / fpc2 else fpc2
+.fpc2_is_fraction <- function(fpc2, subset) {
+  all(fpc2[subset] <= 1)
 }
 
 

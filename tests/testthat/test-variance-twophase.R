@@ -1186,6 +1186,25 @@ test_that("approx SE is the same for fpc2 as population sizes or fractions", {
   expect_equal(se_for("frac2"), se_for("N2"), tolerance = 1e-10)
 })
 
+# A row whose strata2 is NA has a Phase 2 sample size of 0, so a probability
+# derived as n / (n / f) would be 0 / 0. The fraction itself is the
+# probability, on every Phase 2 row.
+test_that("fpc2 fractions are the phase 2 probabilities, also with an NA strata2", {
+  df <- full_oracle_data()
+  df$frac2 <- as.numeric(stats::ave(df$subset, df$strata, FUN = mean))
+  df$s2 <- df$strata
+  df$s2[which(df$subset)[[1L]]] <- NA
+  d <- as_survey_twophase(
+    as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE),
+    strata2 = s2,
+    fpc2 = frac2,
+    subset = subset,
+    method = "approx"
+  )
+  pi2 <- surveycore:::.compute_phase2_probs(d, df$subset)
+  expect_identical(pi2[df$subset], df$frac2[df$subset])
+})
+
 # ---------------------------------------------------------------------------
 # approx with strata2 cutting across phase 1 PSUs (issue #341)
 # ---------------------------------------------------------------------------
