@@ -25,14 +25,18 @@ The warning is surveycore's own, so the oracle rule's ban on hiding
 `survey`'s conditions does not reach the two oracle blocks.
 
 `test-variance-srs.R` was not `air`-clean before this branch. Its reformat
-is a separate commit with no other change.
+is a separate commit with no other change. The reformat split lines such as
+`N <- 500L; n <- 50L`, so lintr then read the `N <- ...` lines as changed
+and flagged the name. A third commit renames that local variable to
+`pop_n` in the five blocks; the comments keep `N` as math notation.
 
 **No behaviour changes.** Five test files. Nothing under `R/` changed.
 
 ## Files Modified
 
 - `tests/testthat/test-constructors.R`: 7 calls
-- `tests/testthat/test-variance-srs.R`: 4 calls, then `air format`
+- `tests/testthat/test-variance-srs.R`: 4 calls, then `air format`, then
+  `N` renamed to `pop_n` in five blocks
 - `tests/testthat/test-variance-taylor.R`: 3 calls
 - `tests/testthat/test-variance-twophase.R`: 2 calls
 - `tests/testthat/test-variance-replicate.R`: 1 call
@@ -43,6 +47,7 @@ is a separate commit with no other change.
 - test: assert the small-cell warnings in the constructor and variance
   test files
 - style: `air format` on `test-variance-srs.R`
+- test: rename `N` to `pop_n` in `test-variance-srs.R` for lintr
 
 ## Verification
 
