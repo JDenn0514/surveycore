@@ -1356,10 +1356,16 @@
 # both paths drive .svy_recvar() with a cluster/strata/FPC matrix built
 # from the design).
 #
-# The influence function `IF_i` is treated as the score for a weighted total
-# estimator: Var(ζ̂) = Var(Σ w_i · IF_i) under the design. `var_z_srs` is
-# the same HT machinery applied with design weights replaced by 1 — used
-# for `deff` computation (no MLE re-fit).
+# The numerical influence `IF_i = (ζ̂(w_i (1 + ε)) - ζ̂) / ε` is
+# `w_i · ∂ζ̂/∂w_i`: the relative perturbation already carries the weight,
+# so `IF_i` is the linearized value itself and Var(ζ̂) = Var(Σ IF_i) under
+# the design. Multiplying by `w_i` again made the SE scale with the weights
+# (#463).
+#
+# `var_z_srs` (for `deff`, no MLE re-fit) runs the same clusters with the
+# weight taken out of the influence and the mean domain weight put in:
+# `IF_i · w̄ / w_i`. With equal weights it equals `var_z`, and it does not
+# change when the weights are multiplied by a constant.
 #
 # Arguments:
 #   design        — survey_taylor.
@@ -1388,7 +1394,7 @@
   mats <- .build_cluster_matrices(data, vars)
   lonely.psu <- getOption("survey.lonely.psu", "remove")
 
-  infl_mat <- matrix(w_full * if_full, ncol = 1L)
+  infl_mat <- matrix(if_full, ncol = 1L)
   v <- .svy_recvar(
     infl_mat,
     mats$clusters_mat,
@@ -1398,9 +1404,12 @@
   )
   var_z <- v[[1L, 1L]]
 
-  # SRS-equivalent variance: unit weights, same influence function values.
-  w_srs <- rep(1, nrow(data))
-  infl_mat_srs <- matrix(w_srs * if_full, ncol = 1L)
+  # SRS-equivalent variance: the weight replaced by the mean domain weight.
+  # An active row has a positive weight (the constructors refuse others).
+  w_bar <- mean(w_full[active_lgl])
+  if_srs <- numeric(nrow(data))
+  if_srs[active_lgl] <- if_z * w_bar / w_full[active_lgl]
+  infl_mat_srs <- matrix(if_srs, ncol = 1L)
   v_srs <- .svy_recvar(
     infl_mat_srs,
     mats$clusters_mat,
