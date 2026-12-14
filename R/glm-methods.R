@@ -250,6 +250,84 @@ vcov.survey_glm_fit <- function(object, ...) {
 # 5.5  predict.survey_glm_fit
 # ===========================================================================
 
+# ── .glm_predict_se() ─────────────────────────────────────────────────────────
+#
+# Design-based standard errors of predictions from a survey_glm_fit (#454).
+# stats::predict.glm() computes them from the inner glm's model-based
+# covariance. survey::predict.svyglm() uses the design-based vcov(fit):
+#   link:     sqrt(diag(X V X'))
+#   response: |d mu / d eta| * the link SE (delta method)
+#   terms:    per term, sqrt(diag(Xc_t V_tt Xc_t')), where Xc is the model
+#             matrix centred at the column means of the fit's model matrix,
+#             as stats::predict.lm() and survey:::predterms() centre it.
+# The model matrix is built as stats::predict.lm() builds it, and padded for
+# NA rows only when predict.lm() pads, so the SE has the length and the NA
+# positions of the fit predict.glm() returns.
+#
+# @param object    A survey_glm_fit with a non-NULL fit_.
+# @param new_data  New data, or NULL for the rows used in the fit.
+# @param type      "link", "response" or "terms".
+# @param na_action na.action for new_data.
+# @param fit       The fit component predict.glm() returned (vector, or a
+#                  matrix for type = "terms").
+# @return The SE: a vector, or a matrix for type = "terms".
+#' @noRd
+.glm_predict_se <- function(object, new_data, type, na_action, fit) {
+  fit_ <- object@fit_
+  vc <- object@vcov
+  if (is.null(new_data)) {
+    x <- stats::model.matrix(fit_)
+    na_act <- fit_$na.action
+  } else {
+    # stats::predict.lm() pads with NA only when newdata is missing, so the
+    # new_data path is never padded, whatever na_action drops.
+    tt <- stats::delete.response(stats::terms(fit_))
+    mf <- stats::model.frame(
+      tt,
+      new_data,
+      na.action = na_action,
+      xlev = fit_$xlevels
+    )
+    x <- stats::model.matrix(tt, mf, contrasts.arg = fit_$contrasts)
+    na_act <- NULL
+  }
+
+  if (type != "terms") {
+    se <- stats::napredict(na_act, sqrt(rowSums((x %*% vc) * x)))
+    if (type == "response") {
+      # The link-scale prediction carries the same padding as se.
+      eta <- stats::predict.glm(
+        fit_,
+        newdata = new_data,
+        type = "link",
+        na.action = na_action
+      )
+      se <- se * abs(fit_$family$mu.eta(unname(eta)))
+    }
+    names(se) <- names(fit)
+    return(se)
+  }
+
+  # type = "terms"
+  assign <- attr(stats::model.matrix(fit_), "assign")
+  labels <- attr(stats::terms(fit_), "term.labels")
+  if (attr(stats::terms(fit_), "intercept") > 0L) {
+    x <- sweep(x, 2L, colMeans(stats::model.matrix(fit_)), check.margin = FALSE)
+  }
+  se <- matrix(NA_real_, nrow = nrow(x), ncol = length(labels))
+  for (i in seq_along(labels)) {
+    cols <- which(assign == i)
+    xi <- x[, cols, drop = FALSE]
+    se[, i] <- sqrt(rowSums((xi %*% vc[cols, cols, drop = FALSE]) * xi))
+  }
+  colnames(se) <- labels
+  se <- se[, colnames(fit), drop = FALSE]
+  se <- stats::napredict(na_act, se)
+  dimnames(se) <- dimnames(fit)
+  se
+}
+
+
 #' @exportS3Method
 predict.survey_glm_fit <- function(
   object,
@@ -260,6 +338,8 @@ predict.survey_glm_fit <- function(
   ...
 ) {
   .glm_check_fit_(object, "predict")
+  # predict.glm() accepts a partial type; the SE below needs the full one.
+  type <- match.arg(type, c("link", "response", "terms"))
 
   result <- stats::predict.glm(
     object@fit_,
@@ -270,10 +350,18 @@ predict.survey_glm_fit <- function(
     ...
   )
 
-  # When se_fit = TRUE, rename components to snake_case per spec §5.5
+  # When se_fit = TRUE, rename components to snake_case per spec §5.5, and
+  # replace predict.glm()'s model-based SE with the design-based one (#454).
   if (se_fit && is.list(result)) {
     names(result)[names(result) == "se.fit"] <- "se_fit"
     names(result)[names(result) == "residual.scale"] <- "residual_scale"
+    result$se_fit <- .glm_predict_se(
+      object,
+      new_data = new_data,
+      type = type,
+      na_action = na_action,
+      fit = result$fit
+    )
   }
 
   result

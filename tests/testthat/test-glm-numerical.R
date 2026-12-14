@@ -580,6 +580,136 @@ test_that("CI oracle: confint() bounds match survey::svyglm confint() within 1e-
 # CI bounds and p-values are compared with survey's own t-based values.
 # ---------------------------------------------------------------------------
 
+# Issue #454: predict(se_fit = TRUE) against survey::predict.svyglm().
+.pred_frame <- function() {
+  df <- make_survey_data(n = 400L, n_psu = 40L, n_strata = 4L, seed = 454L)
+  df$g <- factor(c("a", "b", "c"))[(seq_len(nrow(df)) %% 3L) + 1L]
+  df$dom <- df$y2 > -0.5
+  df
+}
+
+.pred_pair <- function(df) {
+  list(
+    sc = as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE),
+    sv = survey::svydesign(
+      ids = ~psu,
+      strata = ~strata,
+      weights = ~wt,
+      data = df,
+      nest = TRUE
+    )
+  )
+}
+
+.expect_pred_se <- function(fit_sc, fit_sv, nd, lbl) {
+  for (ty in c("link", "response")) {
+    sc <- predict(fit_sc, new_data = nd, type = ty, se_fit = TRUE)
+    sv <- predict(fit_sv, newdata = nd, type = ty, se.fit = TRUE)
+    expect_equal(
+      unname(sc$fit),
+      as.numeric(sv),
+      tolerance = 1e-10,
+      label = paste("fit,", ty, lbl)
+    )
+    expect_equal(
+      unname(sc$se_fit),
+      sqrt(as.numeric(attr(sv, "var"))),
+      tolerance = 1e-8,
+      label = paste("se,", ty, lbl)
+    )
+  }
+}
+
+test_that("predict() SE matches predict.svyglm(): Taylor, whole and domain", {
+  skip_if_not_installed("survey")
+  df <- .pred_frame()
+  pair <- .pred_pair(df)
+  nd <- df[c(1:6, 120L, 333L), ]
+  .expect_pred_se(
+    survey_glm(pair$sc, y1 ~ g + y2),
+    survey::svyglm(y1 ~ g + y2, design = pair$sv),
+    nd,
+    "gaussian whole sample"
+  )
+  d_dom <- pair$sc
+  d_dom@data[[SURVEYCORE_DOMAIN_COL]] <- df$dom
+  .expect_pred_se(
+    survey_glm(d_dom, y1 ~ g + y2),
+    survey::svyglm(y1 ~ g + y2, design = subset(pair$sv, dom)),
+    nd,
+    "gaussian domain"
+  )
+})
+
+test_that("predict() SE matches predict.svyglm(): quasibinomial", {
+  skip_if_not_installed("survey")
+  df <- .pred_frame()
+  pair <- .pred_pair(df)
+  nd <- df[c(1:6, 120L, 333L), ]
+  # A tight IRLS stop rule on both sides: the two fits pass the weights to
+  # glm() on different scales, so their default stops differ by about 1e-6.
+  .expect_pred_se(
+    survey_glm(
+      pair$sc,
+      y3 ~ g + y2,
+      family = stats::quasibinomial(),
+      control = list(epsilon = 1e-14, maxit = 100)
+    ),
+    survey::svyglm(
+      y3 ~ g + y2,
+      design = pair$sv,
+      family = stats::quasibinomial(),
+      control = stats::glm.control(epsilon = 1e-14, maxit = 100)
+    ),
+    nd,
+    "quasibinomial"
+  )
+})
+
+test_that("predict() SE matches predict.svyglm(): BRR replicate design", {
+  skip_if_not_installed("survey")
+  df_rep <- make_survey_data(design = "replicate", type = "BRR", seed = 454L)
+  repwt_cols <- grep("^repwt_", names(df_rep), value = TRUE)
+  r_sc <- as_survey_replicate(
+    df_rep,
+    weights = wt,
+    repweights = tidyselect::all_of(repwt_cols),
+    type = "BRR",
+    mse = FALSE
+  )
+  r_sv <- survey::svrepdesign(
+    data = df_rep,
+    weights = ~wt,
+    repweights = df_rep[, repwt_cols],
+    type = "BRR",
+    mse = FALSE
+  )
+  .expect_pred_se(
+    survey_glm(r_sc, y1 ~ y2 + y3),
+    survey::svyglm(y1 ~ y2 + y3, design = r_sv),
+    df_rep[1:8, ],
+    "BRR"
+  )
+})
+
+test_that("predict(type = 'terms') SE matches predict.svyglm()", {
+  skip_if_not_installed("survey")
+  df <- .pred_frame()
+  pair <- .pred_pair(df)
+  sc <- predict(
+    survey_glm(pair$sc, y1 ~ g + y2),
+    type = "terms",
+    se_fit = TRUE
+  )
+  sv <- predict(
+    survey::svyglm(y1 ~ g + y2, design = pair$sv),
+    type = "terms",
+    se.fit = TRUE
+  )
+  expect_equal(unname(sc$fit), unname(sv$fit), tolerance = 1e-10)
+  expect_equal(unname(sc$se_fit), unname(sv$se.fit), tolerance = 1e-8)
+})
+
 .glm_oracle_check <- function(sc_fit, sv_fit, lbl) {
   est <- stats::coef(sv_fit)
   se <- as.numeric(survey::SE(sv_fit))
