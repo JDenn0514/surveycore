@@ -594,7 +594,7 @@ CB block above skips CB-2 to CB-5 on the same reading.
 
 | # | Function | Condition | Level | Error Class | cli Message Template |
 |---|---|---|---|---|---|
-| CN-1 | `as_svydesign()`, `as_tbl_svy()`, `survey_data()`, `survey_weighting_history()` | `x` does not inherit `survey_base` | ERROR | `surveycore_error_not_survey_object` | `"x" = "{.arg x} must be a survey design object.", "i" = "Got {.cls {class(x)[[1L]]}}."` — the four call sites raise identical text |
+| CN-1 | `as_svydesign()`, `as_tbl_svy()`, `survey_data()`, `survey_weighting_history()` | `x` does not inherit `survey_base` | ERROR | `surveycore_error_not_survey_object` | `"x" = "{.arg x} must be a survey design object.", "i" = "Got {.cls {class(x)[[1L]]}}."` — raised from `.check_survey_object()` in `R/utils.R` |
 | CN-3 | `as_svydesign()`, `as_tbl_svy()` | `x` is a `survey_nonprob` design with no replicate weights, and the conversion takes the plain route | WARNING | `surveycore_warning_nonprob_srs_conversion` | `"!" = "{.cls survey_nonprob} object has no bootstrap replicate weights. Standard errors use an SRS approximation that underestimates calibration uncertainty.", "i" = "The returned {.pkg survey} object records nothing about the approximation, so no later call warns again.", "v" = "Run {.fn surveywts::create_bootstrap_weights} on this design, then convert the design it returns."` |
 
 CN-3 is a distinct class from row NB-2

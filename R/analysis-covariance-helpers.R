@@ -577,7 +577,7 @@
   } else if (S7::S7_inherits(design, survey_twophase)) {
     .covariance_pair_twophase(design, x_col, y_col, domain, na.rm)
   } else if (S7::S7_inherits(design, survey_nonprob)) {
-    if (!is.null(design@variables$repweights)) {
+    if (.nonprob_has_repweights(design)) {
       .covariance_pair_replicate(
         design,
         x_col,

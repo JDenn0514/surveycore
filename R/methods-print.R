@@ -678,7 +678,7 @@ S7::method(print, survey_nonprob) <- function(
 
   # ── Header ────────────────────────────────────────────────────────────────
   cli::cli_h1("Survey Design")
-  if (!is.null(x@variables$repweights)) {
+  if (.nonprob_has_repweights(x)) {
     R_count <- length(x@variables$repweights)
     type_label <- toupper(x@variables$type)
     cli::cli_text(
@@ -721,7 +721,7 @@ S7::method(print, survey_nonprob) <- function(
 
     cli::cli_bullets(c("*" = "Weights: {.field {wts_var}}"))
 
-    if (!is.null(x@variables$repweights)) {
+    if (.nonprob_has_repweights(x)) {
       R_count <- length(x@variables$repweights)
       rep_cols <- paste(x@variables$repweights, collapse = ", ")
       cli::cli_bullets(c(
@@ -775,7 +775,7 @@ S7::method(summary, survey_nonprob) <- function(object, ...) {
   x <- object
 
   cli::cli_h1("Survey Design Summary")
-  if (!is.null(x@variables$repweights)) {
+  if (.nonprob_has_repweights(x)) {
     cli::cli_text(
       "Type: non-probability, {x@variables$type} replicates [experimental]"
     )

@@ -259,20 +259,15 @@ as_svydesign <- function(x) {
     # Taylor route answers a standard error 28 times too large on a measured
     # design.
     #
-    # The predicate and the first bullet below are each written out in full
-    # here, and each is the eighth in-place copy in R/. Issue #246 carries the
-    # consolidation of all eight; extracting a helper for one site while seven
-    # keep the inline form would read as consolidation without being it.
-    if (!is.null(x@variables$repweights)) {
+    # The "!" bullet comes from .nonprob_srs_bullet(), which the analysis
+    # functions' fallback warning also uses (issue #246). The other two
+    # bullets are worded for the conversion case and stay here.
+    if (.nonprob_has_repweights(x)) {
       .as_svydesign_replicate(x)
     } else {
       cli::cli_warn(
         c(
-          "!" = paste0(
-            "{.cls survey_nonprob} object has no bootstrap replicate ",
-            "weights. Standard errors use an SRS approximation that ",
-            "underestimates calibration uncertainty."
-          ),
+          "!" = .nonprob_srs_bullet(),
           "i" = paste0(
             "The returned {.pkg survey} object records nothing about the ",
             "approximation, so no later call warns again."
@@ -287,13 +282,7 @@ as_svydesign <- function(x) {
       .as_svydesign_taylor(x)
     }
   } else {
-    cli::cli_abort(
-      c(
-        "x" = "{.arg x} must be a survey design object.",
-        "i" = "Got {.cls {class(x)[[1L]]}}."
-      ),
-      class = "surveycore_error_not_survey_object"
-    )
+    .check_survey_object(x)
   }
 }
 
@@ -625,15 +614,7 @@ as_tbl_svy <- function(x) {
     # nocov end
   }
 
-  if (!S7::S7_inherits(x, survey_base)) {
-    cli::cli_abort(
-      c(
-        "x" = "{.arg x} must be a survey design object.",
-        "i" = "Got {.cls {class(x)[[1L]]}}."
-      ),
-      class = "surveycore_error_not_survey_object"
-    )
-  }
+  .check_survey_object(x)
 
   srvyr::as_survey(as_svydesign(x))
 }

@@ -45,11 +45,7 @@
   .surveycore_session$nonprob_srs_warned <- TRUE
   cli::cli_warn(
     c(
-      "!" = paste0(
-        "{.cls survey_nonprob} object has no bootstrap replicate ",
-        "weights. Standard errors use an SRS approximation that ",
-        "underestimates calibration uncertainty."
-      ),
+      "!" = .nonprob_srs_bullet(),
       "i" = paste0(
         "Run {.fn surveywts::create_bootstrap_weights} on this ",
         "design for correct SEs."
@@ -58,6 +54,81 @@
     ),
     class = "surveycore_warning_nonprob_srs_fallback"
   )
+  invisible(NULL)
+}
+
+# ── .nonprob_has_repweights() ─────────────────────────────────────────────────
+#
+# TRUE when a survey_nonprob design carries replicate weights. Every
+# survey_nonprob branch routes on this test (issue #246): TRUE picks the
+# replicate estimator, FALSE the SRS approximation. The caller has already
+# checked the class.
+.nonprob_has_repweights <- function(design) {
+  !is.null(design@variables$repweights)
+}
+
+# ── .nonprob_srs_bullet() ─────────────────────────────────────────────────────
+#
+# The "!" bullet that both nonprob SRS warnings share (issue #246):
+# surveycore_warning_nonprob_srs_fallback from .warn_nonprob_srs_fallback()
+# and surveycore_warning_nonprob_srs_conversion from as_svydesign(). The
+# other bullets differ between the two warnings and stay at each site.
+.nonprob_srs_bullet <- function() {
+  paste0(
+    "{.cls survey_nonprob} object has no bootstrap replicate ",
+    "weights. Standard errors use an SRS approximation that ",
+    "underestimates calibration uncertainty."
+  )
+}
+
+# ── .check_survey_object() ────────────────────────────────────────────────────
+#
+# Raises surveycore_error_not_survey_object when x is not a survey_base
+# object. as_svydesign(), as_tbl_svy(), survey_data() and
+# survey_weighting_history() call it (issue #246). The metadata functions
+# use .check_is_survey() in R/core-metadata.R, which raises a different class
+# with different text.
+.check_survey_object <- function(x, call = rlang::caller_env()) {
+  if (!S7::S7_inherits(x, survey_base)) {
+    cli::cli_abort(
+      c(
+        "x" = "{.arg x} must be a survey design object.",
+        "i" = "Got {.cls {class(x)[[1L]]}}."
+      ),
+      class = "surveycore_error_not_survey_object",
+      call = call
+    )
+  }
+  invisible(NULL)
+}
+
+# ── .check_numeric_variable() ─────────────────────────────────────────────────
+#
+# Raises surveycore_error_non_numeric_variable when col is not numeric.
+# get_means(), get_quantiles(), get_ratios() and get_variance() call it
+# (issue #246). `var` is the column name, `arg` the argument that named it,
+# and `fn` the exported function's name, without parentheses.
+#
+# get_diffs(), get_t_test() and get_totals() raise the same class with their
+# own text, which their snapshots pin, so they keep their own guard.
+# get_totals() also accepts a factor or a character column.
+.check_numeric_variable <- function(
+  col,
+  var,
+  fn,
+  arg = "x",
+  call = rlang::caller_env()
+) {
+  if (!is.numeric(col)) {
+    cli::cli_abort(
+      c(
+        "x" = "{.arg {arg}} must be numeric, not {.cls {class(col)}}.",
+        "i" = "Column {.field {var}} cannot be used with {.fn {fn}}."
+      ),
+      class = "surveycore_error_non_numeric_variable",
+      call = call
+    )
+  }
   invisible(NULL)
 }
 
@@ -307,15 +378,7 @@
 #' @family accessors
 #' @export
 survey_data <- function(x, haven_class = FALSE) {
-  if (!S7::S7_inherits(x, survey_base)) {
-    cli::cli_abort(
-      c(
-        "x" = "{.arg x} must be a survey design object.",
-        "i" = "Got {.cls {class(x)[[1L]]}}."
-      ),
-      class = "surveycore_error_not_survey_object"
-    )
-  }
+  .check_survey_object(x)
 
   if (
     !is.logical(haven_class) ||
@@ -371,15 +434,7 @@ survey_data <- function(x, haven_class = FALSE) {
 #' @family metadata
 #' @export
 survey_weighting_history <- function(x) {
-  if (!S7::S7_inherits(x, survey_base)) {
-    cli::cli_abort(
-      c(
-        "x" = "{.arg x} must be a survey design object.",
-        "i" = "Got {.cls {class(x)[[1L]]}}."
-      ),
-      class = "surveycore_error_not_survey_object"
-    )
-  }
+  .check_survey_object(x)
   x@metadata@weighting_history
 }
 

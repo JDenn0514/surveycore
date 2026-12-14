@@ -497,7 +497,7 @@
   } else if (S7::S7_inherits(design, survey_twophase)) {
     .twophase_variance_cell(design, y_col, domain)
   } else if (S7::S7_inherits(design, survey_nonprob)) {
-    if (!is.null(design@variables$repweights)) {
+    if (.nonprob_has_repweights(design)) {
       .replicate_variance_cell(design, y_col, domain, ctx$rep_mat)
     } else {
       .warn_nonprob_srs_fallback()

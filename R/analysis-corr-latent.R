@@ -1671,7 +1671,7 @@
   }
   if (
     S7::S7_inherits(design, survey_nonprob) &&
-      is.null(design@variables$repweights)
+      !.nonprob_has_repweights(design)
   ) {
     cli::cli_abort(
       c(

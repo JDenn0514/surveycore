@@ -325,7 +325,7 @@ survey_glm_fit <- S7::new_class(
   } else if (S7::S7_inherits(design, survey_replicate)) {
     .glm_replicate_vcov(fit, design, row_mask, domain_mask)
   } else if (S7::S7_inherits(design, survey_nonprob)) {
-    if (!is.null(design@variables$repweights)) {
+    if (.nonprob_has_repweights(design)) {
       .glm_replicate_vcov(fit, design, row_mask, domain_mask)
     } else {
       .warn_nonprob_srs_fallback()
