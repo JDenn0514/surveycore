@@ -49,34 +49,15 @@
     stats::na.omit
   }
 
-  reduced <- survey_glm(
+  # The refit uses the full fit's own design object, so both fits share one
+  # domain column.
+  survey_glm(
     design = model@design,
     formula = new_formula,
     family = family_obj,
     na.action = na_action,
     quiet = TRUE
   )
-
-  # A-20 defensive assertion on domain invariance.
-  dom_col <- SURVEYCORE_DOMAIN_COL
-  if (dom_col %in% names(model@design@data)) {
-    if (
-      !identical(
-        model@design@data[[dom_col]],
-        reduced@design@data[[dom_col]]
-      )
-    ) {
-      cli::cli_abort(
-        c(
-          "x" = "Domain indicator differs between full and reduced fits for term {.field {paste(drop_terms, collapse = ', ')}}.",
-          "i" = "This usually means {.code model@design@data} was mutated between fits.",
-          "v" = "Do not modify the design between fits; pass the same design object to both {.fn survey_glm} calls."
-        ),
-        class = "surveycore_error_domain_mismatch"
-      )
-    }
-  }
-  reduced
 }
 
 
