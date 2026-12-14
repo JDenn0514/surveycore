@@ -1160,3 +1160,138 @@ test_that("approx SE with strata2 cutting across phase 1 PSUs ignores row order 
   expect_equal(approx_crosscut_se(relabelled), se, tolerance = 1e-8)
   expect_equal(approx_crosscut_se(reversed), se, tolerance = 1e-8)
 })
+
+# ---------------------------------------------------------------------------
+# approx with a lonely stratum and options(survey.lonely.psu) (issue #465)
+# ---------------------------------------------------------------------------
+# stratum_8 keeps one of its five PSUs in phase 2, and strata2 puts that PSU
+# in one phase 2 stratum with stratum_7. Its phase 2 fraction is then 6/10
+# and not 1/5, so survey's phase 1 term for the stratum is not zero under
+# "remove", "certainty" or "adjust". strata2 is constant within each PSU, so
+# the issue #341 pairing does not arise and survey is a valid oracle. Phase 1
+# carries an fpc on both sides, so the term carries survey's f.
+
+lonely_oracle_data <- function() {
+  df <- full_oracle_data()
+  lonely_psu <- df$psu[df$strata == "stratum_8"][[1L]]
+  df$subset[df$strata == "stratum_8" & df$psu != lonely_psu] <- FALSE
+  df$s2 <- ifelse(df$strata == "stratum_8", "stratum_7", df$strata)
+  df
+}
+
+approx_oracle_lonely <- function(df = lonely_oracle_data(), method = "approx") {
+  sc <- as_survey_twophase(
+    full_oracle_phase1(df),
+    strata2 = s2,
+    subset = subset,
+    method = method
+  )
+  sv <- survey::twophase(
+    id = list(~psu, ~1),
+    strata = list(~strata, ~s2),
+    weights = list(~wt, NULL),
+    fpc = list(~fpc, NULL),
+    data = df,
+    subset = ~subset,
+    method = method
+  )
+  list(sc = sc, sv = sv)
+}
+
+# Means and totals, on the whole sample and on the domain group == "A"
+expect_approx_lonely_oracle <- function(designs) {
+  expect_full_mean_oracle(designs)
+  expect_full_total_oracle(designs)
+  domain <- approx_oracle_domain(designs)
+  expect_approx_domain_mean_oracle(domain)
+  expect_approx_domain_total_oracle(domain)
+}
+
+test_that('approx lonely stratum SE matches survey under "remove" [oracle]', {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "remove")
+  expect_approx_lonely_oracle(approx_oracle_lonely())
+})
+
+test_that('approx lonely stratum SE matches survey for "certainty" [oracle]', {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "certainty")
+  expect_approx_lonely_oracle(approx_oracle_lonely())
+})
+
+test_that('approx lonely stratum SE matches survey under "adjust" [oracle]', {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "adjust")
+  expect_approx_lonely_oracle(approx_oracle_lonely())
+})
+
+test_that('approx lonely stratum SE matches survey under "average" [oracle]', {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "average")
+  expect_approx_lonely_oracle(approx_oracle_lonely())
+})
+
+test_that('simple lonely stratum SE matches survey under "adjust" [oracle]', {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "adjust")
+  expect_approx_lonely_oracle(approx_oracle_lonely(method = "simple"))
+})
+
+test_that('approx lonely stratum errors under "fail"', {
+  withr::local_options(survey.lonely.psu = "fail")
+  d <- approx_oracle_lonely()$sc
+  expect_error(get_means(d, y1), class = "surveycore_error_lonely_psu")
+})
+
+test_that("approx lonely stratum errors on an unknown survey.lonely.psu", {
+  withr::local_options(survey.lonely.psu = "drop")
+  d <- approx_oracle_lonely()$sc
+  expect_error(
+    get_means(d, y1),
+    class = "surveycore_error_lonely_psu_unknown_option"
+  )
+})
+
+# A phase 1 fpc equal to the stratum's PSU count gives f = 0, and survey
+# returns 0 for the stratum before it reads the option, so "fail" does not
+# stop
+test_that('approx fully sampled lonely stratum matches survey under "fail"', {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "fail")
+  df <- lonely_oracle_data()
+  df$fpc[df$strata == "stratum_8"] <- 5
+  expect_approx_lonely_oracle(approx_oracle_lonely(df))
+})
+
+# A phase 2 stratum with three phase 1 rows and one phase 2 row. Under
+# "adjust" the phase 2 term recentres on the grand mean; before issue #465 it
+# counted PSUs by as.numeric() on the character strata2 and returned Inf.
+test_that('approx lonely phase 2 stratum SE matches survey under "adjust"', {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "adjust")
+  df <- full_oracle_data()
+  solo <- which(df$strata == "stratum_1")[1:3]
+  df$subset[solo] <- c(TRUE, FALSE, FALSE)
+  df$s2 <- df$strata
+  df$s2[solo] <- "solo"
+  expect_approx_lonely_oracle(approx_oracle_lonely(df))
+})
+
+# A lonely stratum with no analysis rows (every y is NA) still counts under
+# "average", as a domain does: surveycore takes NA rows as zero influence,
+# which is survey's zero-filled form. svytotal(na.rm = TRUE) drops the rows
+# from survey's design and so drops the stratum from the count.
+test_that("approx all-NA lonely stratum matches survey's zero-filled total", {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "average")
+  df <- lonely_oracle_data()
+  df$y1[df$strata == "stratum_8"] <- NA
+  df$y1_zero <- ifelse(is.na(df$y1), 0, df$y1)
+  designs <- approx_oracle_lonely(df)
+  sc_est <- get_totals(designs$sc, y1, variance = c("se", "ci"))
+  sv_est <- survey::svytotal(~y1_zero, designs$sv)
+  expect_equal(sc_est$total, coef(sv_est)[["y1_zero"]], tolerance = 1e-10)
+  expect_equal(sc_est$se, as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_equal(sc_est$ci_low, confint(sv_est)[1], tolerance = 1e-6)
+  expect_equal(sc_est$ci_high, confint(sv_est)[2], tolerance = 1e-6)
+})
