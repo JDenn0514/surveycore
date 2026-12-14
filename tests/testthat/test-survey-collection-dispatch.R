@@ -981,3 +981,99 @@ test_that("id_collision hint mentions set_collection_id() under stored .id", {
     get_means(coll, y1, .id = NULL)
   )
 })
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Section 9 — An error from one member names the survey (#411)
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Survey "a" is valid. Survey "b" holds an NA replicate weight written past
+# the validator, as a design saved before #401 would hold it, so every
+# analysis call on "b" raises surveycore_error_repweights_nonfinite.
+.make_member_error_collection <- function() {
+  df <- make_survey_data(
+    n = 100L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "replicate",
+    type = "brr",
+    seed = 11L
+  )
+  rep_cols <- grep("^repwt_", names(df), value = TRUE)
+  good <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(rep_cols),
+    type = "BRR"
+  )
+  bad <- good
+  bad_data <- bad@data
+  bad_data$repwt_2[3L] <- NA_real_
+  attr(bad, "data") <- bad_data
+  as_survey_collection(a = good, b = bad)
+}
+
+test_that("an error from one survey keeps its class and names the survey", {
+  coll <- .make_member_error_collection()
+  e <- expect_error(
+    get_means(coll, y1),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+  expect_match(conditionMessage(e), "In survey \"b\"", fixed = TRUE)
+})
+
+test_that("an error from one survey names the user's function as its call", {
+  coll <- .make_member_error_collection()
+  e <- expect_error(
+    get_freqs(coll, group),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+  expect_identical(conditionCall(e)[[1L]], quote(get_freqs))
+})
+
+test_that("an error from one survey keeps the original error as its parent", {
+  coll <- .make_member_error_collection()
+  e <- expect_error(
+    get_totals(coll, y1),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+  expect_s3_class(e$parent, "surveycore_error_repweights_nonfinite")
+  expect_match(
+    conditionMessage(e$parent),
+    "Replicate weight column",
+    fixed = TRUE
+  )
+})
+
+test_that("a base R error from one survey keeps its class and names it", {
+  coll <- .make_member_error_collection()
+  fail <- function(design, ...) stop("Member failed.")
+  e <- expect_error(
+    .dispatch_over_collection(fail, coll),
+    class = "simpleError"
+  )
+  expect_match(conditionMessage(e), "In survey \"a\"", fixed = TRUE)
+  expect_match(conditionMessage(e), "Member failed.", fixed = TRUE)
+})
+
+test_that("a warning from one survey is not turned into an error", {
+  coll <- .make_member_error_collection()
+  coll_ok <- as_survey_collection(a = coll@surveys$a, b = coll@surveys$a)
+  warned <- FALSE
+  warn_once <- function(design, ...) {
+    if (!warned) {
+      warned <<- TRUE
+      cli::cli_warn("Member warning.", class = "surveycore_warning_test_member")
+    }
+    get_means(design, ...)
+  }
+  expect_warning(
+    result <- .dispatch_over_collection(warn_once, coll_ok, x = y1),
+    class = "surveycore_warning_test_member"
+  )
+  expect_identical(unique(result$.survey), c("a", "b"))
+})
+
+test_that("an error from one survey shows the survey name (snapshot)", {
+  coll <- .make_member_error_collection()
+  expect_snapshot(error = TRUE, get_means(coll, y1))
+})

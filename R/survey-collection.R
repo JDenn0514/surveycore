@@ -753,6 +753,9 @@ set_collection_if_missing_var <- function(x, if_missing_var) {
   .caller_env = NULL
 ) {
   forwarded <- .collection_supplied_formals(fn, .caller_env, ...names())
+  # The get_*() frame that called the dispatcher. An error from one survey
+  # is raised again with this frame as its call (#411).
+  user_call <- rlang::caller_env()
 
   # Two-tier precedence: call-site non-NULL beats stored property.
   resolved_id <- .id %||% collection@id
@@ -779,7 +782,31 @@ set_collection_if_missing_var <- function(x, if_missing_var) {
   skipped <- character(0L)
   for (nm in nms) {
     r <- tryCatch(
-      rlang::inject(fn(collection@surveys[[nm]], ..., !!!forwarded)),
+      withCallingHandlers(
+        rlang::inject(fn(collection@surveys[[nm]], ..., !!!forwarded)),
+        # Any error from this survey except a missing variable: raise it
+        # again with the survey's name and the user's get_*() call (#411).
+        # The new condition keeps the original classes, so
+        # expect_error(class = ) still matches, and holds the original as
+        # its parent. The parent's call is the internal
+        # fn(collection@surveys[[nm]], ...), so it is dropped. A missing
+        # variable passes on to the handler below. Warnings are not caught.
+        error = function(cnd) {
+          if (inherits(cnd, "surveycore_error_variable_not_found")) {
+            return()
+          }
+          cnd$call <- NULL
+          cli::cli_abort(
+            c("i" = "In survey {.val {nm}}."),
+            class = setdiff(
+              class(cnd),
+              c("rlang_error", "error", "condition")
+            ),
+            parent = cnd,
+            call = user_call
+          )
+        }
+      ),
       surveycore_error_variable_not_found = function(cnd) {
         if (resolved_if_missing_var == "skip") {
           skipped <<- c(skipped, nm)
