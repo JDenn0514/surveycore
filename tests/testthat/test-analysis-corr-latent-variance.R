@@ -470,8 +470,8 @@ test_that(".corr_replicate_variance_latent() raises PC-8 when n_ok == 0", {
   rho <- rho_of(data$wt)
   z_r <- vapply(rep_cols, function(rc) atanh(rho_of(data[[rc]])), 1)
   centre <- if (mse) atanh(rho) else mean(z_r)
-  R <- length(rep_cols)
-  var_z <- (R - 1) / R * sum((z_r - centre)^2)
+  n_rep <- length(rep_cols)
+  var_z <- (n_rep - 1) / n_rep * sum((z_r - centre)^2)
   list(r = rho, se = (1 - rho^2) * sqrt(var_z))
 }
 
