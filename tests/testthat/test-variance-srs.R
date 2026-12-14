@@ -161,7 +161,10 @@ test_that("get_totals() SRS design: fraction FPC matches survey::svytotal() [pro
 test_that("get_means() returns correct structure for Taylor with no ids/strata", {
   df <- data.frame(y = 1:10, w = rep(2, 10))
   sc <- suppressWarnings(as_survey(df, weights = w))
-  result <- get_means(sc, y, variance = "se")
+  expect_warning(
+    result <- get_means(sc, y, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   test_result_invariants(result, "survey_means")
   expect_identical(names(meta(result)$x), "y")
   expect_type(result$mean[[1L]], "double")
@@ -174,7 +177,10 @@ test_that("get_means() returns correct structure for Taylor with no ids/strata",
 test_that("get_totals() returns correct structure for Taylor with no ids/strata", {
   df <- data.frame(y = 1:10, w = rep(2, 10))
   sc <- suppressWarnings(as_survey(df, weights = w))
-  result <- get_totals(sc, y, variance = "se")
+  expect_warning(
+    result <- get_totals(sc, y, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   test_result_invariants(result, "survey_totals")
   expect_identical(names(meta(result)$x), "y")
   expect_type(result$total[[1L]], "double")
@@ -200,7 +206,10 @@ test_that("as_survey() rejects single-row SRS design", {
 test_that("get_means() SRS design na.rm = FALSE propagates NA when y has NA", {
   df <- data.frame(y = c(1, 2, NA_real_, 4, 5), w = rep(1, 5))
   sc <- suppressWarnings(as_survey(df, weights = w))
-  result <- get_means(sc, y, variance = "se", na.rm = FALSE)
+  expect_warning(
+    result <- get_means(sc, y, variance = "se", na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(is.na(result$mean[[1L]]))
   expect_true(is.na(result$se[[1L]]))
 })
@@ -216,7 +225,10 @@ test_that("get_totals() SRS design returns NA for all-NA column (edge case: n_us
 test_that("get_totals() SRS design na.rm = FALSE propagates NA when y has NA", {
   df <- data.frame(y = c(1, 2, NA_real_, 4, 5), w = rep(1, 5))
   sc <- suppressWarnings(as_survey(df, weights = w))
-  result <- get_totals(sc, y, variance = "se", na.rm = FALSE)
+  expect_warning(
+    result <- get_totals(sc, y, variance = "se", na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(is.na(result$total[[1L]]))
   expect_true(is.na(result$se[[1L]]))
 })
