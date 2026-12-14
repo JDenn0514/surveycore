@@ -1035,18 +1035,156 @@ test_that("get_totals() calibrated empty domain returns NA (covers .calibrated_t
   df <- data.frame(y = rnorm(20), w = runif(20, 0.5, 2))
   sc <- as_survey_nonprob(df, weights = w)
   sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- rep(FALSE, 20L)
-  result <- get_totals(sc, y, variance = "se")
-  expect_true(is.na(result$total[[1L]]))
+  result <- get_totals(sc, y, variance = c("se", "ci"))
+  expect_identical(result$total[[1L]], NA_real_)
+  expect_identical(result$se[[1L]], NA_real_)
+  expect_identical(result$ci_low[[1L]], NA_real_)
 })
 
-test_that("get_totals() calibrated single-row domain returns total with NA se (covers n_d=1 path)", {
+test_that("get_totals() calibrated one-row domain gives se |total| (#438)", {
   set.seed(703)
   df <- data.frame(y = rnorm(20), w = runif(20, 0.5, 2))
   sc <- as_survey_nonprob(df, weights = w)
   sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- seq_len(20L) == 1L
-  result <- get_totals(sc, y, variance = "se")
-  expect_true(is.finite(result$total[[1L]]))
-  expect_true(is.na(result$se[[1L]]))
+  result <- get_totals(
+    sc,
+    y,
+    variance = c("se", "deff"),
+    min_cell_n = 1L
+  )
+  # One nonzero z_i among n rows: the variance is z_1^2 = total^2.
+  expect_equal(result$total[[1L]], df$w[[1L]] * df$y[[1L]], tolerance = 1e-10)
+  expect_equal(result$se[[1L]], abs(result$total[[1L]]), tolerance = 1e-8)
+  # One row has no sample variance: deff is NA.
+  expect_identical(result$deff[[1L]], NA_real_)
+})
+
+test_that("get_totals() calibrated domain total matches svytotal() [oracle]", {
+  skip_if_not_installed("survey")
+  # Issue #438: survey keeps all n rows, with z_i = 0 outside the domain.
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
+  sc <- as_survey_nonprob(df, weights = wt)
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  for (k in c(1L, 5L, 20L, 45L)) {
+    dom <- seq_len(100L) <= k
+    sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- dom
+    sc_est <- get_totals(sc, y1, variance = c("se", "ci"), min_cell_n = 1L)
+    sv_est <- survey::svytotal(~y1, subset(sv, dom))
+    sv_ci <- confint(sv_est)
+
+    expect_equal(sc_est$total, coef(sv_est)[["y1"]], tolerance = 1e-10)
+    expect_equal(
+      sc_est$se,
+      as.numeric(survey::SE(sv_est)),
+      tolerance = 1e-8
+    )
+    expect_equal(sc_est$ci_low, sv_ci[1L, 1L], tolerance = 1e-6)
+    expect_equal(sc_est$ci_high, sv_ci[1L, 2L], tolerance = 1e-6)
+  }
+})
+
+test_that("get_totals() calibrated domain N matches svytotal() [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
+  df$one <- 1
+  dom <- seq_len(100L) <= 20L
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- dom
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  sc_est <- get_totals(sc, variance = c("se", "ci"))
+  sv_est <- survey::svytotal(~one, subset(sv, dom))
+  sv_ci <- confint(sv_est)
+
+  expect_equal(sc_est$total, coef(sv_est)[["one"]], tolerance = 1e-10)
+  expect_equal(sc_est$se, as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_equal(sc_est$ci_low, sv_ci[1L, 1L], tolerance = 1e-6)
+  expect_equal(sc_est$ci_high, sv_ci[1L, 2L], tolerance = 1e-6)
+})
+
+test_that("get_totals() calibrated grouped totals match svyby() [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
+  # Groups of 5, 20, 45 and 30 rows.
+  df$g <- cut(
+    seq_len(100L),
+    c(0, 5, 25, 70, 100),
+    labels = c("a", "b", "c", "d")
+  )
+  sc <- as_survey_nonprob(df, weights = wt)
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  sc_est <- get_totals(
+    sc,
+    y1,
+    group = g,
+    variance = c("se", "ci"),
+    min_cell_n = 1L
+  )
+  sv_est <- survey::svyby(~y1, ~g, sv, survey::svytotal)
+  sv_ci <- confint(sv_est)
+
+  expect_identical(as.character(sc_est$g), c("a", "b", "c", "d"))
+  expect_equal(sc_est$total, unname(coef(sv_est)), tolerance = 1e-10)
+  expect_equal(sc_est$se, unname(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_equal(sc_est$ci_low, unname(sv_ci[, 1L]), tolerance = 1e-6)
+  expect_equal(sc_est$ci_high, unname(sv_ci[, 2L]), tolerance = 1e-6)
+})
+
+test_that("get_totals() calibrated domain, NA y, na.rm [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
+  df$y1[c(3L, 12L, 60L)] <- NA
+  dom <- seq_len(100L) <= 20L
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- dom
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  sc_est <- get_totals(sc, y1, variance = "se", na.rm = TRUE, min_cell_n = 1L)
+  sv_est <- survey::svytotal(~y1, subset(sv, dom), na.rm = TRUE)
+
+  expect_identical(sc_est$n, 18L)
+  expect_equal(sc_est$total, coef(sv_est)[["y1"]], tolerance = 1e-10)
+  expect_equal(sc_est$se, as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+})
+
+test_that("get_totals() calibrated whole-sample SE is unchanged [oracle]", {
+  skip_if_not_installed("survey")
+  # With no domain, the full-sample estimator equals the old subset formula:
+  # n_d = n and T_hat / n is the mean of z.
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
+  sc <- as_survey_nonprob(df, weights = wt)
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  sc_est <- get_totals(sc, y1, variance = "se")
+  sv_est <- survey::svytotal(~y1, sv)
+  z <- df$wt * df$y1
+  old_var <- (100 / 99) * sum((z - sum(z) / 100)^2)
+
+  expect_equal(sc_est$se, as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_equal(sc_est$se, sqrt(old_var), tolerance = 1e-8)
+})
+
+test_that("get_totals() calibrated whole sample, NA y, na.rm [oracle]", {
+  skip_if_not_installed("survey")
+  # na.rm = TRUE makes the non-NA rows a domain, so the SE moves under #438
+  # even with no filter and no group. survey keeps the NA rows in n.
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
+  df$y1[c(3L, 12L, 60L)] <- NA
+  sc <- as_survey_nonprob(df, weights = wt)
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  sc_est <- get_totals(sc, y1, variance = "se", na.rm = TRUE)
+  sv_est <- survey::svytotal(~y1, sv, na.rm = TRUE)
+  ok <- !is.na(df$y1)
+  z <- df$wt[ok] * df$y1[ok]
+  old_se <- sqrt((97 / 96) * sum((z - mean(z))^2))
+
+  expect_identical(sc_est$n, 97L)
+  expect_equal(sc_est$total, coef(sv_est)[["y1"]], tolerance = 1e-10)
+  expect_equal(sc_est$se, as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_false(isTRUE(all.equal(sc_est$se, old_se, tolerance = 1e-8)))
 })
 
 test_that("get_totals() taylor single-row domain hits se_srs=0 branch in .taylor_total_cell()", {

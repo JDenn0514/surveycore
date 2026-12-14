@@ -694,6 +694,10 @@ cell_golden_scenarios <- function() {
       .cg_std(get_totals, "tay_empty_dom", y1)
     },
     # The plan lists these as noisy; cell_golden_noisy records which warn.
+    # Issue #438 changed the variance of this scenario's group cells to the
+    # full-sample domain estimator. Its fixture entry was re-recorded on that
+    # commit: se, var, cv, moe, deff and the interval columns moved, and the
+    # total, n and n_weighted columns did not.
     "totals/np_srs" = function() {
       .cg_std(get_totals, "np_srs", y1, group = group)
     },
