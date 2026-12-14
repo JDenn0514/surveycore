@@ -198,6 +198,90 @@ test_that("predict(fit, type = 'terms') returns a matrix", {
   expect_gt(ncol(terms_preds), 0L)
 })
 
+# Item 6b: predict(se_fit = TRUE) uses the design-based vcov (#454)
+test_that("predict(se_fit = TRUE) link SE is sqrt(diag(X V X'))", {
+  d <- .glm_taylor()
+  d@data$g <- factor(c("a", "b", "c"))[(seq_len(nrow(d@data)) %% 3L) + 1L]
+  fit <- survey_glm(d, y1 ~ g + y2)
+  nd <- d@data[c(1:5, 40L), ]
+  res <- predict(fit, new_data = nd, type = "link", se_fit = TRUE)
+  x <- stats::model.matrix(~ g + y2, nd)
+  expect_equal(
+    unname(res$se_fit),
+    sqrt(unname(rowSums((x %*% vcov(fit)) * x))),
+    tolerance = 1e-12
+  )
+  expect_identical(names(res$se_fit), names(res$fit))
+  # The model-based SE of the inner glm differs.
+  glm_se <- stats::predict.glm(fit@fit_, nd, type = "link", se.fit = TRUE)
+  expect_false(isTRUE(all.equal(res$se_fit, glm_se$se.fit)))
+})
+
+test_that("predict(se_fit = TRUE) response SE applies the delta method", {
+  fit <- .fit_binomial()
+  nd <- fit@design@data[1:6, ]
+  link <- predict(fit, new_data = nd, type = "link", se_fit = TRUE)
+  resp <- predict(fit, new_data = nd, type = "response", se_fit = TRUE)
+  mu_eta <- stats::binomial()$mu.eta(link$fit)
+  expect_equal(resp$se_fit, link$se_fit * mu_eta, tolerance = 1e-12)
+})
+
+test_that("predict(se_fit = TRUE) with no new_data covers the fitted rows", {
+  fit <- .fit_gaussian()
+  res <- predict(fit, type = "link", se_fit = TRUE)
+  x <- stats::model.matrix(fit)
+  expect_length(res$se_fit, nobs(fit))
+  expect_equal(
+    unname(res$se_fit),
+    sqrt(unname(rowSums((x %*% vcov(fit)) * x))),
+    tolerance = 1e-12
+  )
+})
+
+test_that("predict(se_fit = TRUE) keeps NA rows of new_data in place", {
+  fit <- .fit_gaussian()
+  nd <- fit@design@data[1:5, ]
+  nd$y2[2L] <- NA
+  res <- predict(fit, new_data = nd, se_fit = TRUE)
+  expect_length(res$se_fit, 5L)
+  expect_identical(unname(which(is.na(res$se_fit))), 2L)
+  expect_identical(unname(which(is.na(res$fit))), 2L)
+  # na.omit drops the row from both.
+  res_omit <- predict(fit, new_data = nd, se_fit = TRUE, na_action = na.omit)
+  expect_length(res_omit$se_fit, 4L)
+  expect_identical(names(res_omit$se_fit), names(res_omit$fit))
+})
+
+test_that("predict(type = 'terms', se_fit = TRUE) uses the design vcov", {
+  d <- .glm_taylor()
+  d@data$g <- factor(c("a", "b", "c"))[(seq_len(nrow(d@data)) %% 3L) + 1L]
+  fit <- survey_glm(d, y1 ~ g + y2)
+  nd <- d@data[1:4, ]
+  res <- predict(fit, new_data = nd, type = "terms", se_fit = TRUE)
+  expect_identical(dim(res$se_fit), dim(res$fit))
+  expect_identical(dimnames(res$se_fit), dimnames(res$fit))
+  # Columns centred at the fit's model-matrix means, as predict.lm() does.
+  xc <- sweep(
+    stats::model.matrix(~ g + y2, nd),
+    2L,
+    colMeans(stats::model.matrix(fit))
+  )
+  v <- vcov(fit)
+  g_cols <- c("gb", "gc")
+  expect_equal(
+    unname(res$se_fit[, "g"]),
+    sqrt(unname(rowSums(
+      (xc[, g_cols] %*% v[g_cols, g_cols]) * xc[, g_cols]
+    ))),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    unname(res$se_fit[, "y2"]),
+    abs(unname(xc[, "y2"])) * sqrt(v["y2", "y2"]),
+    tolerance = 1e-12
+  )
+})
+
 # ---------------------------------------------------------------------------
 # Item 7: predict() with NULL fit_
 # ---------------------------------------------------------------------------
