@@ -94,3 +94,14 @@
       x `.id` value "mean" conflicts with a column produced by the analysis function.
       v Pass a different `.id` to override (e.g., `.id = "wave"`) or update the stored property via `set_collection_id()`.
 
+# an error from one survey shows the survey name (snapshot)
+
+    Code
+      get_means(coll, y1)
+    Condition
+      Error in `get_means()`:
+      i In survey "b".
+      Caused by error:
+      x Replicate weight column repwt_2 has 1 non-finite value.
+      i Replicate weights must be finite: no NA, NaN, Inf or -Inf.
+

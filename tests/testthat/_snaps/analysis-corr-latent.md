@@ -32,7 +32,9 @@
     Code
       get_corr(coll, x = c(o1, o2), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
+      i In survey "w2".
+      Caused by error:
       x `method = "polychoric"` is not supported for <surveycore::survey_twophase> designs.
       v Use `method = "pearson"`, or call `get_corr()` on a <survey_taylor> or <survey_replicate> design.
 
