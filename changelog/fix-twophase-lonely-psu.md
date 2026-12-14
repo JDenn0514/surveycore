@@ -48,7 +48,7 @@ Under `"fail"`, a design with a lonely stratum now raises
 
 ## Tests
 
-`tests/testthat/test-variance-twophase.R` gains nine blocks. Five are oracle
+`tests/testthat/test-variance-twophase.R` gains ten blocks. Five are oracle
 blocks against `survey::twophase()` on a fixture where `strata2` is constant
 within each PSU and the lonely PSU's phase 2 fraction is 6/10: one each for
 `"remove"`, `"certainty"`, `"adjust"` and `"average"`, and one for
@@ -87,3 +87,20 @@ mean over the PSU's rows.
 
 `"fail"` and an unknown option raise the same classes as the Taylor path:
 `surveycore_error_lonely_psu` and `surveycore_error_lonely_psu_unknown_option`.
+
+## Review
+
+One fresh review pass (opus) reported one defect. It was checked again and
+kept as designed. A lonely stratum with no analysis rows (every `y` is `NA`,
+or the domain excludes it) still counts under `"average"` and still stops
+under `"fail"`. survey's `svytotal(na.rm = TRUE)` and `subset()` drop the
+rows from its design, so the stratum leaves its count. surveycore takes a row
+outside the analysis as zero influence, which is survey's zero-filled form,
+the form this test file already uses for domains. Against that form the
+branch agrees: total SE 16232.85 on both sides under `"average"`, and both
+stop under `"fail"`. A tenth test block pins this.
+
+The review also found two older defects that this change does not cause
+(the same output on `develop`): a phase 1 `fpc` given as a proportion gives a
+negative phase 1 variance on the approx path, and `NA` values that empty one
+of a stratum's phase 2 PSUs give a different SE from survey's `na.rm = TRUE`.

@@ -1276,3 +1276,22 @@ test_that('approx SE with a lonely phase 2 stratum matches survey::twophase unde
   df$s2[solo] <- "solo"
   expect_approx_lonely_oracle(approx_oracle_lonely(df))
 })
+
+# A lonely stratum with no analysis rows (every y is NA) still counts under
+# "average", as a domain does: surveycore takes NA rows as zero influence,
+# which is survey's zero-filled form. svytotal(na.rm = TRUE) drops the rows
+# from survey's design and so drops the stratum from the count.
+test_that('approx SE under "average" with an all-NA lonely stratum matches survey\'s zero-filled total [oracle]', {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "average")
+  df <- lonely_oracle_data()
+  df$y1[df$strata == "stratum_8"] <- NA
+  df$y1_zero <- ifelse(is.na(df$y1), 0, df$y1)
+  designs <- approx_oracle_lonely(df)
+  sc_est <- get_totals(designs$sc, y1, variance = c("se", "ci"))
+  sv_est <- survey::svytotal(~y1_zero, designs$sv)
+  expect_equal(sc_est$total, coef(sv_est)[["y1_zero"]], tolerance = 1e-10)
+  expect_equal(sc_est$se, as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_equal(sc_est$ci_low, confint(sv_est)[1], tolerance = 1e-6)
+  expect_equal(sc_est$ci_high, confint(sv_est)[2], tolerance = 1e-6)
+})
