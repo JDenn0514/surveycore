@@ -56,3 +56,12 @@ On a replicate design built with `mse = FALSE`, `get_corr(method =
 "polychoric")` and `method = "polyserial"` now centre the replicate
 estimates on their mean, as every other function does. Their SEs were
 slightly too large; the estimates do not change (#464).
+
+## Review
+
+One review pass found no defect. It checked the polychoric SE against
+`polycor::polychor()` per replicate on JK1, BRR, bootstrap and Fay designs
+for both `mse` values, the polyserial SE against hand-centred replicate
+fits, `as_survey_nonprob(repweights = , mse = FALSE)`, a design converted
+with `from_svydesign()`, JKn with a zero `rscales` entry, a failed replicate,
+an empty domain, a single-level group and a three-variable matrix.
