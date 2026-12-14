@@ -33,7 +33,9 @@ survey_glm_fit(
 
 \item{residuals}{Working residuals from IRLS, length \code{n}.}
 
-\item{weights}{Survey weights used in fitting, length \code{n}.}
+\item{weights}{Survey weights of the rows used in fitting, length \code{n},
+on their own scale. \code{\link[=survey_glm]{survey_glm()}} passes them to \code{\link[stats:glm]{stats::glm()}} divided
+by their mean, as \code{survey::svyglm()} does.}
 
 \item{design}{The original \link{survey_base} survey design object.}
 
@@ -58,9 +60,10 @@ t-statistics and confidence intervals; those are computed as
 
 \item{formula}{Model formula.}
 
-\item{null_deviance}{Null model deviance.}
+\item{null_deviance}{Null model deviance, on the scale of the weights
+divided by their mean.}
 
-\item{deviance}{Residual deviance.}
+\item{deviance}{Residual deviance, on the same scale.}
 
 \item{df_null}{Classical null df (\code{fit$df.null} from \code{stats::glm()}).}
 

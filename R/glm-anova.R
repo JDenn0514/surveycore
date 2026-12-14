@@ -220,11 +220,13 @@
     # Rao-Scott working-LRT: the Rao-Scott chi-square is constructed on
     # the rescaled-weight scale (weights normalized so the mean weight is
     # 1 across the *full design*, i.e. before NA filtering -- matching
-    # survey::svyglm()'s rescale=TRUE behavior). surveycore fits with raw
-    # design weights, so recompute both deviances on the rescaled weight
-    # scale via stats::glm.fit(). The normalization divisor is the mean
+    # survey::svyglm()'s rescale=TRUE behavior). Recompute both deviances on
+    # that scale via stats::glm.fit(). The normalization divisor is the mean
     # reciprocal probability over the entire design (including rows
-    # dropped to NA), not the per-fit mean weight.
+    # dropped to NA), not the per-fit mean weight. survey_glm() fits on its
+    # own scale, the weights divided by the in-domain mean (#456), so
+    # fit_scale below converts the inner fit back to raw weights. Whether
+    # the divisor should be the domain mean is issue #462.
     design_weights_var <- model@design@variables$weights
     if (
       !is.null(design_weights_var) &&
@@ -242,6 +244,8 @@
 
     w_full <- model@weights
     w_red <- reduced@weights
+    # Raw weights over the weights the inner glm was fitted with.
+    fit_scale <- sum(w_full) / sum(model@fit_$prior.weights)
 
     dev_full_scaled <- tryCatch(
       {
@@ -263,7 +267,7 @@
         )
         f$deviance
       },
-      error = function(e) model@deviance / w_mean
+      error = function(e) model@deviance * fit_scale / w_mean
     )
     dev_red_scaled <- tryCatch(
       {
@@ -285,7 +289,7 @@
         )
         f2$deviance
       },
-      error = function(e) reduced@deviance / w_mean
+      error = function(e) reduced@deviance * fit_scale / w_mean
     )
     # survey::regTermTest rescale factor: mean(model$prior.weights) /
     # mean(model0$prior.weights). Since both w_full and w_red are divided
@@ -309,11 +313,12 @@
     chisq <- max(chisq, 0)
     raw_chisq <- chisq
 
-    # V0 block (q x q) from naive model-based covariance. survey_glm fits
-    # with raw design weights so cov.unscaled is on the raw-weight scale --
-    # multiply by mean(w) to put it on the normalized (mean-weight = 1)
-    # scale that matches survey::regTermTest()'s V0.
-    cov_unsc <- summary(model@fit_)$cov.unscaled * w_mean
+    # V0 block (q x q) from naive model-based covariance. cov.unscaled is on
+    # the scale of the weights the inner glm used; divide by fit_scale for
+    # the raw-weight scale, then multiply by mean(w) to put it on the
+    # normalized (mean-weight = 1) scale that matches
+    # survey::regTermTest()'s V0.
+    cov_unsc <- summary(model@fit_)$cov.unscaled / fit_scale * w_mean
     V0 <- cov_unsc[idx, idx, drop = FALSE]
 
     use_ginv <- FALSE

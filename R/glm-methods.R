@@ -108,6 +108,55 @@ print.survey_glm_fit <- function(x, digits = 4, ...) {
 # 5.2  summary.survey_glm_fit + survey_glm_summary + print.survey_glm_summary
 # ===========================================================================
 
+# ── Internal helper: .glm_dispersion() ───────────────────────────────────────
+#
+# The dispersion summary() reports, as survey's summary() method computes it
+# on the matching survey design (#456), for every family. Both use the
+# Pearson residuals that survey::residuals.svyglm() returns. Those divide the
+# prior weights by the survey weights, so they carry no weight:
+#   r = (y - mu) / sqrt(V(mu))
+# over the rows used in the fit, with w the survey weights.
+#   - summary.svyglm() (Taylor, two-phase, nonprob without replicate
+#     weights): svyvar() of r,
+#     n / (n - 1) * sum(w * (r - rbar)^2) / sum(w),  rbar = sum(w * r) / sum(w)
+#     where n counts the rows with a nonzero weight.
+#   - summary.svrepglm() (replicate, nonprob with replicate weights):
+#     sum(w * r^2) / sum(w), with no centring and no n / (n - 1).
+# The coefficient SEs do not use this value.
+#
+# With NA rows in the model, survey divides the prior weights and the survey
+# weights by means taken before and after it drops those rows, which scales
+# its residuals by the square root of the ratio of the two means. That ratio
+# is an artefact of the order of two steps, and it is not reproduced here.
+#
+# @param object A survey_glm_fit with a non-NULL fit_.
+# @return Numeric(1); for the svyvar() form, NA when fewer than 2 rows
+#   carry weight, as svyvar() returns NA.
+#' @noRd
+.glm_dispersion <- function(object) {
+  fit_ <- object@fit_
+  mu <- fit_$fitted.values
+  r <- (fit_$y - mu) / sqrt(fit_$family$variance(mu))
+  w <- object@weights
+  keep <- w != 0 & !is.na(r)
+  r <- r[keep]
+  w <- w[keep]
+  design <- object@design
+  is_rep <- S7::S7_inherits(design, survey_replicate) ||
+    (S7::S7_inherits(design, survey_nonprob) &&
+      .nonprob_has_repweights(design))
+  if (is_rep) {
+    return(sum(w * r^2) / sum(w))
+  }
+  n <- length(r)
+  if (n < 2L) {
+    return(NA_real_)
+  }
+  rbar <- sum(w * r) / sum(w)
+  n / (n - 1) * sum(w * (r - rbar)^2) / sum(w)
+}
+
+
 #' @exportS3Method
 summary.survey_glm_fit <- function(object, ...) {
   .glm_check_fit_(object, "summary")
@@ -127,8 +176,7 @@ summary.survey_glm_fit <- function(object, ...) {
   )
   rownames(coef_mat) <- names(object@coefficients)
 
-  # Dispersion: from the underlying glm summary (correct for all families)
-  disp <- summary(object@fit_)$dispersion
+  disp <- .glm_dispersion(object)
 
   # Deviance residuals (5-number summary): fivenum of deviance residuals
   # from fit_
@@ -537,10 +585,21 @@ hatvalues.survey_glm_fit <- function(model, ...) {
 # 5.17  logLik.survey_glm_fit
 # ===========================================================================
 
+# survey_glm() is not fitted by maximum likelihood. logLik() returns
+# -deviance / 2 and warns, as survey::logLik.svyglm() does (#456).
 #' @exportS3Method
 logLik.survey_glm_fit <- function(object, ...) {
-  .glm_check_fit_(object, "logLik")
-  stats::logLik(object@fit_, ...)
+  cli::cli_warn(
+    c(
+      "!" = "A {.cls survey_glm_fit} is not fitted by maximum likelihood.",
+      "i" = paste0(
+        "{.fn logLik} returns {.code -deviance / 2}, as ",
+        "{.fn survey::svyglm} does."
+      )
+    ),
+    class = "surveycore_warning_glm_loglik_not_ml"
+  )
+  object@deviance / -2
 }
 
 
