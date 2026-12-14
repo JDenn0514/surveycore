@@ -612,7 +612,7 @@ test_that("CI oracle: confint() bounds match survey::svyglm confint() within 1e-
   )
 }
 
-test_that("survey_glm() calibrated domain SE matches survey::svyglm() at 5 and 45 rows [oracle]", {
+test_that("survey_glm() nonprob domain SE matches svyglm() at 5, 45 rows", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
 
@@ -624,7 +624,7 @@ test_that("survey_glm() calibrated domain SE matches survey::svyglm() at 5 and 4
   }
 })
 
-test_that("survey_glm() calibrated domain SE matches survey::svyglm() with NA rows [oracle]", {
+test_that("survey_glm() nonprob domain SE matches svyglm() with NA rows", {
   skip_if_not_installed("survey")
   # Rows dropped for NA have score 0 and stay in survey's count.
   df <- make_nonprob_domain_frame()
@@ -636,7 +636,7 @@ test_that("survey_glm() calibrated domain SE matches survey::svyglm() with NA ro
   .glm_oracle_check(sc_fit, sv_fit, "domain 45 with NA")
 })
 
-test_that("survey_glm() calibrated full-sample SE is unchanged and matches survey::svyglm() [oracle]", {
+test_that("survey_glm() nonprob full-sample SE matches svyglm()", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
   sc <- as_survey_nonprob(df, weights = wt)
@@ -654,7 +654,7 @@ test_that("survey_glm() calibrated full-sample SE is unchanged and matches surve
   )
 })
 
-test_that("get_t_test(), get_diffs(), get_pairwise() and get_anova() inherit the calibrated domain SE [oracle]", {
+test_that("glm callers inherit the nonprob domain SE from survey_glm()", {
   skip_if_not_installed("survey")
   # All four fit survey_glm(), so a domain must agree with the matching
   # survey analysis on the same subset() design.

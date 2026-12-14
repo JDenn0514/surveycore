@@ -1353,7 +1353,7 @@ test_that("get_covariance() .survey_result$df is Inf for non-calibrated Taylor d
   list(est = est, se = se, ci_low = est - z * se, ci_high = est + z * se)
 }
 
-test_that("get_covariance() calibrated domain SE matches survey::svyvar() at 5 and 45 rows [oracle]", {
+test_that("get_covariance() nonprob domain SE matches svyvar() at 5, 45 rows", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
 
@@ -1392,7 +1392,7 @@ test_that("get_covariance() calibrated domain SE matches survey::svyvar() at 5 a
   }
 })
 
-test_that("get_covariance() calibrated grouped SEs match survey::svyvar() per group [oracle]", {
+test_that("get_covariance() nonprob grouped SEs match svyvar() per group", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
 
@@ -1433,7 +1433,7 @@ test_that("get_covariance() calibrated grouped SEs match survey::svyvar() per gr
   }
 })
 
-test_that("get_covariance() calibrated full-sample SE is unchanged and matches survey::svyvar() [oracle]", {
+test_that("get_covariance() nonprob full-sample SE matches svyvar()", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
   sc <- as_survey_nonprob(df, weights = wt)

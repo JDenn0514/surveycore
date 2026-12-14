@@ -1885,7 +1885,7 @@ test_that("get_corr() wide format has NULL .survey_result attribute", {
   )
 }
 
-test_that("get_corr() calibrated domain SE matches survey's delta-method SE at 5 and 45 rows [oracle]", {
+test_that("get_corr() nonprob domain SE matches survey at 5, 45 rows", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
 
@@ -1924,7 +1924,7 @@ test_that("get_corr() calibrated domain SE matches survey's delta-method SE at 5
   }
 })
 
-test_that("get_corr() calibrated grouped SEs match survey's delta-method SE per group [oracle]", {
+test_that("get_corr() nonprob grouped SEs match survey per group", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
 
@@ -1965,7 +1965,7 @@ test_that("get_corr() calibrated grouped SEs match survey's delta-method SE per 
   }
 })
 
-test_that("get_corr() calibrated full-sample SE is unchanged and matches survey's delta-method SE [oracle]", {
+test_that("get_corr() nonprob full-sample SE matches survey", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
   sc <- as_survey_nonprob(df, weights = wt)

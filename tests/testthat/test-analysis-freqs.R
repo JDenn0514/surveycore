@@ -2345,7 +2345,7 @@ test_that("get_freqs() .survey_result$df is Inf for non-calibrated Taylor design
 # high, far outside the 1e-8 tolerance.
 # ---------------------------------------------------------------------------
 
-test_that("get_freqs() calibrated domain SE matches survey::svymean() at 5 and 45 rows [oracle]", {
+test_that("get_freqs() nonprob domain SE matches svymean() at 5, 45 rows", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
 
@@ -2391,7 +2391,7 @@ test_that("get_freqs() calibrated domain SE matches survey::svymean() at 5 and 4
   }
 })
 
-test_that("get_freqs() calibrated grouped SEs match survey::svymean() per group [oracle]", {
+test_that("get_freqs() nonprob grouped SEs match svymean() per group", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
 
@@ -2436,7 +2436,7 @@ test_that("get_freqs() calibrated grouped SEs match survey::svymean() per group 
   }
 })
 
-test_that("get_freqs() calibrated one-row domain gives se 0, as survey::svymean() does [oracle]", {
+test_that("get_freqs() nonprob one-row domain has se 0, as svymean()", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
   pair <- make_nonprob_domain_pair(df, 1L)
@@ -2458,7 +2458,7 @@ test_that("get_freqs() calibrated one-row domain gives se 0, as survey::svymean(
   expect_identical(sc_est$deff[[i]], NA_real_)
 })
 
-test_that("get_freqs() calibrated full-sample SE is unchanged and matches survey::svymean() [oracle]", {
+test_that("get_freqs() nonprob full-sample SE matches svymean()", {
   skip_if_not_installed("survey")
   # No domain: the full-sample and domain counts are the same number, so this
   # block holds under either factor. It fails only if the whole-sample path

@@ -906,7 +906,7 @@ test_that("get_variance() CI bounds are NOT clamped at zero (may be negative)", 
 # survey::svyvar() does on a subset() design.
 # ---------------------------------------------------------------------------
 
-test_that("get_variance() calibrated domain SE matches survey::svyvar() at 5 and 45 rows [oracle]", {
+test_that("get_variance() nonprob domain SE matches svyvar() at 5, 45 rows", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
 
@@ -948,7 +948,7 @@ test_that("get_variance() calibrated domain SE matches survey::svyvar() at 5 and
   }
 })
 
-test_that("get_variance() calibrated grouped SEs match survey::svyvar() per group [oracle]", {
+test_that("get_variance() nonprob grouped SEs match svyvar() per group", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
 
@@ -990,7 +990,7 @@ test_that("get_variance() calibrated grouped SEs match survey::svyvar() per grou
   }
 })
 
-test_that("get_variance() calibrated domain SE counts NA rows in n, as survey::svyvar() does [oracle]", {
+test_that("get_variance() nonprob domain SE counts NA rows, as svyvar()", {
   skip_if_not_installed("survey")
   # survey keeps every row of the design in the count, including rows that
   # na.rm drops from the estimate.
@@ -1014,7 +1014,7 @@ test_that("get_variance() calibrated domain SE counts NA rows in n, as survey::s
   )
 })
 
-test_that("get_variance() calibrated full-sample SE is unchanged and matches survey::svyvar() [oracle]", {
+test_that("get_variance() nonprob full-sample SE matches svyvar()", {
   skip_if_not_installed("survey")
   df <- make_nonprob_domain_frame()
   sc <- as_survey_nonprob(df, weights = wt)
