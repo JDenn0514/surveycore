@@ -237,7 +237,10 @@ test_that("get_means() group= with multiple group vars produces correct row coun
   )
   d <- as_survey(df, ids = psu, weights = wt)
 
-  result <- get_means(d, y, group = c(g1, g2))
+  expect_warning(
+    result <- get_means(d, y, group = c(g1, g2)),
+    class = "surveycore_warning_small_cell"
+  )
 
   # 2 levels of g1 × 2 levels of g2 = 4 rows
   expect_equal(nrow(result), 4L)
@@ -265,7 +268,10 @@ test_that("get_means() na.rm = TRUE excludes NAs from computation", {
 test_that("get_means() na.rm = FALSE returns NA when any x is NA", {
   df <- data.frame(y = c(1.0, 2.0, NA_real_), w = rep(1, 3))
   d <- as_survey(df, weights = w)
-  result <- get_means(d, y, variance = NULL, na.rm = FALSE)
+  expect_warning(
+    result <- get_means(d, y, variance = NULL, na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(is.na(result$mean[[1L]]))
 })
 
@@ -372,7 +378,10 @@ test_that("get_means() errors for invalid conf_level", {
 test_that("get_means() n column equals unweighted count of non-NA observations", {
   df <- data.frame(y = c(1:8, NA_real_, NA_real_), w = rep(1, 10))
   d <- as_survey(df, weights = w)
-  result <- get_means(d, y, variance = NULL, na.rm = TRUE)
+  expect_warning(
+    result <- get_means(d, y, variance = NULL, na.rm = TRUE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_equal(result$n[[1L]], 8L)
 })
 
@@ -391,15 +400,18 @@ test_that("get_means() domain SE is not smaller than physical subset SE (Taylor)
   result_domain <- get_means(d, y1, variance = "se", group = strata)
   se_domain <- result_domain$se[[1L]]
 
-  # Physical subset
+  # Physical subset: it holds one stratum, so the constructor warns.
   strata_levels <- sort(unique(df$strata))
   df_sub <- df[df$strata == strata_levels[[1L]], ]
-  d_sub <- as_survey(
-    df_sub,
-    ids = psu,
-    weights = wt,
-    strata = strata,
-    nest = TRUE
+  expect_warning(
+    d_sub <- as_survey(
+      df_sub,
+      ids = psu,
+      weights = wt,
+      strata = strata,
+      nest = TRUE
+    ),
+    class = "surveycore_warning_single_stratum"
   )
   result_sub <- get_means(d_sub, y1, variance = "se")
   se_sub <- result_sub$se[[1L]]
@@ -574,7 +586,10 @@ test_that("get_means() group column name is always raw variable name (not label)
   d <- as_survey(df, weights = w)
   d <- set_var_label(d, grp = "Group variable")
 
-  result <- get_means(d, y, group = grp, variance = NULL, label_vars = TRUE)
+  expect_warning(
+    result <- get_means(d, y, group = grp, variance = NULL, label_vars = TRUE),
+    class = "surveycore_warning_small_cell"
+  )
   # Column is named "grp", not "Group variable"
   expect_true("grp" %in% names(result))
   expect_false("Group variable" %in% names(result))
@@ -698,7 +713,10 @@ test_that("get_means() NA group row has finite mean estimate", {
 
 test_that("get_means() handles NA in first of two group vars (na.rm = FALSE)", {
   d <- make_na_group_design() # grp has NAs; grp2 has none
-  r <- get_means(d, y1, group = c(grp, grp2), na.rm = FALSE)
+  expect_warning(
+    r <- get_means(d, y1, group = c(grp, grp2), na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(any(is.na(r$grp) & !is.na(r$grp2)))
 })
 
@@ -717,7 +735,10 @@ test_that("get_means() handles NA in second of two group vars (na.rm = FALSE)", 
     fpc = fpc,
     nest = TRUE
   )
-  r <- get_means(d, y1, group = c(grp, grp2), na.rm = FALSE)
+  expect_warning(
+    r <- get_means(d, y1, group = c(grp, grp2), na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(any(!is.na(r$grp) & is.na(r$grp2)))
 })
 
@@ -1111,7 +1132,10 @@ test_that("get_means() SRS design n_d=1 domain returns se = 0 (Taylor: centered 
   df <- data.frame(y = rnorm(n), w = rep(1, n))
   sc <- as_survey(df, weights = w)
   sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- seq_len(n) == 1L
-  result <- get_means(sc, y, variance = "se")
+  expect_warning(
+    result <- get_means(sc, y, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   expect_equal(result$n[[1L]], 1L)
   # With n_d=1 the single observation equals the domain mean, so the centered
 
@@ -1185,7 +1209,10 @@ test_that("get_means() calibrated one-row domain gives se 0, deff NA (#265)", {
   df <- data.frame(y = rnorm(20), w = runif(20, 0.5, 2))
   sc <- as_survey_nonprob(df, weights = w)
   sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- seq_len(20L) == 1L
-  result <- get_means(sc, y, variance = c("se", "deff"))
+  expect_warning(
+    result <- get_means(sc, y, variance = c("se", "deff")),
+    class = "surveycore_warning_small_cell"
+  )
   # One row equals the domain mean, so its centered influence is exactly 0.
   expect_equal(result$mean[[1L]], df$y[[1L]], tolerance = 1e-10)
   expect_equal(result$se[[1L]], 0, tolerance = 1e-8)
@@ -1198,7 +1225,10 @@ test_that("get_means() taylor single-row domain hits se_srs=0 branch in .taylor_
   df <- make_survey_data(n = 50, n_psu = 10, n_strata = 2, seed = 604)
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
   sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- seq_len(50L) == 1L
-  result <- get_means(sc, y1, variance = "se")
+  expect_warning(
+    result <- get_means(sc, y1, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(is.finite(result$mean[[1L]]) || is.na(result$mean[[1L]]))
 })
 
@@ -1219,7 +1249,10 @@ test_that("get_means() replicate single-row domain hits se_srs=0 branch in .repl
     type = "BRR"
   )
   sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- seq_len(60L) == 1L
-  result <- get_means(sc, y1, variance = "se")
+  expect_warning(
+    result <- get_means(sc, y1, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(is.finite(result$mean[[1L]]) || is.na(result$mean[[1L]]))
 })
 

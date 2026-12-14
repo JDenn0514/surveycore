@@ -431,7 +431,10 @@ test_that("get_ratios() domain + group combination works", {
   )
   d_domain <- surveytidy::filter(d_full, group == "A")
 
-  result <- get_ratios(d_domain, y1, y2, group = strata)
+  expect_warning(
+    result <- get_ratios(d_domain, y1, y2, group = strata),
+    class = "surveycore_warning_small_cell"
+  )
   test_result_invariants(result, "survey_ratios")
   expect_gte(nrow(result), 1L)
   expect_true("strata" %in% names(result))
@@ -909,13 +912,16 @@ test_that("get_ratios() NA group row has finite ratio estimate", {
 
 test_that("get_ratios() handles NA in first of two group vars (na.rm = FALSE)", {
   d <- make_na_group_design() # grp has NAs; grp2 has none
-  r <- get_ratios(
-    d,
-    y1,
-    y2,
-    group = c(grp, grp2),
-    na.rm = FALSE,
-    label_values = FALSE
+  expect_warning(
+    r <- get_ratios(
+      d,
+      y1,
+      y2,
+      group = c(grp, grp2),
+      na.rm = FALSE,
+      label_values = FALSE
+    ),
+    class = "surveycore_warning_small_cell"
   )
   expect_true(any(is.na(r$grp) & !is.na(r$grp2)))
 })
@@ -935,13 +941,16 @@ test_that("get_ratios() handles NA in second of two group vars (na.rm = FALSE)",
     fpc = fpc,
     nest = TRUE
   )
-  r <- get_ratios(
-    d,
-    y1,
-    y2,
-    group = c(grp, grp2),
-    na.rm = FALSE,
-    label_values = FALSE
+  expect_warning(
+    r <- get_ratios(
+      d,
+      y1,
+      y2,
+      group = c(grp, grp2),
+      na.rm = FALSE,
+      label_values = FALSE
+    ),
+    class = "surveycore_warning_small_cell"
   )
   expect_true(any(!is.na(r$grp) & is.na(r$grp2)))
 })

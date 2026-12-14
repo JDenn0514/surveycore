@@ -1120,7 +1120,10 @@ test_that("get_quantiles() NA group row has finite estimate", {
 
 test_that("get_quantiles() handles NA in first of two group vars (na.rm = FALSE)", {
   d <- make_na_group_design() # grp has NAs; grp2 has none
-  r <- get_quantiles(d, y1, probs = 0.5, group = c(grp, grp2), na.rm = FALSE)
+  expect_warning(
+    r <- get_quantiles(d, y1, probs = 0.5, group = c(grp, grp2), na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(any(is.na(r$grp) & !is.na(r$grp2)))
 })
 
@@ -1139,7 +1142,10 @@ test_that("get_quantiles() handles NA in second of two group vars (na.rm = FALSE
     fpc = fpc,
     nest = TRUE
   )
-  r <- get_quantiles(d, y1, probs = 0.5, group = c(grp, grp2), na.rm = FALSE)
+  expect_warning(
+    r <- get_quantiles(d, y1, probs = 0.5, group = c(grp, grp2), na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(any(!is.na(r$grp) & is.na(r$grp2)))
 })
 

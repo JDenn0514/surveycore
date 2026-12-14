@@ -1091,12 +1091,15 @@ test_that("get_corr() NA group row has finite r estimate", {
 
 test_that("get_corr() handles NA in first of two group vars (na.rm = FALSE)", {
   d <- make_na_group_design() # grp has NAs; grp2 has none
-  r <- get_corr(
-    d,
-    x = c(y1, y2),
-    group = c(grp, grp2),
-    na.rm = FALSE,
-    label_values = FALSE
+  expect_warning(
+    r <- get_corr(
+      d,
+      x = c(y1, y2),
+      group = c(grp, grp2),
+      na.rm = FALSE,
+      label_values = FALSE
+    ),
+    class = "surveycore_warning_small_cell"
   )
   expect_true(any(is.na(r$grp) & !is.na(r$grp2)))
 })
@@ -1116,12 +1119,15 @@ test_that("get_corr() handles NA in second of two group vars (na.rm = FALSE)", {
     fpc = fpc,
     nest = TRUE
   )
-  r <- get_corr(
-    d,
-    x = c(y1, y2),
-    group = c(grp, grp2),
-    na.rm = FALSE,
-    label_values = FALSE
+  expect_warning(
+    r <- get_corr(
+      d,
+      x = c(y1, y2),
+      group = c(grp, grp2),
+      na.rm = FALSE,
+      label_values = FALSE
+    ),
+    class = "surveycore_warning_small_cell"
   )
   expect_true(any(!is.na(r$grp) & is.na(r$grp2)))
 })
@@ -1515,7 +1521,10 @@ test_that("get_corr() returns NA t-stat/p-val when n < 3 in domain", {
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
   # Keep only 2 rows in domain via domain column
   sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- seq_len(nrow(df)) <= 2L
-  result <- get_corr(sc, x = c(y1, y2), variance = "se")
+  expect_warning(
+    result <- get_corr(sc, x = c(y1, y2), variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   # With n=2 (nn < 3), statistic and p_value must be NA
   expect_true(is.na(result$statistic[[1L]]))
   expect_true(is.na(result$p_value[[1L]]))
