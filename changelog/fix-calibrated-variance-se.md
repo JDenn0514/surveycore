@@ -85,3 +85,20 @@ not change (#449).
 ## Not changed
 
 `survey_glm()` has the same gap (#453). It is fixed separately.
+
+A calibrated design whose rows were physically removed (`subset()`,
+`dplyr::slice()`) keeps a full-length `@calibration`. `get_means()` and
+`get_totals()` already refused it with
+`surveycore_error_caldata_projection_dimension_mismatch`. The three
+functions here now refuse it with the same error. Before, they returned the
+unprojected SE, which this change shows is wrong. `survey` keeps every row
+on `subset()` and gives the domain answer. Making a physical subset of a
+calibrated design work is a separate change.
+
+## Review
+
+One review pass ran on the first commit. It found no SE that differs from
+`svyvar()` across `NA` and `Inf` values, `na.rm = FALSE`, domains of 0, 1
+and 2 rows, single-level groups, two calibration elements, an FPC, every
+`survey.lonely.psu` option and 40 grouped variables. It reported the
+row-drop refusal above, which is accepted as recorded.
