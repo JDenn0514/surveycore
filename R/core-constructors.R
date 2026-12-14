@@ -1506,7 +1506,10 @@ as_survey_replicate <- function(
 #'   probability column (a single column, values in (0, 1]). Optional.
 #' @param fpc2 <[`tidy-select`][tidyselect::language]> Phase 2 finite
 #'   population correction column (a single column; more than one is an
-#'   error, as Phase 2 has one sampling stage). Optional.
+#'   error, as Phase 2 has one sampling stage). Optional. Give either the
+#'   Phase 2 population size of each stratum or its sampling fraction. As in
+#'   `survey`, a column whose Phase 2 values are all at most 1 is read as
+#'   sampling fractions, and any other column as population sizes.
 #' @param subset <[`tidy-select`][tidyselect::language]> Single logical column
 #'   in `phase1@data`. `TRUE` = row selected into Phase 2;
 #'   `FALSE` = Phase 1 only. Required. Must contain both `TRUE` and `FALSE`

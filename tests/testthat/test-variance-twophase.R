@@ -1119,6 +1119,93 @@ test_that("get_totals() approx method with an unclustered weighted phase 1 on a 
 })
 
 # ---------------------------------------------------------------------------
+# approx with fpc2 as population sizes or sampling fractions (issue #466)
+# ---------------------------------------------------------------------------
+# survey::as.fpc() reads an fpc column whose values are all <= 1 as sampling
+# fractions, so the two forms describe the same design and give the same SE.
+# strata2 = strata, so no phase 1 PSU spans two strata2 strata and survey is
+# a valid oracle (issue #341). Both columns are built from the data; no
+# number surveycore computed reaches survey.
+
+approx_oracle_fpc2 <- function(fpc2_col, method = "approx") {
+  df <- full_oracle_data()
+  df$N2 <- as.numeric(stats::ave(df$subset, df$strata, FUN = length))
+  df$frac2 <- as.numeric(stats::ave(df$subset, df$strata, FUN = sum)) / df$N2
+  sc <- as_survey_twophase(
+    as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE),
+    strata2 = strata,
+    fpc2 = tidyselect::all_of(fpc2_col),
+    subset = subset,
+    method = method
+  )
+  sv <- survey::twophase(
+    id = list(~psu, ~1),
+    strata = list(~strata, ~strata),
+    weights = list(~wt, NULL),
+    fpc = list(NULL, stats::reformulate(fpc2_col)),
+    data = df,
+    subset = ~subset,
+    method = method
+  )
+  list(sc = sc, sv = sv)
+}
+
+# Means and totals, on the whole sample and on the domain group == "A"
+expect_approx_fpc2_oracle <- function(designs) {
+  expect_full_mean_oracle(designs)
+  expect_full_total_oracle(designs)
+  domain <- approx_oracle_domain(designs)
+  expect_approx_domain_mean_oracle(domain)
+  expect_approx_domain_total_oracle(domain)
+}
+
+test_that("approx SE with fpc2 as population sizes matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  expect_approx_fpc2_oracle(approx_oracle_fpc2("N2"))
+})
+
+test_that("approx SE with fpc2 as sampling fractions matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  expect_approx_fpc2_oracle(approx_oracle_fpc2("frac2"))
+})
+
+test_that("simple SE with fpc2 as sampling fractions matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  expect_approx_fpc2_oracle(approx_oracle_fpc2("frac2", method = "simple"))
+})
+
+test_that("approx SE is the same for fpc2 as population sizes or fractions", {
+  skip_if_not_installed("survey")
+  se_for <- function(fpc2_col) {
+    d <- approx_oracle_fpc2(fpc2_col)$sc
+    c(
+      mean = get_means(d, y1, variance = "se")$se,
+      total = get_totals(d, y1, variance = "se")$se
+    )
+  }
+  expect_equal(se_for("frac2"), se_for("N2"), tolerance = 1e-10)
+})
+
+# A row whose strata2 is NA has a Phase 2 sample size of 0, so a probability
+# derived as n / (n / f) would be 0 / 0. The fraction itself is the
+# probability, on every Phase 2 row.
+test_that("fpc2 fractions are the phase 2 probabilities with an NA strata2", {
+  df <- full_oracle_data()
+  df$frac2 <- as.numeric(stats::ave(df$subset, df$strata, FUN = mean))
+  df$s2 <- df$strata
+  df$s2[which(df$subset)[[1L]]] <- NA
+  d <- as_survey_twophase(
+    as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE),
+    strata2 = s2,
+    fpc2 = frac2,
+    subset = subset,
+    method = "approx"
+  )
+  pi2 <- surveycore:::.compute_phase2_probs(d, df$subset)
+  expect_identical(pi2[df$subset], df$frac2[df$subset])
+})
+
+# ---------------------------------------------------------------------------
 # approx with strata2 cutting across phase 1 PSUs (issue #341)
 # ---------------------------------------------------------------------------
 # Every phase 1 PSU is split across two strata2 strata, so a PSU's rows carry
