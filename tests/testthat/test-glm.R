@@ -265,6 +265,46 @@ test_that("survey_glm() errors for singular model matrix (P2-9)", {
   expect_snapshot(error = TRUE, survey_glm(d, y1 ~ y2 + y2b))
 })
 
+# Issue #461: a factor predictor with one level
+test_that("survey_glm() refuses a factor predictor with one level", {
+  df <- make_survey_data(n = 100L, seed = 1L)
+  df$g_single <- "only"
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  expect_error(
+    survey_glm(d, y1 ~ g_single),
+    class = "surveycore_error_predictor_one_level"
+  )
+  expect_snapshot(error = TRUE, survey_glm(d, y1 ~ g_single + y2))
+})
+
+test_that("survey_glm() refuses a factor with one level inside the domain", {
+  df <- make_survey_data(n = 100L, seed = 1L)
+  df$g2 <- factor(ifelse(df$y2 > 0, "hi", "lo"))
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  d@data[[SURVEYCORE_DOMAIN_COL]] <- df$g2 == "hi"
+  expect_error(
+    survey_glm(d, y1 ~ g2),
+    class = "surveycore_error_predictor_one_level"
+  )
+  # A factor() call in the formula is checked too.
+  d@data$g3 <- as.character(df$g2)
+  expect_error(
+    survey_glm(d, y1 ~ factor(g3)),
+    class = "surveycore_error_predictor_one_level"
+  )
+})
+
+test_that("survey_glm() counts predictor levels after na.action drops rows", {
+  df <- make_survey_data(n = 100L, seed = 1L)
+  df$g2 <- factor(ifelse(seq_len(nrow(df)) <= 50L, "a", "b"))
+  df$y1[df$g2 == "b"] <- NA
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  expect_error(
+    survey_glm(d, y1 ~ g2),
+    class = "surveycore_error_predictor_one_level"
+  )
+})
+
 # Row 11 (P2-11): NA weights
 test_that("survey_glm() errors when weight column has NA (P2-11)", {
   # as_survey() refuses an NA weight (issue #413), so the NA is written after

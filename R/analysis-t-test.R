@@ -306,6 +306,24 @@ get_t_test <- function(
       }
     }
 
+    # A by with one active level, such as a one-row domain, has no second
+    # group to compare (#461).
+    if (length(active_levels_here) < 2L) {
+      n_active <- length(active_levels_here)
+      msg_x <- paste0(
+        "{.arg by} ({.field {by_name}}) must have at least 2 active ",
+        "groups, not {n_active}."
+      )
+      if (!is.null(group_vals)) {
+        gv_str <- paste(group_vars, group_vals, sep = " = ", collapse = ", ")
+        msg_x <- paste0("In group stratum {.val {gv_str}}, ", msg_x)
+      }
+      cli::cli_abort(
+        c("x" = msg_x),
+        class = "surveycore_error_by_one_level"
+      )
+    }
+
     # Step 9c: Fit survey_glm with domain mask
     # Restrict by-factor to only the active levels (those present in domain
     # rows) so model.matrix produces exactly 2 columns. This is necessary when
