@@ -164,3 +164,12 @@
       i Comparison mode requires one model's terms to be a strict superset of the other's.
       v Use `get_anova(model)` for sequential term tests, or fit one of the models with additional terms.
 
+# an error from a refit keeps its message under get_anova()
+
+    Code
+      get_anova(fit)
+    Condition
+      Error in `get_anova()`:
+      x Replicate weight column repwt_2 has 1 non-finite value.
+      i Replicate weights must be finite: no NA, NaN, Inf or -Inf.
+

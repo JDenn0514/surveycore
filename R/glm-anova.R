@@ -22,8 +22,9 @@
 # -- .refit_drop_terms() -------------------------------------------------------
 
 # Drop `drop_terms` from `model@formula` and call `survey_glm()` on the
-# original design. See spec sec. V.3.
-.refit_drop_terms <- function(model, drop_terms) {
+# original design. See spec sec. V.3. `call` is the user's get_anova() call:
+# an error from the refit names it, not survey_glm() (#412).
+.refit_drop_terms <- function(model, drop_terms, call) {
   drop_rhs <- paste(drop_terms, collapse = " - ")
   new_formula <- stats::update.formula(
     model@formula,
@@ -51,12 +52,15 @@
 
   # The refit uses the full fit's own design object, so both fits share one
   # domain column.
-  survey_glm(
-    design = model@design,
-    formula = new_formula,
-    family = family_obj,
-    na.action = na_action,
-    quiet = TRUE
+  .with_error_call(
+    survey_glm(
+      design = model@design,
+      formula = new_formula,
+      family = family_obj,
+      na.action = na_action,
+      quiet = TRUE
+    ),
+    call = call
   )
 }
 
@@ -87,7 +91,8 @@
   null = NULL,
   ddf = NULL,
   reduced = NULL,
-  tolerance = sqrt(.Machine$double.eps)
+  tolerance = sqrt(.Machine$double.eps),
+  call
 ) {
   term_labels <- attr(stats::terms(model@formula), "term.labels")
   assign <- model@term_assign
@@ -181,7 +186,7 @@
   } else {
     # LRT -- refit reduced model if not supplied.
     if (is.null(reduced)) {
-      reduced <- .refit_drop_terms(model, test_terms)
+      reduced <- .refit_drop_terms(model, test_terms, call = call)
     }
 
     # n-invariance check: row identifiers must match between full and reduced.
@@ -384,7 +389,7 @@
 # -- .anova_sequential() -------------------------------------------------------
 
 # Right-to-left drop each term in `model`. See spec sec. 3.4 / sec. V.2.
-.anova_sequential <- function(model, method, test, null, tolerance) {
+.anova_sequential <- function(model, method, test, null, tolerance, call) {
   tt <- attr(stats::terms(model@formula), "term.labels")
   nt <- length(tt)
   if (nt < 1L) {
@@ -408,7 +413,8 @@
       method = method,
       test = test,
       null = null,
-      tolerance = tolerance
+      tolerance = tolerance,
+      call = call
     )
     # restore the "pretty" label (single term, not multi-term composition)
     row$term <- this_term
@@ -416,12 +422,12 @@
 
     if (i > 1L && identical(method, "LRT")) {
       # Drop this term and continue loop with reduced as current
-      current <- .refit_drop_terms(current, this_term)
+      current <- .refit_drop_terms(current, this_term, call = call)
     } else if (i > 1L) {
       # Wald path: we still need a `current` with one fewer term, but since
       # Wald tests are computed from @coefficients / @vcov (indexed via
       # @term_assign), we refit to keep the sequential chain consistent.
-      current <- .refit_drop_terms(current, this_term)
+      current <- .refit_drop_terms(current, this_term, call = call)
     }
   }
   # Output in formula order (leftmost first).
@@ -432,7 +438,15 @@
 # -- .anova_compare() ----------------------------------------------------------
 
 # Nested-comparison path. See spec sec. 3.5 / sec. V.4.
-.anova_compare <- function(model, model2, method, test, null, tolerance) {
+.anova_compare <- function(
+  model,
+  model2,
+  method,
+  test,
+  null,
+  tolerance,
+  call
+) {
   t1 <- attr(stats::terms(model@formula), "term.labels")
   t2 <- attr(stats::terms(model2@formula), "term.labels")
 
@@ -542,7 +556,8 @@
     null = null,
     ddf = ddf,
     reduced = reduced,
-    tolerance = tolerance
+    tolerance = tolerance,
+    call = call
   )
   # Compose comparison-mode term label: "added | base"
   base_str <- paste(reduced_terms, collapse = " + ")
@@ -766,7 +781,8 @@
       method = method,
       test = test,
       null = null,
-      tolerance = tolerance
+      tolerance = tolerance,
+      call = cl
     )
   } else {
     rows <- .anova_compare(
@@ -775,7 +791,8 @@
       method = method,
       test = test,
       null = null,
-      tolerance = tolerance
+      tolerance = tolerance,
+      call = cl
     )
   }
 
