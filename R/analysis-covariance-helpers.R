@@ -239,6 +239,7 @@
   # Influence function of the weighted mean of the score:
   #   u_i = w_i * a_i * (score_i - c_hat) / W   (out-of-domain rows = 0)
   u <- w * active_num * (score - c_hat) / W
+  u <- .project_finite_influence(matrix(u, ncol = 1L), design)[, 1L]
 
   se_srs <- .se_srs_cov(c_hat, sc$var_x, sc$var_y, n_d)
 

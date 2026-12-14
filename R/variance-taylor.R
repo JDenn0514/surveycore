@@ -443,6 +443,7 @@
 
   infl_mat <- cbind(infl_a, infl_b, infl_c)
   colnames(infl_mat) <- c("a", "b", "c")
+  infl_mat <- .project_finite_influence(infl_mat, design)
   sigma <- .svy_recvar(
     infl_mat,
     mats$clusters_mat,

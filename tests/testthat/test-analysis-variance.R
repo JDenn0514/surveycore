@@ -1071,3 +1071,50 @@ test_that("get_variance() nonprob full-sample SE matches svyvar()", {
   )
   expect_equal(sc_est$se[[1L]], 10.67308649249, tolerance = 1e-8)
 })
+
+# ---------------------------------------------------------------------------
+# Oracle — calibrated Taylor designs (issue #449)
+#
+# svyvar() on a calibrate() or postStratify() design is svymean() of the
+# squared-deviation score, so its SE projects the score's influence on the
+# calibration variables. get_variance() projects the same influence.
+# ---------------------------------------------------------------------------
+
+test_that("get_variance() calibrated SE matches svyvar() [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_calibrated_frame()
+  for (kind in c("linear", "poststrat", "raking")) {
+    subs <- calibrated_subsets(make_calibrated_pair(df, kind))
+    for (nm in names(subs)) {
+      s <- subs[[nm]]
+      sc_est <- calibrated_result(s, get_variance, y1, variance = c("se", "ci"))
+      sv_est <- survey::svyvar(~y1, s$sv)
+      ci <- stats::confint(sv_est)
+      lbl <- paste0(kind, ", ", nm)
+      expect_equal(
+        sc_est$variance[[1L]],
+        as.numeric(stats::coef(sv_est)),
+        tolerance = 1e-10,
+        label = paste("variance,", lbl)
+      )
+      expect_equal(
+        sc_est$se[[1L]],
+        as.numeric(survey::SE(sv_est)),
+        tolerance = 1e-8,
+        label = paste("se,", lbl)
+      )
+      expect_equal(
+        sc_est$ci_low[[1L]],
+        ci[[1L]],
+        tolerance = 1e-6,
+        label = paste("ci_low,", lbl)
+      )
+      expect_equal(
+        sc_est$ci_high[[1L]],
+        ci[[2L]],
+        tolerance = 1e-6,
+        label = paste("ci_high,", lbl)
+      )
+    }
+  }
+})

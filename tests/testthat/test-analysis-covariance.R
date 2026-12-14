@@ -1450,3 +1450,56 @@ test_that("get_covariance() nonprob full-sample SE matches svyvar()", {
   expect_equal(sc_est$se[[1L]], o$se, tolerance = 1e-8)
   expect_equal(sc_est$se[[1L]], 0.95846139293, tolerance = 1e-8)
 })
+
+# ---------------------------------------------------------------------------
+# Oracle — calibrated Taylor designs (issue #449)
+#
+# The covariance is element 2 of the 2 x 2 svyvar() result. svyvar() projects
+# its influence on the calibration variables, and so does get_covariance().
+# ---------------------------------------------------------------------------
+
+test_that("get_covariance() calibrated SE matches svyvar() [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_calibrated_frame()
+  for (kind in c("linear", "poststrat", "raking")) {
+    subs <- calibrated_subsets(make_calibrated_pair(df, kind))
+    for (nm in names(subs)) {
+      s <- subs[[nm]]
+      sc_est <- calibrated_result(
+        s,
+        get_covariance,
+        c(y1, y2),
+        variance = c("se", "ci")
+      )
+      sv_est <- survey::svyvar(~ y1 + y2, s$sv)
+      est <- as.numeric(stats::coef(sv_est))[[2L]]
+      se <- sqrt(diag(stats::vcov(sv_est)))[[2L]]
+      z <- stats::qnorm(0.975)
+      lbl <- paste0(kind, ", ", nm)
+      expect_equal(
+        sc_est$covariance[[1L]],
+        est,
+        tolerance = 1e-10,
+        label = paste("covariance,", lbl)
+      )
+      expect_equal(
+        sc_est$se[[1L]],
+        se,
+        tolerance = 1e-8,
+        label = paste("se,", lbl)
+      )
+      expect_equal(
+        sc_est$ci_low[[1L]],
+        est - z * se,
+        tolerance = 1e-6,
+        label = paste("ci_low,", lbl)
+      )
+      expect_equal(
+        sc_est$ci_high[[1L]],
+        est + z * se,
+        tolerance = 1e-6,
+        label = paste("ci_high,", lbl)
+      )
+    }
+  }
+})
