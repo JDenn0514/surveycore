@@ -22,9 +22,9 @@ Returns \code{character(0)} (named, zero-length) when all specified variables
 are missing from \code{x}.
 }
 \description{
-Returns the direction-of-improvement (\code{"better"} or \code{"worse"}) for one or
-more variables in a survey design object or data frame. Variables with no
-direction set return \code{NA_character_}.
+Returns the direction-of-improvement (\code{"better"}, \code{"worse"} or
+\code{"neutral"}) for one or more variables in a survey design object or data
+frame. Variables with no direction set return \code{NA_character_}.
 }
 \examples{
 d <- as_survey(

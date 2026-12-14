@@ -990,6 +990,17 @@ test_that("get_diffs() show_favorability + pval_adj: classification uses adjuste
 
 # ── Edge cases ────────────────────────────────────────────────────────────────
 
+test_that("get_diffs() sets both favorability columns FALSE for neutral", {
+  d <- .make_fav_design()
+  d <- set_higher_is(d, dv = "neutral")
+  result <- get_diffs(d, dv, treats, show_favorability = TRUE)
+  a_row <- result[result$treats == "A", ]
+  expect_true(a_row$p_value < 0.05)
+  expect_false(a_row$favorable)
+  expect_false(a_row$backlash)
+  expect_identical(attr(result, ".meta")$x[["dv"]]$higher_is, "neutral")
+})
+
 test_that("get_diffs() show_favorability + no higher_is set: both columns all FALSE, no warning", {
   d <- .make_fav_design()
   # Deliberately do NOT call set_higher_is()

@@ -1014,6 +1014,14 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 }
 
 
+# ── Internal: higher_is values ────────────────────────────────────────────────
+#
+# The three values a higher_is entry may hold. "neutral" marks an ordinal item
+# whose higher values have no valence (issue #387). Read by the
+# survey_metadata validator (R/core-classes.R) and by set_higher_is()
+# (R/core-metadata.R), so it lives here per the 2+-files rule.
+.higher_is_values <- c("better", "worse", "neutral")
+
 # ── Internal: dataset-level metadata ──────────────────────────────────────────
 #
 # The dataset metadata key vocabulary is CLOSED: exactly these six keys are

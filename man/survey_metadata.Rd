@@ -50,9 +50,11 @@ vectors of missing-value codes
 that are select-all-that-apply (SATA). Only variables explicitly marked
 as SATA appear in this list — absence means the variable is not SATA.}
 
-\item{higher_is}{A named list mapping variable names to \code{"better"} or
-\code{"worse"}, indicating the direction of improvement for that variable.
-Absent keys mean the direction is unset. Use \code{\link[=set_higher_is]{set_higher_is()}} and
+\item{higher_is}{A named list mapping variable names to \code{"better"},
+\code{"worse"} or \code{"neutral"}, indicating the direction of improvement for
+that variable. \code{"neutral"} marks an ordinal item whose higher values are
+neither better nor worse. Absent keys mean the direction is unset. Any
+other value is an error. Use \code{\link[=set_higher_is]{set_higher_is()}} and
 \code{\link[=extract_higher_is]{extract_higher_is()}} to access this property.}
 
 \item{reverse_coded}{A named list mapping variable names to \code{TRUE} for

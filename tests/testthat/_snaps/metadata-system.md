@@ -658,18 +658,18 @@
 # set_higher_is() errors for invalid direction (Conv 1)
 
     Code
-      set_higher_is(d, bpxsy1 = "neutral")
+      set_higher_is(d, bpxsy1 = "up")
     Condition
       Error:
-      x `direction` must be "\"better\"" or "\"worse\"" (or `NULL` to remove). Got "neutral".
+      x `direction` must be "better", "worse", or "neutral" (or `NULL` to remove). Got "up".
 
 # set_higher_is() errors for invalid direction (Conv 3)
 
     Code
-      set_higher_is(d, variable = "bpxsy1", direction = "neutral")
+      set_higher_is(d, variable = "bpxsy1", direction = "up")
     Condition
       Error:
-      x `direction` must be "\"better\"" or "\"worse\"" (or `NULL` to remove). Got "neutral".
+      x `direction` must be "better", "worse", or "neutral" (or `NULL` to remove). Got "up".
 
 # set_higher_is() errors when both ... and variable provided
 

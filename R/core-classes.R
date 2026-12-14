@@ -96,9 +96,11 @@
 #' @param sata A named list mapping variable names to `TRUE` for variables
 #'   that are select-all-that-apply (SATA). Only variables explicitly marked
 #'   as SATA appear in this list — absence means the variable is not SATA.
-#' @param higher_is A named list mapping variable names to `"better"` or
-#'   `"worse"`, indicating the direction of improvement for that variable.
-#'   Absent keys mean the direction is unset. Use [set_higher_is()] and
+#' @param higher_is A named list mapping variable names to `"better"`,
+#'   `"worse"` or `"neutral"`, indicating the direction of improvement for
+#'   that variable. `"neutral"` marks an ordinal item whose higher values are
+#'   neither better nor worse. Absent keys mean the direction is unset. Any
+#'   other value is an error. Use [set_higher_is()] and
 #'   [extract_higher_is()] to access this property.
 #' @param reverse_coded A named list mapping variable names to `TRUE` for
 #'   variables that are reverse-coded. Absent keys mean the variable is not
@@ -234,6 +236,28 @@ survey_metadata <- S7::new_class(
   # one-line text (the C1 / C4 / G1 precedent), not the CLI x/i/v register.
   # S7 runs this on construction and again on every @<- assignment.
   validator = function(self) {
+    # Check 1 — every higher_is entry is one of the three allowed strings.
+    # Runs before the dataset metadata checks, which return early when
+    # @dataset_metadata is empty.
+    hi <- self@higher_is
+    for (i in seq_along(hi)) {
+      value <- hi[[i]]
+      v <- names(hi)[i]
+      if (is.null(v) || is.na(v) || !nzchar(v)) {
+        v <- paste0("entry ", i)
+      }
+      value_ok <- is.character(value) &&
+        length(value) == 1L &&
+        !is.na(value) &&
+        value %in% .higher_is_values
+      if (!value_ok) {
+        cli::cli_abort(
+          "higher_is for {v} must be better, worse or neutral.",
+          class = "surveycore_error_direction_invalid"
+        )
+      }
+    }
+
     dm <- self@dataset_metadata
 
     # Every check below applies to a non-empty list only.

@@ -654,14 +654,20 @@ test_that("extract_var_extra() works on the smallest constructible design (n = 2
   df <- make_survey_data(n = 2L, n_psu = 2L, n_strata = 1L, seed = 1)
   d <- as_survey(df, weights = wt)
   d <- set_var_extra(d, y1 = list(role = "demographic"))
-  expect_identical(extract_var_extra(d, y1), list(y1 = list(role = "demographic")))
+  expect_identical(
+    extract_var_extra(d, y1),
+    list(y1 = list(role = "demographic"))
+  )
 })
 
 test_that("extract_var_extra() is unaffected by an all-NA data column", {
   d <- make_design()
   d@data$age <- NA_integer_
   d <- set_var_extra(d, age = list(role = "demographic"))
-  expect_identical(extract_var_extra(d, age), list(age = list(role = "demographic")))
+  expect_identical(
+    extract_var_extra(d, age),
+    list(age = list(role = "demographic"))
+  )
 })
 
 test_that("extract_var_extra() distinguishes list() payload from a never-set variable", {
@@ -1950,7 +1956,12 @@ test_that("set_var_extra() accepts a payload whose value is itself an unnamed li
 
 test_that("set_var_extra() accepts an unusual-type top-level value (function, data frame, NA)", {
   d <- make_design()
-  payload <- list(role = "free_text", checker = mean, frame = data.frame(x = 1), flag = NA)
+  payload <- list(
+    role = "free_text",
+    checker = mean,
+    frame = data.frame(x = 1),
+    flag = NA
+  )
   d <- set_var_extra(d, age = payload)
   expect_identical(d@metadata@var_extra[["age"]], payload)
 })
@@ -1965,7 +1976,11 @@ test_that("set_var_extra() errors with surveycore_error_var_extra_ambiguous_wrap
 
 test_that("set_var_extra() does not false-positive the ambiguous-wrap guard on a correctly wrapped payload", {
   d <- make_design()
-  d <- set_var_extra(d, variable = "age", extra = list(list(role = "demographic")))
+  d <- set_var_extra(
+    d,
+    variable = "age",
+    extra = list(list(role = "demographic"))
+  )
   expect_identical(d@metadata@var_extra[["age"]], list(role = "demographic"))
 })
 
@@ -1995,7 +2010,11 @@ test_that("set_var_extra() errors with surveycore_error_setter_empty", {
 test_that("set_var_extra() errors with surveycore_error_setter_mismatched_lengths", {
   d <- make_design()
   expect_error(
-    set_var_extra(d, variable = c("age", "income"), extra = list(list(role = "x"))),
+    set_var_extra(
+      d,
+      variable = c("age", "income"),
+      extra = list(list(role = "x"))
+    ),
     class = "surveycore_error_setter_mismatched_lengths"
   )
 })
@@ -2174,7 +2193,10 @@ test_that("set_var_extra() operates independently on a survey_nonprob and its @r
   x <- as_survey_nonprob(nonprob_df, weights = w, reference_sample = ref)
 
   x <- set_var_extra(x, y = list(role = "own"))
-  x@reference_sample <- set_var_extra(x@reference_sample, y1 = list(role = "ref"))
+  x@reference_sample <- set_var_extra(
+    x@reference_sample,
+    y1 = list(role = "ref")
+  )
 
   expect_identical(extract_var_extra(x, y), list(y = list(role = "own")))
   expect_identical(
@@ -2224,13 +2246,20 @@ test_that("snapshot: set_var_extra() surveycore_error_setter_mismatched_lengths"
   d <- make_design()
   expect_snapshot(
     error = TRUE,
-    set_var_extra(d, variable = c("age", "income"), extra = list(list(role = "x")))
+    set_var_extra(
+      d,
+      variable = c("age", "income"),
+      extra = list(list(role = "x"))
+    )
   )
 })
 
 test_that("snapshot: set_var_extra() surveycore_error_setter_mixed_dots", {
   d <- make_design()
-  expect_snapshot(error = TRUE, set_var_extra(d, list(role = "x"), age = list(role = "y")))
+  expect_snapshot(
+    error = TRUE,
+    set_var_extra(d, list(role = "x"), age = list(role = "y"))
+  )
 })
 
 test_that("snapshot: set_var_extra() surveycore_error_var_extra_not_list", {
@@ -3769,6 +3798,101 @@ test_that("extract_higher_is() variable = character returns named vector", {
   expect_identical(result, c(bpxsy1 = "worse"))
 })
 
+# ── set_higher_is() — "neutral" (issue #387) ──────────────────────────────────
+
+test_that("set_higher_is() stores neutral on a design; extract reads it", {
+  df <- make_survey_data(n = 40L, n_psu = 6L, n_strata = 2L)
+  d <- as_survey(df, weights = wt)
+  test_invariants(d)
+  d <- set_higher_is(d, y1 = "neutral", y2 = "better")
+  expect_identical(d@metadata@higher_is[["y1"]], "neutral")
+  expect_identical(
+    extract_higher_is(d, c(y1, y2, y3)),
+    c(y1 = "neutral", y2 = "better", y3 = NA_character_)
+  )
+})
+
+test_that("set_higher_is() stores neutral as a data frame column attr", {
+  df <- make_survey_data(n = 40L, n_psu = 6L, n_strata = 2L)
+  df <- set_higher_is(df, y1 = "neutral")
+  expect_identical(attr(df[["y1"]], "higher_is"), "neutral")
+  expect_identical(extract_higher_is(df, y1), c(y1 = "neutral"))
+})
+
+test_that("set_higher_is() Conv 3 accepts direction = \"neutral\"", {
+  df <- make_survey_data(n = 40L, n_psu = 6L, n_strata = 2L)
+  d <- as_survey(df, weights = wt)
+  d <- set_higher_is(
+    d,
+    variable = c("y1", "y2"),
+    direction = c("neutral", "worse")
+  )
+  expect_identical(d@metadata@higher_is[["y1"]], "neutral")
+  expect_identical(d@metadata@higher_is[["y2"]], "worse")
+})
+
+test_that("set_higher_is() rejects NA_character_ as a direction", {
+  df <- make_survey_data(n = 40L, n_psu = 6L, n_strata = 2L)
+  d <- as_survey(df, weights = wt)
+  expect_error(
+    set_higher_is(d, y1 = NA_character_),
+    class = "surveycore_error_direction_invalid"
+  )
+})
+
+# ── survey_metadata validator — higher_is values ──────────────────────────────
+
+test_that("survey_metadata validator accepts better, worse and neutral", {
+  m <- survey_metadata(
+    higher_is = list(a = "better", b = "worse", c = "neutral")
+  )
+  expect_identical(
+    m@higher_is,
+    list(a = "better", b = "worse", c = "neutral")
+  )
+})
+
+test_that("metadata validator rejects a higher_is string not in the 3", {
+  m <- survey_metadata()
+  expect_error(
+    m@higher_is <- list(a = "up"),
+    class = "surveycore_error_direction_invalid"
+  )
+  expect_error(
+    survey_metadata(higher_is = list("up")),
+    class = "surveycore_error_direction_invalid"
+  )
+})
+
+test_that("metadata validator rejects higher_is of bad type, length, NA", {
+  m <- survey_metadata()
+  expect_error(
+    m@higher_is <- list(a = NA_character_),
+    class = "surveycore_error_direction_invalid"
+  )
+  expect_error(
+    m@higher_is <- list(a = c("better", "worse")),
+    class = "surveycore_error_direction_invalid"
+  )
+  expect_error(
+    m@higher_is <- list(a = TRUE),
+    class = "surveycore_error_direction_invalid"
+  )
+  expect_error(
+    m@higher_is <- list(a = NULL, b = character(0)),
+    class = "surveycore_error_direction_invalid"
+  )
+})
+
+test_that("metadata validator rejects bad higher_is set via a design", {
+  df <- make_survey_data(n = 40L, n_psu = 6L, n_strata = 2L)
+  d <- as_survey(df, weights = wt)
+  expect_error(
+    d@metadata@higher_is[["y1"]] <- "up",
+    class = "surveycore_error_direction_invalid"
+  )
+})
+
 # ── set_higher_is() — error paths ─────────────────────────────────────────────
 
 test_that("set_higher_is() errors when x is not a survey or data frame", {
@@ -3796,10 +3920,10 @@ test_that("set_higher_is() errors for invalid direction (Conv 1)", {
     nest = TRUE
   )
   expect_error(
-    set_higher_is(d, bpxsy1 = "neutral"),
+    set_higher_is(d, bpxsy1 = "up"),
     class = "surveycore_error_direction_invalid"
   )
-  expect_snapshot(error = TRUE, set_higher_is(d, bpxsy1 = "neutral"))
+  expect_snapshot(error = TRUE, set_higher_is(d, bpxsy1 = "up"))
 })
 
 test_that("set_higher_is() errors for invalid direction (Conv 3)", {
@@ -3811,12 +3935,12 @@ test_that("set_higher_is() errors for invalid direction (Conv 3)", {
     nest = TRUE
   )
   expect_error(
-    set_higher_is(d, variable = "bpxsy1", direction = "neutral"),
+    set_higher_is(d, variable = "bpxsy1", direction = "up"),
     class = "surveycore_error_direction_invalid"
   )
   expect_snapshot(
     error = TRUE,
-    set_higher_is(d, variable = "bpxsy1", direction = "neutral")
+    set_higher_is(d, variable = "bpxsy1", direction = "up")
   )
 })
 
