@@ -56,6 +56,30 @@ S7::method(names, survey_base) <- function(x) names(x@data)
 S7::method(dim, survey_base) <- function(x) dim(x@data)
 
 
+# length() for survey design objects
+#
+# Returns the column count of the underlying data frame, as length() does
+# on a data.frame, so length(x) agrees with length(names(x)) and ncol(x).
+# Without this method length() returned 1L, the length of any S7 object,
+# while names() above reported every column (issue #235).
+#
+# It is the same count as ncol(x) and carries the same caveats as the dim()
+# method above: it is the width of the stored frame, including the design
+# columns, the domain flag and every replicate-weight column, and it
+# ignores @variables$visible_vars.
+#
+# seq_along() and lengths() dispatch to this method too, so a call such as
+# lengths(list_of_designs) now returns the column counts.
+#
+# survey_collection is not a child of survey_base and keeps its own
+# length() method in R/methods-print.R, which returns the member count.
+#
+# @param x A survey design object.
+# @return An integer scalar - ncol(x@data).
+# Class defined in R/core-classes.R
+S7::method(length, survey_base) <- function(x) ncol(x@data)
+
+
 # dim() for survey_collection
 #
 # Raises. survey_collection is NOT a child of survey_base: its class

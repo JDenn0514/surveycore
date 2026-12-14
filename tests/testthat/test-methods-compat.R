@@ -13,6 +13,7 @@
 #   7. size functions — survey_collection raises
 #   8. size functions — edge cases
 #   9. size functions — regression rows
+#  10. length() — agrees with names() and ncol() (issue #235)
 #
 # The size functions under test are dim(), nrow(), ncol(), NROW() and
 # NCOL(). Only dim() is generic: base R defines nrow(x) as dim(x)[1L] and
@@ -109,8 +110,9 @@ test_that("the five size functions report @data size for survey_taylor", {
   expect_false(is.data.frame(d))
   expect_false(is.list(d))
 
-  # R7 — length() is out of scope for this change (issue #235).
-  expect_identical(length(d), 1L)
+  # R7 — length() reports the stored column count (issue #235). It returned
+  # 1L before that issue; section 10 below holds its own rows.
+  expect_identical(length(d), ncol(stored))
 
   # R8 — no dimnames() method was added, so it stays at its default.
   expect_null(dimnames(d))
@@ -402,6 +404,7 @@ test_that("column selection reduces the reported column count", {
   expect_lt(ncol(d_sel), ncol(d))
   expect_identical(ncol(d_sel), ncol(stored))
   expect_identical(NCOL(d_sel), ncol(stored))
+  expect_identical(length(d_sel), ncol(stored))
   expect_identical(nrow(d_sel), nrow(d))
 })
 
@@ -417,6 +420,7 @@ test_that("adding a column raises the reported column count by one", {
   expect_identical(ncol(d_mut), ncol(d) + 1L)
   expect_identical(ncol(d_mut), ncol(stored))
   expect_identical(NCOL(d_mut), ncol(stored))
+  expect_identical(length(d_mut), ncol(stored))
   expect_identical(nrow(d_mut), nrow(d))
 })
 
@@ -458,6 +462,7 @@ test_that("the size functions count the weight column the SRS fallback adds", {
   expect_identical(ncol(d), ncol(stored))
   expect_identical(NCOL(d), ncol(stored))
   expect_identical(ncol(d), ncol(df) + 1L)
+  expect_identical(length(d), ncol(df) + 1L)
   expect_identical(nrow(d), nrow(df))
   expect_identical(NROW(d), nrow(df))
 })
@@ -585,6 +590,7 @@ test_that("the column count reports the stored frame, not printed columns", {
   expect_identical(ncol(d), ncol(stored))
   expect_identical(NCOL(d), ncol(stored))
   expect_gt(ncol(d), 2L)
+  expect_identical(length(d), ncol(stored))
   expect_identical(dim(d), full_dim)
   expect_identical(nrow(d), nrow(stored))
 })
@@ -663,4 +669,65 @@ test_that("the survey-package conversion still returns its class and shape", {
   sv <- as_svydesign(d)
   expect_s3_class(sv, "survey.design")
   expect_identical(dim(sv$variables), dim(survey_data(d)))
+})
+
+
+# ── length() ─────────────────────────────────────────────────────────────────
+# Issue #235. length() on a design returns the column count of the stored
+# frame, as it does on a data.frame, so it agrees with names() and ncol().
+# Before the issue it returned 1L, the length of any S7 object. The
+# survey_collection method in R/methods-print.R is unchanged; B11 above
+# still asserts the member count.
+
+test_that("length() reports the stored column count on all four classes", {
+  df <- make_survey_data(n = 100, n_psu = 10, n_strata = 2, seed = 151)
+  df_rep <- make_survey_data(
+    n = 100,
+    n_psu = 10,
+    n_strata = 2,
+    design = "replicate",
+    seed = 152
+  )
+  df_two <- make_survey_data(
+    n = 200,
+    n_psu = 20,
+    n_strata = 2,
+    design = "twophase",
+    seed = 153
+  )
+  phase1 <- as_survey(
+    df_two,
+    ids = psu,
+    weights = wt,
+    strata = strata,
+    fpc = fpc
+  )
+  designs <- list(
+    taylor = as_survey(df, ids = psu, weights = wt, strata = strata),
+    replicate = as_survey_replicate(
+      df_rep,
+      weights = wt,
+      repweights = starts_with("repwt_"),
+      type = "BRR"
+    ),
+    twophase = as_survey_twophase(
+      phase1,
+      probs2 = phase2_prob,
+      subset = subset
+    ),
+    nonprob = as_survey_nonprob(df, weights = wt)
+  )
+
+  for (d in designs) {
+    stored <- survey_data(d)
+    expect_identical(length(d), ncol(stored))
+    expect_identical(length(d), length(stored))
+    expect_identical(length(d), length(names(d)))
+    expect_identical(length(d), ncol(d))
+    expect_type(length(d), "integer")
+  }
+
+  # as_survey() passes the input frame through, so the input frame answers
+  # the same question independently of the accessor.
+  expect_identical(length(designs$taylor), length(df))
 })
