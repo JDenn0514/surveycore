@@ -1180,7 +1180,7 @@ test_that("get_means() calibrated empty domain returns NA (covers .calibrated_me
   expect_true(is.na(result$mean[[1L]]))
 })
 
-test_that("get_means() calibrated single-row domain returns se = 0 and deff = NA (issue #265)", {
+test_that("get_means() calibrated one-row domain gives se 0, deff NA (#265)", {
   set.seed(603)
   df <- data.frame(y = rnorm(20), w = runif(20, 0.5, 2))
   sc <- as_survey_nonprob(df, weights = w)
@@ -1406,7 +1406,7 @@ test_that("get_means() calibrated domain SE matches survey::svymean() with NA ou
   )
 })
 
-test_that("get_means() calibrated one-row domain matches survey::svymean() [oracle]", {
+test_that("get_means() calibrated one-row domain matches svymean() [oracle]", {
   skip_if_not_installed("survey")
   local_nonprob_srs_armed()
 
@@ -1444,7 +1444,7 @@ test_that("get_means() calibrated one-row domain matches survey::svymean() [orac
   expect_true(is.na(survey::deff(sv_est)[[1L]]))
 })
 
-test_that("get_means() calibrated one-row group gives se = 0 and NA deff beside a full group [oracle]", {
+test_that("get_means() calibrated one-row group: se 0, deff NA [oracle]", {
   skip_if_not_installed("survey")
   local_nonprob_srs_armed()
 

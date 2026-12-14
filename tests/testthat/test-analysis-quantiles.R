@@ -1568,7 +1568,7 @@ test_that("get_quantiles() single-row SRS domain: CI collapses to point estimate
   expect_equal(result$ci_high[[1L]], result$estimate[[1L]])
 })
 
-test_that("get_quantiles() single-row survey_nonprob domain: CI collapses to point estimate", {
+test_that("get_quantiles() one-row nonprob domain: CI collapses", {
   local_nonprob_srs_armed()
   n <- 50L
   df <- make_survey_data(n = n, seed = 911L)
