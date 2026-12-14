@@ -1568,6 +1568,28 @@ test_that("get_quantiles() single-row SRS domain: CI collapses to point estimate
   expect_equal(result$ci_high[[1L]], result$estimate[[1L]])
 })
 
+test_that("get_quantiles() one-row nonprob domain: CI collapses", {
+  local_nonprob_srs_armed()
+  n <- 50L
+  df <- make_survey_data(n = n, seed = 911L)
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- seq_len(n) == 1L
+  # Issue #265: the calibrated mean cell gives SE 0 for the CDF proportion
+  # on one row, so the Woodruff interval has zero width. survey returns NaN
+  # here only because degf() of its one-row subset is 0.
+  expect_warning(
+    expect_warning(
+      result <- get_quantiles(sc, y1, probs = 0.5, variance = c("se", "ci")),
+      class = "surveycore_warning_small_cell"
+    ),
+    class = "surveycore_warning_nonprob_srs_fallback"
+  )
+  expect_equal(result$estimate[[1L]], df$y1[[1L]], tolerance = 1e-10)
+  expect_equal(result$se[[1L]], 0, tolerance = 1e-8)
+  expect_identical(result$ci_low[[1L]], result$estimate[[1L]])
+  expect_identical(result$ci_high[[1L]], result$estimate[[1L]])
+})
+
 # ── .survey_result attribute tests ────────────────────────────────────────────
 
 test_that("get_quantiles() attaches .survey_result with estimate_cols = c('estimate')", {
