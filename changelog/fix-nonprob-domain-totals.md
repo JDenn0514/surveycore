@@ -15,8 +15,10 @@ rows.
 
 This changes published numbers. Every domain and group SE on this route
 moves, and the `var`, `cv`, `moe` and confidence interval columns move with
-it. The estimate does not change. A call with no domain and no group does not
-change.
+it. The estimate does not change. A call with no domain, no group and no
+`NA` values in the variables does not change. A call where `na.rm = TRUE`
+drops rows does change, because the dropped rows make the rest a domain:
+`get_totals()` on 97 of 100 rows rose by 9% in one fixture.
 
 - `get_totals()` domain SEs rise, by a large amount for small domains.
 - `get_ratios()` domain SEs fall a little: 10% on 5 of 100 rows, 2% on 20 of
@@ -44,9 +46,15 @@ the estimator `.taylor_total_cell()` already uses on an SRS design.
   `se = NA` for one row now pins `se = |total|` and `deff = NA`. New oracle
   blocks against `svytotal()` and `svyby()`: domains of 1, 5, 20 and 45 of
   100 rows, the population-size path, a grouped call with groups of 5, 20,
-  45 and 30 rows, a domain with `NA` values and `na.rm = TRUE`, and the whole
-  sample. The empty-domain block now also asserts `NA` for the SE and the
-  interval.
+  45 and 30 rows, a domain with `NA` values and `na.rm = TRUE`, the whole
+  sample, and the whole sample with `NA` values and `na.rm = TRUE`. The
+  empty-domain block now also asserts `NA` for the SE and the interval.
+- `tests/testthat/fixtures/analysis-cell-golden.rds` — the `totals/np_srs`
+  entry is re-recorded on this branch. It is a grouped nonprob
+  `get_totals()` call, so its variance columns move; its total, `n` and
+  `n_weighted` do not. No other entry changed.
+- `tests/testthat/helper-cell-golden.R` — a comment at that scenario says
+  why its entry was re-recorded.
 - `tests/testthat/test-analysis-ratios.R` — new oracle blocks against
   `svyratio()` and `svyby()`: domains of 5, 20 and 45 of 100 rows, the same
   grouped call, and a one-row domain.
@@ -84,7 +92,8 @@ On a non-probability design without replicate weights, `get_totals()` and
 full-sample domain estimator as `survey`. Domain SEs from `get_totals()` were
 too low, by a factor of 3.6 on a domain of 5 of 100 rows; they now rise.
 Domain SEs from `get_ratios()` fall slightly. A one-row domain total now has
-a finite SE. Whole-sample results do not change (#438).
+a finite SE. Whole-sample results change only where `na.rm = TRUE` drops
+rows with `NA` values (#438).
 
 ## Not changed
 

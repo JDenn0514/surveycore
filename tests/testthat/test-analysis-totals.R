@@ -1166,6 +1166,27 @@ test_that("get_totals() calibrated whole-sample total is unchanged by #438 [orac
   expect_equal(sc_est$se, sqrt(old_var), tolerance = 1e-8)
 })
 
+test_that("get_totals() calibrated whole sample with NA y and na.rm matches svytotal() [oracle]", {
+  skip_if_not_installed("survey")
+  # na.rm = TRUE makes the non-NA rows a domain, so the SE moves under #438
+  # even with no filter and no group. survey keeps the NA rows in n.
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
+  df$y1[c(3L, 12L, 60L)] <- NA
+  sc <- as_survey_nonprob(df, weights = wt)
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  sc_est <- get_totals(sc, y1, variance = "se", na.rm = TRUE)
+  sv_est <- survey::svytotal(~y1, sv, na.rm = TRUE)
+  ok <- !is.na(df$y1)
+  z <- df$wt[ok] * df$y1[ok]
+  old_se <- sqrt((97 / 96) * sum((z - mean(z))^2))
+
+  expect_identical(sc_est$n, 97L)
+  expect_equal(sc_est$total, coef(sv_est)[["y1"]], tolerance = 1e-10)
+  expect_equal(sc_est$se, as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
+  expect_false(isTRUE(all.equal(sc_est$se, old_se, tolerance = 1e-8)))
+})
+
 test_that("get_totals() taylor single-row domain hits se_srs=0 branch in .taylor_total_cell()", {
   set.seed(704)
   df <- make_survey_data(n = 50, n_psu = 10, n_strata = 2, seed = 704)
