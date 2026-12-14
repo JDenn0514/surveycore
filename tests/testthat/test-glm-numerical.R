@@ -1041,3 +1041,123 @@ test_that("glm callers take svyglm()'s df for CIs and p-values on nonprob", {
   expect_equal(an$ddf[[2L]], as.numeric(sa$ddf), tolerance = 1e-10)
   expect_equal(an$p_value[[2L]], as.numeric(sa$p), tolerance = 1e-8)
 })
+
+# Issue #453: the GLM variance on a calibrated Taylor design applies the
+# calibration projection, as survey::svyglm() on a calibrate() design does.
+.glm_cal_pair <- function(kind) {
+  df <- make_survey_data(n = 400L, n_psu = 40L, n_strata = 4L, seed = 453L)
+  df$g <- factor(c("a", "b", "c"))[(seq_len(nrow(df)) %% 3L) + 1L]
+  df$h <- factor(c("u", "v"))[(seq_len(nrow(df)) %% 2L) + 1L]
+  df$dom <- df$y2 > -0.5
+  sv0 <- survey::svydesign(
+    ids = ~psu,
+    strata = ~strata,
+    weights = ~wt,
+    data = df,
+    nest = TRUE
+  )
+  if (kind == "linear") {
+    fml <- ~y2
+    pop <- c(
+      "(Intercept)" = sum(df$wt) * 1.05,
+      y2 = sum(df$wt * df$y2) * 1.08
+    )
+    sv <- survey::calibrate(sv0, fml, pop)
+  } else if (kind == "poststrat") {
+    fml <- ~g
+    tot <- tapply(df$wt, df$g, sum) * c(1.1, 0.95, 1.02)
+    pop <- c("(Intercept)" = sum(tot), gb = tot[["b"]], gc = tot[["c"]])
+    sv <- survey::calibrate(sv0, fml, pop)
+  } else {
+    fml <- ~ g + h
+    tot <- tapply(df$wt, df$g, sum) * c(1.1, 0.95, 1.02)
+    pop <- c(
+      "(Intercept)" = sum(tot),
+      gb = tot[["b"]],
+      gc = tot[["c"]],
+      hv = sum(df$wt[df$h == "v"]) * 1.03
+    )
+    sv <- survey::calibrate(sv0, fml, pop, calfun = "raking")
+  }
+  df$cal_wt <- stats::weights(sv)
+  cd <- as_caldata(df$wt, df$cal_wt / df$wt, stats::model.matrix(fml, df))
+  sc <- as_survey(
+    df,
+    ids = psu,
+    strata = strata,
+    weights = cal_wt,
+    nest = TRUE,
+    calibration = list(cd)
+  )
+  list(sc = sc, sv = sv, dom = df$dom)
+}
+
+test_that("survey_glm() on a calibrated design matches svyglm(): whole, domain", {
+  skip_if_not_installed("survey")
+  for (kind in c("linear", "poststrat", "raking")) {
+    pair <- .glm_cal_pair(kind)
+    .glm_oracle_check(
+      survey_glm(pair$sc, y1 ~ g + y2),
+      survey::svyglm(y1 ~ g + y2, design = pair$sv),
+      paste(kind, "whole sample")
+    )
+    d_dom <- pair$sc
+    d_dom@data[[SURVEYCORE_DOMAIN_COL]] <- pair$dom
+    # A subset of a calibrated survey design keeps the rows outside the
+    # domain at weight 0. svyglm() warns twice that the dispersion leaves
+    # them out.
+    zero_wt <- "observations with zero weight not used"
+    expect_warning(
+      expect_warning(
+        fit_sv_dom <- survey::svyglm(
+          y1 ~ g + y2,
+          design = subset(pair$sv, dom)
+        ),
+        zero_wt
+      ),
+      zero_wt
+    )
+    .glm_oracle_check(
+      survey_glm(d_dom, y1 ~ g + y2),
+      fit_sv_dom,
+      paste(kind, "domain")
+    )
+  }
+})
+
+test_that("survey_glm() quasibinomial on a calibrated design matches svyglm()", {
+  skip_if_not_installed("survey")
+  pair <- .glm_cal_pair("poststrat")
+  # A tight IRLS stop rule on both sides: the two fits pass the weights to
+  # glm() on different scales, so their default stops differ by about 1e-6.
+  .glm_oracle_check(
+    survey_glm(
+      pair$sc,
+      y3 ~ g + y2,
+      family = stats::quasibinomial(),
+      control = list(epsilon = 1e-14, maxit = 100)
+    ),
+    survey::svyglm(
+      y3 ~ g + y2,
+      design = pair$sv,
+      family = stats::quasibinomial(),
+      control = stats::glm.control(epsilon = 1e-14, maxit = 100)
+    ),
+    "poststrat quasibinomial"
+  )
+})
+
+test_that("get_t_test() on a calibrated design matches svyttest()", {
+  skip_if_not_installed("survey")
+  pair <- .glm_cal_pair("linear")
+  r <- get_t_test(pair$sc, y1, by = h)
+  sv <- survey::svyttest(y1 ~ h, pair$sv)
+  expect_equal(
+    r$estimate,
+    sv$estimate[["difference in mean"]],
+    tolerance = 1e-10,
+    ignore_attr = TRUE
+  )
+  expect_equal(r$t_stat, sv$statistic[["t"]], tolerance = 1e-8, ignore_attr = TRUE)
+  expect_equal(r$p_value, sv$p.value[[1L]], tolerance = 1e-8, ignore_attr = TRUE)
+})

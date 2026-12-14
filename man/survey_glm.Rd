@@ -96,6 +96,13 @@ the column rank of the replicate weights over the domain rows, minus one.
 Rows that \code{na.action} drops still count there, because \code{survey::svyglm()}
 takes \code{survey::degf()} before it drops them.
 
+\strong{Calibrated designs:} on a \link{survey_taylor} design built with
+\verb{calibration =} (a calibrated, post-stratified or raked design), the
+variance projects the score vectors on the calibration variables before
+the design variance, as \code{survey::svyglm()} does on a
+\code{survey::calibrate()} design. A replicate design carries the calibration
+in its replicate weights instead.
+
 \strong{Non-probability designs:} on a \link{survey_nonprob} design the fit uses the
 degrees of freedom \code{survey::svyglm()} uses on the matching \code{survey} design,
 so confidence intervals and p-values come from a t or F distribution. With

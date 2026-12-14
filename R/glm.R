@@ -321,6 +321,10 @@ survey_glm_fit <- S7::new_class(
 
   if (S7::S7_inherits(design, survey_taylor)) {
     score_mat <- .glm_score(fit, design, row_mask, domain_mask)
+    # A calibrated, post-stratified or raked design projects the scores on
+    # the calibration variables first, as the descriptive path does and as
+    # survey::svyglm() does through svyrecvar() (#453).
+    score_mat <- .maybe_apply_calibration(score_mat, design)
     meat <- .taylor_var_score_matrix(score_mat, design)
     .glm_sandwich_vcov(meat, bread)
   } else if (S7::S7_inherits(design, survey_twophase)) {
@@ -700,6 +704,13 @@ survey_glm_fit <- S7::new_class(
 #' the column rank of the replicate weights over the domain rows, minus one.
 #' Rows that `na.action` drops still count there, because `survey::svyglm()`
 #' takes `survey::degf()` before it drops them.
+#'
+#' **Calibrated designs:** on a [survey_taylor] design built with
+#' `calibration =` (a calibrated, post-stratified or raked design), the
+#' variance projects the score vectors on the calibration variables before
+#' the design variance, as `survey::svyglm()` does on a
+#' `survey::calibrate()` design. A replicate design carries the calibration
+#' in its replicate weights instead.
 #'
 #' **Non-probability designs:** on a [survey_nonprob] design the fit uses the
 #' degrees of freedom `survey::svyglm()` uses on the matching `survey` design,
