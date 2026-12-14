@@ -266,14 +266,15 @@
 #
 # @return Named list: idx (the row numbers where denom is 1, ascending),
 #   w_sub (w[idx]), n_g (unweighted group count), wt_total (weighted group
-#   total).
+#   total), n_full (rows in the design, the count of the variance factor).
 .calibrated_freq_group <- function(w, denom) {
   idx <- which(denom > 0)
   list(
     idx = idx,
     w_sub = w[idx],
     n_g = as.integer(sum(denom)),
-    wt_total = sum(w * denom)
+    wt_total = sum(w * denom),
+    n_full = length(w)
   )
 }
 
@@ -316,23 +317,26 @@
     ))
   }
 
-  if (n_g < 2L) {
-    return(list(
-      pct = p,
-      se = NA_real_,
-      se_srs = NA_real_,
-      n = n_cell,
-      n_weighted = y_total
-    ))
-  }
-
-  # HT variance: n/(n-1) * sum(z_i^2), z_i = w_i*(I_i - p)/N_d
-  # Only rows in the denominator domain contribute
+  # HT variance: n/(n-1) * sum(z_i^2), z_i = w_i*(I_i - p)/N_d.
+  # Only rows in the denominator domain contribute to the sum, but n is the
+  # FULL sample size, never the group size (issue #437). Outside the group
+  # z_i is 0, and those zeros are still terms of the sum, as in
+  # survey::svymean() on a subset design and .calibrated_mean_cell().
+  # A one-row group gives se = 0, as survey reports: its row has I_i = p.
+  n_full <- grp$n_full
   z <- grp$w_sub * (in_cell - p) / wt_total
-  var_p <- (n_g / (n_g - 1L)) * sum(z^2)
+  var_p <- (n_full / (n_full - 1L)) * sum(z^2)
   se <- sqrt(max(0, var_p))
 
-  se_srs <- if (p > 0 && p < 1) sqrt(p * (1 - p) / n_g) else 0
+  # SRS-equivalent SE for deff. It keeps the group count. One row has no
+  # sample variance, so se_srs and deff are NA, as in get_means().
+  se_srs <- if (n_g < 2L) {
+    NA_real_
+  } else if (p > 0 && p < 1) {
+    sqrt(p * (1 - p) / n_g)
+  } else {
+    0
+  }
 
   list(
     pct = p,

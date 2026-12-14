@@ -1335,3 +1335,111 @@ test_that("get_covariance() .survey_result$df is Inf for non-calibrated Taylor d
   # Inf is the df behind the ci_low/ci_high columns (issue #271).
   expect_identical(sr$df, rep(Inf, nrow(result)))
 })
+
+# ---------------------------------------------------------------------------
+# Oracle — calibrated (survey_nonprob) domain SE (issue #437)
+#
+# .covariance_pair_nonprob() takes its n/(n-1) factor from the FULL sample,
+# as survey::svyvar() does on a subset() design. survey reports no interval
+# for a covariance, so the bounds are built from its SE on the normal scale,
+# as get_covariance() builds them.
+# ---------------------------------------------------------------------------
+
+.cov_oracle <- function(sv_design) {
+  s <- survey::svyvar(~ y1 + y2, sv_design)
+  est <- as.numeric(coef(s)[2L])
+  se <- sqrt(vcov(s)[2L, 2L])
+  z <- stats::qnorm(0.975)
+  list(est = est, se = se, ci_low = est - z * se, ci_high = est + z * se)
+}
+
+test_that("get_covariance() calibrated domain SE matches survey::svyvar() at 5 and 45 rows [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+
+  for (k in c(5L, 45L)) {
+    pair <- make_nonprob_domain_pair(df, k)
+    sc_est <- suppressWarnings(
+      get_covariance(pair$sc, c(y1, y2), variance = c("se", "ci"))
+    )
+    o <- .cov_oracle(pair$sv)
+
+    lbl <- paste0("domain ", k)
+    expect_equal(
+      sc_est$covariance[[1L]],
+      o$est,
+      tolerance = 1e-10,
+      label = paste("covariance,", lbl)
+    )
+    expect_equal(
+      sc_est$se[[1L]],
+      o$se,
+      tolerance = 1e-8,
+      label = paste("se,", lbl)
+    )
+    expect_equal(
+      sc_est$ci_low[[1L]],
+      o$ci_low,
+      tolerance = 1e-6,
+      label = paste("ci_low,", lbl)
+    )
+    expect_equal(
+      sc_est$ci_high[[1L]],
+      o$ci_high,
+      tolerance = 1e-6,
+      label = paste("ci_high,", lbl)
+    )
+  }
+})
+
+test_that("get_covariance() calibrated grouped SEs match survey::svyvar() per group [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc_est <- suppressWarnings(
+    get_covariance(sc, c(y1, y2), group = grp, variance = c("se", "ci"))
+  )
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  for (g in c("s", "m", "l")) {
+    o <- .cov_oracle(subset(sv, grp == g))
+    i <- which(sc_est$grp == g)
+    lbl <- paste0("group ", g)
+    expect_equal(
+      sc_est$covariance[[i]],
+      o$est,
+      tolerance = 1e-10,
+      label = paste("covariance,", lbl)
+    )
+    expect_equal(
+      sc_est$se[[i]],
+      o$se,
+      tolerance = 1e-8,
+      label = paste("se,", lbl)
+    )
+    expect_equal(
+      sc_est$ci_low[[i]],
+      o$ci_low,
+      tolerance = 1e-6,
+      label = paste("ci_low,", lbl)
+    )
+    expect_equal(
+      sc_est$ci_high[[i]],
+      o$ci_high,
+      tolerance = 1e-6,
+      label = paste("ci_high,", lbl)
+    )
+  }
+})
+
+test_that("get_covariance() calibrated full-sample SE is unchanged and matches survey::svyvar() [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc_est <- suppressWarnings(get_covariance(sc, c(y1, y2), variance = "se"))
+  o <- .cov_oracle(survey::svydesign(ids = ~1, weights = ~wt, data = df))
+
+  expect_equal(sc_est$se[[1L]], o$se, tolerance = 1e-8)
+  expect_equal(sc_est$se[[1L]], 0.95846139293, tolerance = 1e-8)
+})

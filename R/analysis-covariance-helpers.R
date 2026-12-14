@@ -528,7 +528,10 @@
   w_sub <- w[active]
   score_sub <- sc$score[active]
 
-  var_chat <- (n_d / (n_d - 1L)) *
+  # n/(n-1) with n the FULL sample size, not the domain count (issue #437),
+  # as in survey::svyvar() on a subset design.
+  n_full <- nrow(data)
+  var_chat <- (n_full / (n_full - 1L)) *
     sum(w_sub^2 * (score_sub - c_hat)^2) /
     W^2
   se <- sqrt(max(0, var_chat))

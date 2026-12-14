@@ -410,8 +410,9 @@
 #   Var(V_hat) = n/(n-1) * sum(w_i^2 * (z_i - V_hat)^2) / W^2
 # where W = sum(w_i * a_i) and the sum runs over active rows.
 #
-# Zero-weight rows are excluded from `n`, the weighted mean, and the variance
-# calculation (via .score_variance()'s active-mask which requires w > 0).
+# Zero-weight rows are excluded from the reported `n`, the weighted mean, and
+# the sum (via .score_variance()'s active-mask which requires w > 0). The
+# n/(n-1) factor takes n from every row of the design (issue #437).
 #
 # @param design  A survey_nonprob object.
 # @param y_col   Character: variable name.
@@ -454,7 +455,12 @@
 
   # HT Taylor linearization of the weighted mean:
   #   Var(V_hat) = n/(n-1) * sum(w_i^2 * (z_i - V_hat)^2) / W^2
-  var_vhat <- (n_d / (n_d - 1L)) * sum(w_sub^2 * (score_sub - v_hat)^2) / W^2
+  # n is the FULL sample size, not the domain count (issue #437), as in
+  # survey::svyvar() on a subset design and .calibrated_mean_cell().
+  n_full <- nrow(data)
+  var_vhat <- (n_full / (n_full - 1L)) *
+    sum(w_sub^2 * (score_sub - v_hat)^2) /
+    W^2
   se <- sqrt(max(0, var_vhat))
 
   score_mean <- mean(score_sub)

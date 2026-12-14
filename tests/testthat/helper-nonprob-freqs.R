@@ -2,14 +2,16 @@
 #
 # tests/testthat/fixtures/nonprob-freqs-develop.rds holds what these
 # scenarios returned before the #389 speed-up, recorded by
-# data-raw/nonprob-freqs-golden.R. The test in
+# data-raw/nonprob-freqs-golden.R. Issue #437 re-recorded it after the
+# n/(n-1) factor moved to the full sample count; only the SE of a group or a
+# domain moved, each by sqrt((n_g/(n_g-1)) / (n/(n-1))). The test in
 # tests/testthat/test-analysis-freqs.R runs them again and compares.
 #
 # This file defines functions only. Nothing runs when it is sourced.
 
 # A 400-row frame. Group "C" has no row at level "e" of f5, so the grouped
 # scenarios hold an empty cell. g_one puts one row in group "Z", so that
-# group has n = 1 and its SE is NA. single has one level.
+# group has n = 1 and its SE is 0 (issue #437). single has one level.
 nonprob_freqs_frame <- function() {
   n <- 400L
   withr::with_seed(389L, {

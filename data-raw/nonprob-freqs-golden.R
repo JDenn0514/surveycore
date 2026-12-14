@@ -10,7 +10,9 @@
 #
 # The package code comes from <dir>. The scenarios come from the current
 # tree's tests/testthat/helper-nonprob-freqs.R. The #389 fixture was
-# recorded against 6034ebb, before the change, with R/ unchanged.
+# recorded against 6034ebb, before the change, with R/ unchanged. Issue #437
+# re-recorded it against the commit that took the n/(n-1) factor from the
+# full sample; provenance$base_sha names that commit.
 
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) != 2L) {

@@ -2335,3 +2335,147 @@ test_that("get_freqs() .survey_result$df is Inf for non-calibrated Taylor design
   # Inf is the df behind the ci_low/ci_high columns (issue #271).
   expect_identical(sr$df, rep(Inf, nrow(result)))
 })
+
+# ---------------------------------------------------------------------------
+# Oracle — calibrated (survey_nonprob) domain SE (issue #437)
+#
+# .calibrated_freq_cell() takes its n/(n-1) factor from the FULL sample, not
+# from the domain or group. survey::svymean() on a subset() design does the
+# same. At a domain of 5 of 100 rows the domain count gave an SE 11.2% too
+# high, far outside the 1e-8 tolerance.
+# ---------------------------------------------------------------------------
+
+test_that("get_freqs() calibrated domain SE matches survey::svymean() at 5 and 45 rows [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+
+  for (k in c(5L, 45L)) {
+    pair <- make_nonprob_domain_pair(df, k)
+    sc_est <- suppressWarnings(get_freqs(
+      pair$sc,
+      cat,
+      variance = c("se", "ci")
+    ))
+    sv_est <- survey::svymean(~cat, pair$sv)
+    sv_ci <- confint(sv_est)
+
+    for (lvl in c("hi", "lo")) {
+      i <- which(sc_est$cat == lvl)
+      j <- paste0("cat", lvl)
+      lbl <- paste0("domain ", k, ", level ", lvl)
+      expect_equal(
+        sc_est$pct[[i]],
+        coef(sv_est)[[j]],
+        tolerance = 1e-10,
+        label = paste("pct,", lbl)
+      )
+      expect_equal(
+        sc_est$se[[i]],
+        as.numeric(survey::SE(sv_est)[j]),
+        tolerance = 1e-8,
+        label = paste("se,", lbl)
+      )
+      expect_equal(
+        sc_est$ci_low[[i]],
+        sv_ci[j, 1L],
+        tolerance = 1e-6,
+        label = paste("ci_low,", lbl)
+      )
+      expect_equal(
+        sc_est$ci_high[[i]],
+        sv_ci[j, 2L],
+        tolerance = 1e-6,
+        label = paste("ci_high,", lbl)
+      )
+    }
+  }
+})
+
+test_that("get_freqs() calibrated grouped SEs match survey::svymean() per group [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc_est <- suppressWarnings(
+    get_freqs(sc, cat, group = grp, variance = c("se", "ci"))
+  )
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  for (g in c("s", "m", "l")) {
+    sv_est <- survey::svymean(~cat, subset(sv, grp == g))
+    sv_ci <- confint(sv_est)
+    for (lvl in c("hi", "lo")) {
+      i <- which(sc_est$grp == g & sc_est$cat == lvl)
+      j <- paste0("cat", lvl)
+      lbl <- paste0("group ", g, ", level ", lvl)
+      expect_equal(
+        sc_est$pct[[i]],
+        coef(sv_est)[[j]],
+        tolerance = 1e-10,
+        label = paste("pct,", lbl)
+      )
+      expect_equal(
+        sc_est$se[[i]],
+        as.numeric(survey::SE(sv_est)[j]),
+        tolerance = 1e-8,
+        label = paste("se,", lbl)
+      )
+      expect_equal(
+        sc_est$ci_low[[i]],
+        sv_ci[j, 1L],
+        tolerance = 1e-6,
+        label = paste("ci_low,", lbl)
+      )
+      expect_equal(
+        sc_est$ci_high[[i]],
+        sv_ci[j, 2L],
+        tolerance = 1e-6,
+        label = paste("ci_high,", lbl)
+      )
+    }
+  }
+})
+
+test_that("get_freqs() calibrated one-row domain gives se 0, as survey::svymean() does [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+  pair <- make_nonprob_domain_pair(df, 1L)
+
+  sc_est <- suppressWarnings(
+    get_freqs(pair$sc, cat, variance = c("se", "ci", "deff"))
+  )
+  sv_est <- survey::svymean(~cat, pair$sv)
+
+  lvl <- as.character(df$cat[[1L]])
+  i <- which(sc_est$cat == lvl)
+  expect_equal(sc_est$pct[[i]], 1, tolerance = 1e-10)
+  expect_equal(
+    sc_est$se[[i]],
+    as.numeric(survey::SE(sv_est)[paste0("cat", lvl)]),
+    tolerance = 1e-8
+  )
+  expect_equal(sc_est$se[[i]], 0, tolerance = 1e-8)
+  expect_identical(sc_est$deff[[i]], NA_real_)
+})
+
+test_that("get_freqs() calibrated full-sample SE is unchanged and matches survey::svymean() [oracle]", {
+  skip_if_not_installed("survey")
+  # No domain: the full-sample and domain counts are the same number, so this
+  # block holds under either factor. It fails only if the whole-sample path
+  # breaks.
+  df <- make_nonprob_domain_frame()
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc_est <- suppressWarnings(get_freqs(sc, cat, variance = "se"))
+  sv_est <- survey::svymean(
+    ~cat,
+    survey::svydesign(ids = ~1, weights = ~wt, data = df)
+  )
+
+  i <- which(sc_est$cat == "hi")
+  expect_equal(
+    sc_est$se[[i]],
+    as.numeric(survey::SE(sv_est)["cathi"]),
+    tolerance = 1e-8
+  )
+  expect_equal(sc_est$se[[i]], 0.05242866554, tolerance = 1e-8)
+})
