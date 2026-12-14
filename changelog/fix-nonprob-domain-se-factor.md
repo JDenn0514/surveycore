@@ -56,6 +56,15 @@ with it.
   whole-sample call with `NA` outcomes also moves, by
   `sqrt((n/(n-1)) / (n_c/(n_c-1)))` with `n_c` complete rows. A whole-sample
   call with no `NA` does not move.
+- Zero-weight rows count in the factor too, as `survey` counts them when they
+  stay in the design. The constructor rejects zero weights, so they reach
+  `@data` only by a direct write. `get_means()`, `get_freqs()` and
+  `survey_glm()` already counted them; `get_variance()` and
+  `get_covariance()` did not, and now do. The reported `n` still excludes
+  them. The `get_variance()` zero-weight block in
+  `test-analysis-variance-twophase-nonprob.R` built its oracle from a design
+  with those rows removed; it now keeps them, which is the subset oracle
+  #263 calls for.
 
 ## Release note
 
@@ -84,6 +93,9 @@ with it.
   `subset(svydesign(ids = ~1))` of the same frame
 - `tests/testthat/test-analysis-{freqs,variance,covariance,corr}.R`,
   `tests/testthat/test-glm-numerical.R`: oracle blocks against `survey`
+- `tests/testthat/test-analysis-variance-twophase-nonprob.R`: the
+  zero-weight block keeps the zero-weight rows in its `survey` oracle
+- `tests/testthat/test-analysis-variance.R`: also reformatted with `air`
 - `tests/testthat/fixtures/nonprob-freqs-develop.rds`: re-recorded with
   `data-raw/nonprob-freqs-golden.R`; `helper-nonprob-freqs.R` and the
   generator's header say so

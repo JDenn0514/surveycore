@@ -151,7 +151,7 @@ test_that("get_variance() on survey_nonprob matches survey::svyvar() [numerical]
   )
 })
 
-test_that("get_variance() nonprob excludes zero-weight rows from n and mean", {
+test_that("get_variance() nonprob zero-weight rows: n drops them, SE matches", {
   skip_if_not_installed("survey")
 
   set.seed(201L)
@@ -171,9 +171,12 @@ test_that("get_variance() nonprob excludes zero-weight rows from n and mean", {
   df_inj$w[zero_idx] <- 0
   d <- S7::set_props(d, data = df_inj)
 
-  # Oracle: pre-filter zero-weight rows, then run svyvar on svydesign(ids=~1)
+  # Oracle: svyvar on svydesign(ids = ~1) with the zero-weight rows kept.
+  # A zero-weight row adds nothing to the estimate or the sum of squares, but
+  # survey counts it in the n/(n-1) factor, as get_means() and get_freqs()
+  # do (issue #437). A design rebuilt without those rows is the wrong oracle.
   df_keep <- df_inj[df_inj$w > 0, , drop = FALSE]
-  d_sv <- survey::svydesign(ids = ~1, weights = ~w, data = df_keep)
+  d_sv <- survey::svydesign(ids = ~1, weights = ~w, data = df_inj)
   sv <- survey::svyvar(~y, d_sv, na.rm = TRUE)
 
   sc <- get_variance(d, y, variance = "se")
