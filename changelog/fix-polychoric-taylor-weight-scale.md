@@ -82,3 +82,18 @@ do not depend on the scale of the weights; the estimates do not change
 
 The analytic influence function (#182) is a separate change. The numerical
 influence and its per-row refits are unchanged.
+
+The latent `deff` keeps the clusters in its reference variance, so it shows
+the effect of unequal weights only: on equal weights it is 1 whatever the
+clustering. The replicate route does the same. The Pearson `deff` from the
+same function uses `(1 - r^2) / sqrt(n - 3)` and counts clustering. Making
+the two agree is a separate decision.
+
+## Review
+
+One review pass found no defect. It checked the theory, the Pearson
+closed form on a domain (exact), JKn replicates on the same PSUs (ratio
+0.994 to 0.997 on the whole sample, 0.96 to 0.97 on a 107-row domain), a
+weight rescale by 1e-3 and 1e6 on a domain, zero and `NA` weights (refused
+before this code), an empty domain, lonely PSUs under four options, and
+designs without strata.
