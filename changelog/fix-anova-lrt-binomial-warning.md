@@ -39,7 +39,9 @@ The same PR asserts the other warnings that `test-glm-anova.R`,
   `variance = "se"`, so the assertion checks the standard errors.
 
 `test-edge-conditions.R` was not `air`-clean before this branch. Its
-reformat is a separate commit with no other change.
+reformat is a separate commit with no other change. The reformat made lintr
+read one older line as changed, so `existsMethod` in the RE6.0 block is
+renamed to `exists_method`; nothing reads it.
 
 ## Release note
 

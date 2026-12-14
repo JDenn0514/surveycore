@@ -326,7 +326,7 @@ test_that("RE6.0/RE6.1: plot.survey_glm_fit is registered and callable [RE6.0]",
   fit <- survey_glm(.sc_taylor(), y1 ~ y2 + y3)
   # Method should be found via S3 dispatch
   expect_true(
-    existsMethod <- is.function(getS3method(
+    exists_method <- is.function(getS3method(
       "plot",
       "surveycore::survey_glm_fit",
       optional = TRUE

@@ -148,7 +148,7 @@ test_that("get_anova() works on binomial family fit for all four method×test co
   }
 })
 
-test_that(".glm_fit_weighted() muffles only the non-integer #successes warning", {
+test_that(".glm_fit_weighted() muffles only the non-integer #successes one", {
   # x separates y perfectly, so glm.fit() also warns about fitted
   # probabilities of 0 or 1. That warning must still reach the caller.
   x <- cbind(1, c(1, 2, 3, 4, 5, 6))
