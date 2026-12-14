@@ -126,9 +126,10 @@
 #   dr/dc = -r / (2 * c)
 #   SE(r) = sqrt(g' * sigma * g)
 #
-# Fisher Z CI:
-#   ci_low  = tanh(atanh(r) - z_crit * se_r)
-#   ci_high = tanh(atanh(r) + z_crit * se_r)
+# Fisher Z CI (built in get_corr()), with se_z = se_r / (1 - r^2), the
+# delta-method SE of atanh(r):
+#   ci_low  = tanh(atanh(r) - z_crit * se_z)
+#   ci_high = tanh(atanh(r) + z_crit * se_z)
 #
 # @param vcov_out Named list from .corr_vcov_pair().
 # @return Named list: r, se_r, se_srs, n, n_weighted. NA when n < 2 or

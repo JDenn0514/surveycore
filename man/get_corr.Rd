@@ -97,8 +97,10 @@ excluded (diagonal is \code{NA} in wide format). If \code{TRUE}, self-correlatio
 
 \item{variance}{\code{NULL} or a character vector of one or more of \code{"se"},
 \code{"ci"}, \code{"var"}, \code{"cv"}, \code{"moe"}, \code{"deff"}. Default \code{"ci"}. CI bounds
-use the Fisher Z transform (guaranteeing bounds in (-1, 1)). Only
-applies to long format.}
+use the Fisher Z transform (guaranteeing bounds in (-1, 1)). For
+Pearson, the interval is \verb{tanh(atanh(r) +/- z * se / (1 - r^2))},
+where \code{se} is the SE of \code{r} and \code{se / (1 - r^2)} is the delta-method
+SE of \code{atanh(r)}. Only applies to long format.}
 
 \item{conf_level}{Numeric scalar in (0, 1). Default \code{0.95}.}
 

@@ -508,8 +508,9 @@ test_that("get_corr() Fisher Z CI width for |r| > 0.9 matches oracle", {
   g <- c(-r_or / (2 * a), 1 / sqrt(a * cv), -r_or / (2 * cv))
   se_or <- sqrt(as.numeric(t(g) %*% sig %*% g))
   z_crit <- stats::qnorm(0.975)
-  ci_low_or <- tanh(atanh(r_or) - z_crit * se_or)
-  ci_high_or <- tanh(atanh(r_or) + z_crit * se_or)
+  se_z_or <- se_or / (1 - r_or^2)
+  ci_low_or <- tanh(atanh(r_or) - z_crit * se_z_or)
+  ci_high_or <- tanh(atanh(r_or) + z_crit * se_z_or)
 
   expect_gt(result$r[[1L]], 0.9) # confirm high correlation
   # Fisher Z CI width matches oracle within 1e-5 (larger than typical due to
@@ -1876,21 +1877,32 @@ test_that("get_corr() wide format has NULL .survey_result attribute", {
 # survey::svyvar() does on a subset() design. survey has no correlation
 # function, so the oracle is the delta-method SE of
 # y1:y2 / sqrt(y1:y1 * y2:y2) from svycontrast() on the 2 x 2 svyvar()
-# result, and the bounds are built from it on the Fisher-z scale, as
-# get_corr() builds them.
+# result. The bounds are built on the Fisher-z scale with the SE of
+# atanh(r) that svycontrast() computes on its own (#450).
 # ---------------------------------------------------------------------------
 
 .corr_oracle <- function(sv_design) {
   s <- survey::svyvar(~ y1 + y2, sv_design)
   rc <- survey::svycontrast(s, quote(`y1:y2` / sqrt(`y1:y1` * `y2:y2`)))
-  r <- as.numeric(coef(rc))
-  se <- as.numeric(survey::SE(rc))
+  # Fisher's z written out, because deriv() has no rule for atanh().
+  zc <- survey::svycontrast(
+    s,
+    quote(
+      0.5 *
+        log(
+          (1 + `y1:y2` / sqrt(`y1:y1` * `y2:y2`)) /
+            (1 - `y1:y2` / sqrt(`y1:y1` * `y2:y2`))
+        )
+    )
+  )
+  zeta <- as.numeric(coef(zc))
+  se_z <- as.numeric(survey::SE(zc))
   z <- stats::qnorm(0.975)
   list(
-    r = r,
-    se = se,
-    ci_low = tanh(atanh(r) - z * se),
-    ci_high = tanh(atanh(r) + z * se)
+    r = as.numeric(coef(rc)),
+    se = as.numeric(survey::SE(rc)),
+    ci_low = tanh(zeta - z * se_z),
+    ci_high = tanh(zeta + z * se_z)
   )
 }
 
@@ -2055,4 +2067,64 @@ test_that("get_corr() calibrated na.rm = FALSE with an NA returns NA", {
   result <- get_corr(sc, c(y1, y2), variance = "se", na.rm = FALSE)
   expect_identical(result$r[[1L]], NA_real_)
   expect_identical(result$se[[1L]], NA_real_)
+})
+
+# ---------------------------------------------------------------------------
+# Oracle — Pearson interval on Fisher's z (issue #450)
+#
+# The interval needs the SE of atanh(r), not the SE of r. .corr_oracle()
+# takes it from svycontrast() on Fisher's z. r = 0.71 on this fixture, where
+# the old interval was 50% too narrow.
+# ---------------------------------------------------------------------------
+
+test_that("get_corr() Pearson interval matches survey on Fisher's z [oracle]", {
+  skip_if_not_installed("survey")
+  df <- make_calibrated_frame()
+  set.seed(3L)
+  df$y2 <- df$y1 + stats::rnorm(nrow(df), sd = 10)
+  sc <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+  sv <- survey::svydesign(
+    ids = ~psu,
+    strata = ~strata,
+    weights = ~wt,
+    data = df,
+    nest = TRUE
+  )
+  subs <- calibrated_subsets(list(sc = sc, sv = sv))
+  for (nm in names(subs)) {
+    s <- subs[[nm]]
+    sc_est <- calibrated_result(
+      s,
+      get_corr,
+      c(y1, y2),
+      variance = c("se", "ci", "moe")
+    )
+    o <- .corr_oracle(s$sv)
+    expect_gt(sc_est$r[[1L]], 0.5)
+    expect_equal(sc_est$se[[1L]], o$se, tolerance = 1e-8, label = nm)
+    expect_equal(sc_est$ci_low[[1L]], o$ci_low, tolerance = 1e-6, label = nm)
+    expect_equal(sc_est$ci_high[[1L]], o$ci_high, tolerance = 1e-6, label = nm)
+    expect_equal(
+      sc_est$moe[[1L]],
+      (o$ci_high - o$ci_low) / 2,
+      tolerance = 1e-6,
+      label = nm
+    )
+  }
+})
+
+test_that("get_corr() diagonal rows keep the interval [1, 1]", {
+  df <- make_survey_data(n = 200L, seed = 3L)
+  d <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+  result <- get_corr(
+    d,
+    c(y1, y2),
+    diagonal = TRUE,
+    variance = c("se", "ci", "moe")
+  )
+  diag_rows <- result$var1 == result$var2
+  expect_true(any(diag_rows))
+  expect_identical(result$ci_low[diag_rows], rep(1, sum(diag_rows)))
+  expect_identical(result$ci_high[diag_rows], rep(1, sum(diag_rows)))
+  expect_identical(result$moe[diag_rows], rep(0, sum(diag_rows)))
 })
