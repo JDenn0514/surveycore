@@ -908,17 +908,14 @@ survey_glm <- function(
   }
   wt_fit <- wt_all[domain_idx]
 
-  # Check for NA weights
+  # Check for NA weights. Only the calibrated weights of a two-phase design
+  # can reach this point with an NA: the constructors refuse or drop an NA
+  # main weight, and .check_unsupported_class() refuses one written later.
   n_na_wt <- sum(is.na(wt_fit))
   if (n_na_wt > 0L) {
-    msg_na_x <- if (S7::S7_inherits(design, survey_twophase)) {
-      "Calibrated weights contain {n_na_wt} NA value(s)."
-    } else {
-      "Weight column {.field {wt_var}} contains {n_na_wt} NA value(s)."
-    }
     cli::cli_abort(
       c(
-        "x" = msg_na_x,
+        "x" = "Calibrated weights contain {n_na_wt} NA value(s).",
         "i" = paste0(
           "Survey weights must be fully observed. Remove rows with missing ",
           "weights or impute before calling {.fn survey_glm}."
