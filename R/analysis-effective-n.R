@@ -55,9 +55,18 @@
 #'   `NULL`.
 #' @param method Character(1). `"kish"` (default) or `"deff"`. Controls the
 #'   effective-N formula. Matched via `match.arg()`.
-#' @param na.rm Logical. If `TRUE` (default), exclude observations with `NA`
-#'   weights or group variables from the Kish computation; passed to
-#'   `get_means()` for the DEFF computation.
+#' @param na.rm Logical. For `method = "kish"`, it acts on two kinds of `NA`:
+#'   \itemize{
+#'     \item an `NA` in a group variable. If `TRUE` (default), those rows are
+#'       dropped. If `FALSE`, `NA` forms its own group.
+#'     \item an `NA` weight in a phase 2 row of a `survey_twophase` design.
+#'       That weight is the phase 1 weight divided by the phase 2 inclusion
+#'       probability, and an `NA` `fpc2` value gives an `NA` weight. If
+#'       `TRUE`, those rows are dropped. If `FALSE`, `n_eff` is `NA`.
+#'   }
+#'   The other design classes cannot hold an `NA` weight: the constructors
+#'   refuse it or drop its rows (see `na_weights` in [as_survey()]). For
+#'   `method = "deff"`, `na.rm` is passed to [get_means()].
 #' @param decimals Integer or `NULL`. Rounds `n_eff` and deff columns to this
 #'   many decimal places. `n` is always integer and is never rounded. Default
 #'   `NULL`.

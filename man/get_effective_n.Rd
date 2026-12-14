@@ -32,9 +32,18 @@ variable(s). Combined with any grouping set by \code{group_by()}. Default
 \item{method}{Character(1). \code{"kish"} (default) or \code{"deff"}. Controls the
 effective-N formula. Matched via \code{match.arg()}.}
 
-\item{na.rm}{Logical. If \code{TRUE} (default), exclude observations with \code{NA}
-weights or group variables from the Kish computation; passed to
-\code{get_means()} for the DEFF computation.}
+\item{na.rm}{Logical. For \code{method = "kish"}, it acts on two kinds of \code{NA}:
+\itemize{
+\item an \code{NA} in a group variable. If \code{TRUE} (default), those rows are
+dropped. If \code{FALSE}, \code{NA} forms its own group.
+\item an \code{NA} weight in a phase 2 row of a \code{survey_twophase} design.
+That weight is the phase 1 weight divided by the phase 2 inclusion
+probability, and an \code{NA} \code{fpc2} value gives an \code{NA} weight. If
+\code{TRUE}, those rows are dropped. If \code{FALSE}, \code{n_eff} is \code{NA}.
+}
+The other design classes cannot hold an \code{NA} weight: the constructors
+refuse it or drop its rows (see \code{na_weights} in \code{\link[=as_survey]{as_survey()}}). For
+\code{method = "deff"}, \code{na.rm} is passed to \code{\link[=get_means]{get_means()}}.}
 
 \item{decimals}{Integer or \code{NULL}. Rounds \code{n_eff} and deff columns to this
 many decimal places. \code{n} is always integer and is never rounded. Default
