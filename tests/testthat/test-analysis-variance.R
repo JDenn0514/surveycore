@@ -163,10 +163,26 @@ test_that("get_variance() multi-variable pairwise matches per-variable svyvar() 
   sv_a <- survey::svyvar(~ridageyr, sv, na.rm = TRUE)
   sv_b <- survey::svyvar(~bpxsy1, sv, na.rm = TRUE)
 
-  expect_equal(sc_est$variance[[1L]], as.numeric(coef(sv_a))[[1L]], tolerance = 1e-10)
-  expect_equal(sc_est$variance[[2L]], as.numeric(coef(sv_b))[[1L]], tolerance = 1e-10)
-  expect_equal(sc_est$se[[1L]], as.numeric(survey::SE(sv_a))[[1L]], tolerance = 1e-8)
-  expect_equal(sc_est$se[[2L]], as.numeric(survey::SE(sv_b))[[1L]], tolerance = 1e-8)
+  expect_equal(
+    sc_est$variance[[1L]],
+    as.numeric(coef(sv_a))[[1L]],
+    tolerance = 1e-10
+  )
+  expect_equal(
+    sc_est$variance[[2L]],
+    as.numeric(coef(sv_b))[[1L]],
+    tolerance = 1e-10
+  )
+  expect_equal(
+    sc_est$se[[1L]],
+    as.numeric(survey::SE(sv_a))[[1L]],
+    tolerance = 1e-8
+  )
+  expect_equal(
+    sc_est$se[[2L]],
+    as.numeric(survey::SE(sv_b))[[1L]],
+    tolerance = 1e-8
+  )
 })
 
 test_that("get_variance() listwise matches svyvar() diagonal on shared complete cases [oracle]", {
@@ -196,11 +212,19 @@ test_that("get_variance() listwise matches svyvar() diagonal on shared complete 
       na_handling = "listwise"
     )
   )
-  sv_est <- survey::svyvar(~ridageyr + bpxsy1, sv, na.rm = TRUE)
+  sv_est <- survey::svyvar(~ ridageyr + bpxsy1, sv, na.rm = TRUE)
   diag_var <- diag(as.matrix(sv_est))
 
-  expect_equal(sc_est$variance[[1L]], as.numeric(diag_var[["ridageyr"]]), tolerance = 1e-10)
-  expect_equal(sc_est$variance[[2L]], as.numeric(diag_var[["bpxsy1"]]), tolerance = 1e-10)
+  expect_equal(
+    sc_est$variance[[1L]],
+    as.numeric(diag_var[["ridageyr"]]),
+    tolerance = 1e-10
+  )
+  expect_equal(
+    sc_est$variance[[2L]],
+    as.numeric(diag_var[["bpxsy1"]]),
+    tolerance = 1e-10
+  )
   # Under listwise, every row shares n
   expect_identical(sc_est$n[[1L]], sc_est$n[[2L]])
 })
@@ -493,7 +517,16 @@ test_that("get_variance() decimals = 3 rounds every numeric output column exactl
     decimals = 3
   )
 
-  for (nm in c("variance", "se", "var", "ci_low", "ci_high", "moe", "deff", "n_weighted")) {
+  for (nm in c(
+    "variance",
+    "se",
+    "var",
+    "ci_low",
+    "ci_high",
+    "moe",
+    "deff",
+    "n_weighted"
+  )) {
     if (is.finite(res_full[[nm]][[1L]])) {
       expect_identical(
         res_r[[nm]][[1L]],
@@ -898,3 +931,136 @@ test_that("get_variance() CI bounds are NOT clamped at zero (may be negative)", 
   # (We do not require ci_low < 0 — just parity with unclamped arithmetic.)
 })
 
+
+# ---------------------------------------------------------------------------
+# Oracle — calibrated (survey_nonprob) domain SE (issue #437)
+#
+# .nonprob_variance_cell() takes its n/(n-1) factor from the FULL sample, as
+# survey::svyvar() does on a subset() design.
+# ---------------------------------------------------------------------------
+
+test_that("get_variance() nonprob domain SE matches svyvar() at 5, 45 rows", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+
+  for (k in c(5L, 45L)) {
+    pair <- make_nonprob_domain_pair(df, k)
+    sc_est <- suppressWarnings(get_variance(
+      pair$sc,
+      y1,
+      variance = c("se", "ci")
+    ))
+    sv_est <- survey::svyvar(~y1, pair$sv)
+    sv_ci <- confint(sv_est)
+
+    lbl <- paste0("domain ", k)
+    expect_equal(
+      sc_est$variance[[1L]],
+      as.numeric(coef(sv_est)),
+      tolerance = 1e-10,
+      label = paste("variance,", lbl)
+    )
+    expect_equal(
+      sc_est$se[[1L]],
+      as.numeric(survey::SE(sv_est)),
+      tolerance = 1e-8,
+      label = paste("se,", lbl)
+    )
+    expect_equal(
+      sc_est$ci_low[[1L]],
+      sv_ci[1L, 1L],
+      tolerance = 1e-6,
+      label = paste("ci_low,", lbl)
+    )
+    expect_equal(
+      sc_est$ci_high[[1L]],
+      sv_ci[1L, 2L],
+      tolerance = 1e-6,
+      label = paste("ci_high,", lbl)
+    )
+  }
+})
+
+test_that("get_variance() nonprob grouped SEs match svyvar() per group", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc_est <- suppressWarnings(
+    get_variance(sc, y1, group = grp, variance = c("se", "ci"))
+  )
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  for (g in c("s", "m", "l")) {
+    sv_est <- survey::svyvar(~y1, subset(sv, grp == g))
+    sv_ci <- confint(sv_est)
+    i <- which(sc_est$grp == g)
+    lbl <- paste0("group ", g)
+    expect_equal(
+      sc_est$variance[[i]],
+      as.numeric(coef(sv_est)),
+      tolerance = 1e-10,
+      label = paste("variance,", lbl)
+    )
+    expect_equal(
+      sc_est$se[[i]],
+      as.numeric(survey::SE(sv_est)),
+      tolerance = 1e-8,
+      label = paste("se,", lbl)
+    )
+    expect_equal(
+      sc_est$ci_low[[i]],
+      sv_ci[1L, 1L],
+      tolerance = 1e-6,
+      label = paste("ci_low,", lbl)
+    )
+    expect_equal(
+      sc_est$ci_high[[i]],
+      sv_ci[1L, 2L],
+      tolerance = 1e-6,
+      label = paste("ci_high,", lbl)
+    )
+  }
+})
+
+test_that("get_variance() nonprob domain SE counts NA rows, as svyvar()", {
+  skip_if_not_installed("survey")
+  # survey keeps every row of the design in the count, including rows that
+  # na.rm drops from the estimate.
+  df <- make_nonprob_domain_frame()
+  df$y1[c(2L, 9L, 14L, 23L, 61L)] <- NA_real_
+  pair <- make_nonprob_domain_pair(df, 30L)
+
+  sc_est <- suppressWarnings(get_variance(pair$sc, y1, variance = "se"))
+  sv_est <- survey::svyvar(~y1, pair$sv, na.rm = TRUE)
+
+  expect_identical(sc_est$n[[1L]], 26L)
+  expect_equal(
+    sc_est$variance[[1L]],
+    as.numeric(coef(sv_est)),
+    tolerance = 1e-10
+  )
+  expect_equal(
+    sc_est$se[[1L]],
+    as.numeric(survey::SE(sv_est)),
+    tolerance = 1e-8
+  )
+})
+
+test_that("get_variance() nonprob full-sample SE matches svyvar()", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc_est <- suppressWarnings(get_variance(sc, y1, variance = "se"))
+  sv_est <- survey::svyvar(
+    ~y1,
+    survey::svydesign(ids = ~1, weights = ~wt, data = df)
+  )
+
+  expect_equal(
+    sc_est$se[[1L]],
+    as.numeric(survey::SE(sv_est)),
+    tolerance = 1e-8
+  )
+  expect_equal(sc_est$se[[1L]], 10.67308649249, tolerance = 1e-8)
+})

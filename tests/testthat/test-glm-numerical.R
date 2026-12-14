@@ -570,3 +570,119 @@ test_that("CI oracle: confint() bounds match survey::svyglm confint() within 1e-
 
   expect_equal(ci_sc, ci_sv, tolerance = 1e-6)
 })
+
+# ---------------------------------------------------------------------------
+# Oracle — calibrated (survey_nonprob) domain SE (issue #437)
+#
+# .glm_calibrated_vcov() takes its n/(n-1) factor from the FULL sample and
+# centres the scores over all n rows, as survey::svyglm() does on a subset()
+# design. surveycore uses df = Inf for a survey_nonprob design (see
+# ?survey_glm) and survey uses a t quantile, so the bounds below are built
+# from survey's SE on the normal scale.
+# ---------------------------------------------------------------------------
+
+.glm_oracle_check <- function(sc_fit, sv_fit, lbl) {
+  est <- stats::coef(sv_fit)
+  se <- as.numeric(survey::SE(sv_fit))
+  z <- stats::qnorm(0.975)
+  ci <- confint(sc_fit)
+  expect_equal(
+    unname(stats::coef(sc_fit)),
+    unname(est),
+    tolerance = 1e-10,
+    label = paste("coef,", lbl)
+  )
+  expect_equal(
+    unname(sqrt(diag(stats::vcov(sc_fit)))),
+    se,
+    tolerance = 1e-8,
+    label = paste("se,", lbl)
+  )
+  expect_equal(
+    unname(ci[, 1L]),
+    unname(est - z * se),
+    tolerance = 1e-6,
+    label = paste("ci_low,", lbl)
+  )
+  expect_equal(
+    unname(ci[, 2L]),
+    unname(est + z * se),
+    tolerance = 1e-6,
+    label = paste("ci_high,", lbl)
+  )
+}
+
+test_that("survey_glm() nonprob domain SE matches svyglm() at 5, 45 rows", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+
+  for (k in c(5L, 45L)) {
+    pair <- make_nonprob_domain_pair(df, k)
+    sc_fit <- suppressWarnings(survey_glm(pair$sc, y1 ~ y2))
+    sv_fit <- survey::svyglm(y1 ~ y2, design = pair$sv)
+    .glm_oracle_check(sc_fit, sv_fit, paste0("domain ", k))
+  }
+})
+
+test_that("survey_glm() nonprob domain SE matches svyglm() with NA rows", {
+  skip_if_not_installed("survey")
+  # Rows dropped for NA have score 0 and stay in survey's count.
+  df <- make_nonprob_domain_frame()
+  df$y2[c(3L, 11L, 40L, 77L)] <- NA_real_
+  pair <- make_nonprob_domain_pair(df, 45L)
+
+  sc_fit <- suppressWarnings(survey_glm(pair$sc, y1 ~ y2))
+  sv_fit <- survey::svyglm(y1 ~ y2, design = pair$sv)
+  .glm_oracle_check(sc_fit, sv_fit, "domain 45 with NA")
+})
+
+test_that("survey_glm() nonprob full-sample SE matches svyglm()", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc_fit <- suppressWarnings(survey_glm(sc, y1 ~ y2))
+  sv_fit <- survey::svyglm(
+    y1 ~ y2,
+    design = survey::svydesign(ids = ~1, weights = ~wt, data = df)
+  )
+
+  .glm_oracle_check(sc_fit, sv_fit, "full sample")
+  expect_equal(
+    sqrt(stats::vcov(sc_fit)[2L, 2L]),
+    0.96036919520,
+    tolerance = 1e-8
+  )
+})
+
+test_that("glm callers inherit the nonprob domain SE from survey_glm()", {
+  skip_if_not_installed("survey")
+  # All four fit survey_glm(), so a domain must agree with the matching
+  # survey analysis on the same subset() design.
+  df <- make_nonprob_domain_frame()
+  pair <- make_nonprob_domain_pair(df, 45L)
+  sv <- pair$sv
+
+  tt <- suppressWarnings(get_t_test(pair$sc, y1, by = cat))
+  st <- survey::svyttest(y1 ~ cat, sv)
+  expect_equal(tt$t_stat[[1L]], unname(st$statistic), tolerance = 1e-8)
+
+  dd <- suppressWarnings(get_diffs(pair$sc, y1, treats = cat, variance = "se"))
+  sd <- survey::svyglm(y1 ~ cat, design = sv)
+  expect_equal(dd$se[[nrow(dd)]], unname(survey::SE(sd)[2L]), tolerance = 1e-8)
+
+  pw <- suppressWarnings(
+    get_pairwise(pair$sc, y1, by = g3, variance = "se", pval_adj = "none")
+  )
+  sp <- survey::svyglm(y1 ~ g3, design = sv)
+  expect_equal(pw$se[[1L]], unname(survey::SE(sp)[2L]), tolerance = 1e-8)
+
+  an <- suppressWarnings(
+    get_anova(survey_glm(pair$sc, y1 ~ y2 + g3), method = "Wald")
+  )
+  sa <- survey::regTermTest(
+    survey::svyglm(y1 ~ y2 + g3, design = sv),
+    ~g3,
+    method = "Wald"
+  )
+  expect_equal(an$statistic[[2L]], as.numeric(sa$Ftest), tolerance = 1e-8)
+})

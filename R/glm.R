@@ -442,12 +442,12 @@ survey_glm_fit <- S7::new_class(
 # ── .glm_calibrated_vcov() ────────────────────────────────────────────────────
 #
 # SRS score-based sandwich for survey_nonprob designs:
-#   meat = (1 - f) * n * S²_u
+#   meat = (1 - f) * n/(n-1) * sum_i (u_i - ubar)(u_i - ubar)'
 #
-# where u_i = w_i * x_i * e_i (pre-weighted scores from .glm_score()) and
-# S²_u is the p × p sample covariance matrix of the score rows.
+# where u_i = w_i * x_i * e_i (pre-weighted scores from .glm_score()), n is
+# nrow(design@data), and u_i = 0 on rows outside the fit (issue #437).
 #
-# Uses the full p × p sample covariance matrix — off-diagonal terms are
+# Uses the full p × p covariance matrix — off-diagonal terms are
 # required when bread is non-diagonal (multiple predictors).
 #
 # survey_nonprob has no FPC, so f = 0 (infinite population).
@@ -469,16 +469,22 @@ survey_glm_fit <- S7::new_class(
   if (!is.null(domain_mask)) {
     fit_rows <- fit_rows[domain_mask[fit_rows]]
   }
-  n_fit <- length(fit_rows)
 
   # survey_nonprob has no FPC → f = 0 (infinite population assumption)
   f <- 0
 
-  # p × p sample covariance of score columns (includes off-diagonals).
+  # p × p covariance of score columns (includes off-diagonals).
   # score_used rows = u_i = w_i * x_i * e_i (pre-weighted scores).
-  # SRS sandwich: Var(Σ u_i) = (1-f) * n * S²_u.
+  # SRS sandwich: Var(Σ u_i) = (1-f) * n/(n-1) * Σ (u_i - ubar)(u_i - ubar)'.
+  # n is the FULL sample size, not the count of fitted rows (issue #437).
+  # Rows outside the domain or dropped for NA have score 0 and are still
+  # terms of the sum, so ubar is taken over all n rows. This is what
+  # survey::svyglm() computes on a subset design.
   score_used <- score_mat[fit_rows, , drop = FALSE]
-  meat <- (1 - f) * n_fit * stats::var(score_used)
+  ubar <- colSums(score_used) / n_full
+  meat <- (1 - f) *
+    (n_full / (n_full - 1L)) *
+    (crossprod(score_used) - n_full * tcrossprod(ubar))
 
   .glm_sandwich_vcov(meat, bread)
 }

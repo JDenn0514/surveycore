@@ -105,8 +105,11 @@
     w_sub * (cx * cy - b) / W_d,
     w_sub * (cy^2 - c_val) / W_d
   )
-  # Meta-vcov: n / (n-1) * t(infl) %*% infl  (HT formula)
-  sigma <- (n_d / (n_d - 1L)) * crossprod(infl_mat)
+  # Meta-vcov: n / (n-1) * t(infl) %*% infl  (HT formula). n is the FULL
+  # sample size, not the domain count (issue #437), as survey::svyvar() uses
+  # on a subset design.
+  n_full <- nrow(data)
+  sigma <- (n_full / (n_full - 1L)) * crossprod(infl_mat)
 
   list(a = a, b = b, c = c_val, sigma = sigma, n = n_d, n_weighted = W_d)
 }

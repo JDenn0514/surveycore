@@ -1859,3 +1859,119 @@ test_that("get_corr() wide format has NULL .survey_result attribute", {
   result <- get_corr(d, x = c(y1, y2), format = "wide")
   expect_null(attr(result, ".survey_result"))
 })
+
+# ---------------------------------------------------------------------------
+# Oracle — calibrated (survey_nonprob) domain SE (issue #437)
+#
+# .vcov_pair_calibrated() takes its n/(n-1) factor from the FULL sample, as
+# survey::svyvar() does on a subset() design. survey has no correlation
+# function, so the oracle is the delta-method SE of
+# y1:y2 / sqrt(y1:y1 * y2:y2) from svycontrast() on the 2 x 2 svyvar()
+# result, and the bounds are built from it on the Fisher-z scale, as
+# get_corr() builds them.
+# ---------------------------------------------------------------------------
+
+.corr_oracle <- function(sv_design) {
+  s <- survey::svyvar(~ y1 + y2, sv_design)
+  rc <- survey::svycontrast(s, quote(`y1:y2` / sqrt(`y1:y1` * `y2:y2`)))
+  r <- as.numeric(coef(rc))
+  se <- as.numeric(survey::SE(rc))
+  z <- stats::qnorm(0.975)
+  list(
+    r = r,
+    se = se,
+    ci_low = tanh(atanh(r) - z * se),
+    ci_high = tanh(atanh(r) + z * se)
+  )
+}
+
+test_that("get_corr() nonprob domain SE matches survey at 5, 45 rows", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+
+  for (k in c(5L, 45L)) {
+    pair <- make_nonprob_domain_pair(df, k)
+    sc_est <- suppressWarnings(
+      get_corr(pair$sc, c(y1, y2), variance = c("se", "ci"))
+    )
+    o <- .corr_oracle(pair$sv)
+
+    lbl <- paste0("domain ", k)
+    expect_equal(
+      sc_est$r[[1L]],
+      o$r,
+      tolerance = 1e-10,
+      label = paste("r,", lbl)
+    )
+    expect_equal(
+      sc_est$se[[1L]],
+      o$se,
+      tolerance = 1e-8,
+      label = paste("se,", lbl)
+    )
+    expect_equal(
+      sc_est$ci_low[[1L]],
+      o$ci_low,
+      tolerance = 1e-6,
+      label = paste("ci_low,", lbl)
+    )
+    expect_equal(
+      sc_est$ci_high[[1L]],
+      o$ci_high,
+      tolerance = 1e-6,
+      label = paste("ci_high,", lbl)
+    )
+  }
+})
+
+test_that("get_corr() nonprob grouped SEs match survey per group", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc_est <- suppressWarnings(
+    get_corr(sc, c(y1, y2), group = grp, variance = c("se", "ci"))
+  )
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+
+  for (g in c("s", "m", "l")) {
+    o <- .corr_oracle(subset(sv, grp == g))
+    i <- which(sc_est$grp == g)
+    lbl <- paste0("group ", g)
+    expect_equal(
+      sc_est$r[[i]],
+      o$r,
+      tolerance = 1e-10,
+      label = paste("r,", lbl)
+    )
+    expect_equal(
+      sc_est$se[[i]],
+      o$se,
+      tolerance = 1e-8,
+      label = paste("se,", lbl)
+    )
+    expect_equal(
+      sc_est$ci_low[[i]],
+      o$ci_low,
+      tolerance = 1e-6,
+      label = paste("ci_low,", lbl)
+    )
+    expect_equal(
+      sc_est$ci_high[[i]],
+      o$ci_high,
+      tolerance = 1e-6,
+      label = paste("ci_high,", lbl)
+    )
+  }
+})
+
+test_that("get_corr() nonprob full-sample SE matches survey", {
+  skip_if_not_installed("survey")
+  df <- make_nonprob_domain_frame()
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc_est <- suppressWarnings(get_corr(sc, c(y1, y2), variance = "se"))
+  o <- .corr_oracle(survey::svydesign(ids = ~1, weights = ~wt, data = df))
+
+  expect_equal(sc_est$se[[1L]], o$se, tolerance = 1e-8)
+  expect_equal(sc_est$se[[1L]], 0.10683270762, tolerance = 1e-8)
+})
