@@ -24,11 +24,17 @@ design, and a comment that says why.
 - `R/glm.R` — the `else` branch of `msg_na_x` and the `msg_na_x` variable
   are removed. The `wt_var` lookup stays: the non-positive-weight warning
   in the next block still uses it.
+- `tests/testthat/test-glm.R` — one new block covers the two-phase message.
+  `.check_unsupported_class()` also refuses an NA phase-1 weight, so the
+  block writes an NA into the phase-2 probability column after
+  construction. The calibrated weight `w1 / pi2` is then NA for that row.
+- `tests/testthat/_snaps/glm.md` — the new block's snapshot.
 
 ## Changes
 
 - Remove the unreachable NA-weight message for designs that are not
   two-phase. No behaviour changes.
+- Cover the two-phase NA-weight message, which no test reached before.
 
 ## Release note
 
@@ -40,3 +46,9 @@ None. No user-visible behaviour changes.
   snapshot shows the error from `.check_unsupported_class()`
   (`Column wt has 1 missing weight`), not the removed message, so the user
   never saw the removed message.
+- The new two-phase block passes with `expect_error(class = )` and a stored
+  snapshot that shows `Calibrated weights contain 1 NA value(s).`
+- `devtools::test(filter = "^glm$")`: 0 failures, 2 warnings, the same as
+  before the new block.
+- Full suite (`devtools::test()`, R 4.6.1, Windows, before the new block):
+  0 failures, 106 warnings.

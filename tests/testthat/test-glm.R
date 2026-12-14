@@ -282,6 +282,29 @@ test_that("survey_glm() errors when weight column has NA (P2-11)", {
   expect_snapshot(error = TRUE, survey_glm(d, y1 ~ y2))
 })
 
+test_that("survey_glm() errors when two-phase calibrated weights have NA", {
+  # .check_unsupported_class() refuses an NA phase-1 weight, so the NA goes
+  # into the phase-2 probability column after construction. The calibrated
+  # weight w1 / pi2 is then NA for that row.
+  df <- make_survey_data(n = 200L, design = "twophase", seed = 7L)
+  df$p2 <- 0.5
+  phase1 <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  d <- as_survey_twophase(
+    phase1,
+    probs2 = p2,
+    subset = subset,
+    method = "approx"
+  )
+  bad <- d@data
+  bad$p2[which(bad$subset)[1L]] <- NA_real_
+  attr(d, "data") <- bad
+  expect_error(
+    survey_glm(d, y1 ~ y2),
+    class = "surveycore_error_na_weights"
+  )
+  expect_snapshot(error = TRUE, survey_glm(d, y1 ~ y2))
+})
+
 # Row 14 (P2-20): cbind() on LHS of formula
 test_that("survey_glm() errors for cbind() on LHS of formula (P2-20)", {
   d <- .glm_taylor()
