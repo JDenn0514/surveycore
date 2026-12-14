@@ -90,6 +90,8 @@
 # xcenter_s = mean(x_j * nPSU_s/nPSUfull_s) centering term,
 # and f_s = (N_s - n_s) / N_s is the Phase 1 FPC factor for stratum s
 # (1 when no FPC column is provided).
+# A stratum with one phase 2 PSU follows options(survey.lonely.psu) as
+# survey:::onestrat.phase1() does; see .twophase_lonely_phase1().
 # Returns a numeric scalar.
 .twophase_phase1_var <- function(influence, design, lonely.psu) {
   ph1_data <- design@data
@@ -153,10 +155,11 @@
   fpc_all <- if (!is.null(ph1_vars$fpc)) ph1_data[[ph1_vars$fpc]] else NULL
 
   # Compute V1 by phase 1 stratum using onestrat.phase1 formula
-  v1_total <- 0
   unique_strata <- unique(strata_ph2)
+  v1_by_strat <- numeric(length(unique_strata))
 
-  for (s in unique_strata) {
+  for (k in seq_along(unique_strata)) {
+    s <- unique_strata[[k]]
     idx_s <- which(strata_ph2 == s)
     x_s <- infl_ph2[idx_s]
     psu_s <- psu_ph2[idx_s]
@@ -172,16 +175,17 @@
     # moves with row order and PSU labels when strata2 cuts across phase 1
     # PSUs. Nested strata give the same answer either way (issue #341).
     pi2_agg <- as.numeric(tapply(usu_ph2[idx_s], psu_s, mean))
-
-    if (nPSU_s <= 1L) {
-      next
-    } # lonely PSU: contributes 0
+    lonely <- nPSU_s <= 1L
 
     # xcenter = colMeans(x * nPSU/nPSUfull) — BEFORE multiplying by pi2
     xcenter_s <- mean(x_agg * nPSU_s / nPSUfull_s)
 
-    # x = x * pi2 - xcenter
-    x_scaled <- x_agg * pi2_agg - xcenter_s
+    # x = x * pi2 - xcenter; survey leaves a lonely PSU uncentred under
+    # "adjust" only
+    x_scaled <- x_agg * pi2_agg
+    if (!lonely || lonely.psu != "adjust") {
+      x_scaled <- x_scaled - xcenter_s
+    }
 
     # Phase 1 FPC correction (if given)
     fpc_s <- if (!is.null(fpc_all)) fpc_all[ph2_idx[idx_s[[1L]]]] else NULL
@@ -191,13 +195,52 @@
       ifelse(is.infinite(fpc_s), 1, (fpc_s - nPSUfull_s) / fpc_s)
     }
 
-    scale_s <- f_s * nPSUfull_s / (nPSUfull_s - 1L)
+    # A lonely stratum takes no n/(n - 1) factor, as in survey
+    scale_s <- if (lonely) f_s else f_s * nPSUfull_s / (nPSUfull_s - 1L)
 
     # V1_s = scale * crossprod(x_scaled / sqrt(pi2_agg))
-    v1_total <- v1_total + sum((x_scaled / sqrt(pi2_agg))^2) * scale_s
+    v1_s <- sum((x_scaled / sqrt(pi2_agg))^2) * scale_s
+    v1_by_strat[[k]] <- if (lonely) {
+      .twophase_lonely_phase1(v1_s, f_s, lonely.psu, s)
+    } else {
+      v1_s
+    }
   }
 
-  v1_total
+  # "average" leaves a lonely stratum NA; survey scales the other strata's sum
+  # by the share of strata that gave a value (survey:::onestage.phase1)
+  ok <- !is.na(v1_by_strat)
+  sum(v1_by_strat[ok]) * length(v1_by_strat) / sum(ok)
+}
+
+
+# Phase 1 term of a stratum with one phase 2 PSU, under
+# options(survey.lonely.psu). Follows survey:::onestrat.phase1(), which keeps
+# the term for "remove", "certainty" and "adjust" (v1_s is already built with
+# the option's centring) and drops it for "average". The term is not zero
+# under "remove" when the PSU's phase 2 fraction is not 1 / nPSUfull, i.e.
+# when its strata2 stratum is not its phase 1 stratum (issue #465). The two
+# errors carry the classes of the Taylor path's .svy_onestrat().
+#' @noRd
+.twophase_lonely_phase1 <- function(v1_s, f_s, lonely.psu, stratum) {
+  if (f_s < 1e-7) {
+    return(0)
+  }
+  switch(
+    lonely.psu,
+    certainty = v1_s,
+    remove = v1_s,
+    adjust = v1_s,
+    average = NA_real_,
+    fail = cli::cli_abort(
+      c("x" = "Stratum {.val {stratum}} has only one PSU at stage 1."),
+      class = "surveycore_error_lonely_psu"
+    ),
+    cli::cli_abort(
+      c("x" = "Unknown {.arg lonely.psu} value: {.val {lonely.psu}}."),
+      class = "surveycore_error_lonely_psu_unknown_option"
+    )
+  )
 }
 
 
@@ -238,7 +281,13 @@
   }
 
   clusters2_mat <- matrix(psu2_col, ncol = 1L)
-  strata2_mat <- matrix(strata2_col, ncol = 1L)
+  # Integer codes, as the Taylor path passes: .svy_onestage() counts PSUs by
+  # as.numeric(strata) for "adjust", which turns character codes into NA and
+  # made a lonely phase 2 stratum's term infinite (issue #465)
+  strata2_mat <- matrix(
+    as.integer(interaction(strata2_col, drop = TRUE)),
+    ncol = 1L
+  )
 
   # Phase 2 sampsize: unique PSU IDs per Phase 2 stratum among subset == TRUE
   psu2_per_stratum <- tapply(psu2_col, strata2_col, function(ps) {
