@@ -333,7 +333,10 @@ test_that("get_corr() works for survey_twophase design", {
     strata2 = strata
   )
 
-  result <- get_corr(sc, x = c(y1, y2), variance = "se")
+  expect_warning(
+    result <- get_corr(sc, x = c(y1, y2), variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   test_result_invariants(result, "survey_corr")
   expect_true(is.finite(result$r[[1L]]))
   expect_gte(result$se[[1L]], 0)
@@ -366,7 +369,10 @@ test_that("get_corr() twophase with small domain returns NA r", {
   sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <-
     seq_len(nrow(d)) == ph2_rows[[1L]]
 
-  result <- get_corr(sc, x = c(y1, y2), variance = "se")
+  expect_warning(
+    result <- get_corr(sc, x = c(y1, y2), variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(is.na(result$r[[1L]]))
 })
 

@@ -798,7 +798,10 @@ test_that("get_corr() replicate returns NA for domain with fewer than 2 paired o
   # Only 1 row in domain → n_d < 2 → NA r
   sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- seq_len(nrow(d)) == 1L
 
-  result <- get_corr(sc, x = c(y1, y2), variance = "se")
+  expect_warning(
+    result <- get_corr(sc, x = c(y1, y2), variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(is.na(result$r[[1L]]))
 })
 

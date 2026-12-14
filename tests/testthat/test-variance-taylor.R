@@ -168,7 +168,10 @@ test_that("get_means() matches survey::svymean() with population-size FPC", {
     nest = TRUE
   )
 
-  sc_mean <- get_means(sc, y, variance = c("se", "ci"))
+  expect_warning(
+    sc_mean <- get_means(sc, y, variance = c("se", "ci")),
+    class = "surveycore_warning_small_cell"
+  )
   sv_mean <- survey::svymean(~y, sv, na.rm = TRUE)
 
   expect_equal(sc_mean$mean, coef(sv_mean)[["y"]], tolerance = 1e-10)
@@ -201,7 +204,10 @@ test_that("get_means() na.rm = TRUE matches survey::svymean() with NAs", {
     nest = TRUE
   )
 
-  sc_mean <- get_means(sc, y, variance = c("se", "ci"), na.rm = TRUE)
+  expect_warning(
+    sc_mean <- get_means(sc, y, variance = c("se", "ci"), na.rm = TRUE),
+    class = "surveycore_warning_small_cell"
+  )
   sv_mean <- survey::svymean(~y, sv, na.rm = TRUE)
 
   expect_equal(sc_mean$mean, coef(sv_mean)[["y"]], tolerance = 1e-10)
@@ -339,7 +345,10 @@ test_that("get_means() returns zero SE when FPC indicates complete census (fpc =
     fpc = fpc,
     nest = TRUE
   )
-  result <- get_means(sc, y, variance = "se")
+  expect_warning(
+    result <- get_means(sc, y, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   expect_equal(result$se, 0, tolerance = 1e-10)
 })
 

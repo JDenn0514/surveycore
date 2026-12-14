@@ -5017,7 +5017,10 @@ test_that("as_survey_nonprob() errors for single-row data", {
 test_that("get_means() returns SRS-based estimate for survey_nonprob", {
   df <- data.frame(y = c(1, 2, 3, 4, 5), w = c(2, 1, 2, 1, 2))
   d <- as_survey_nonprob(df, weights = w)
-  result <- get_means(d, y, variance = "se")
+  expect_warning(
+    result <- get_means(d, y, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   test_result_invariants(result, "survey_means")
   expect_identical(names(meta(result)$x), "y")
   expect_true(is.numeric(result$mean[[1L]]))
@@ -5028,7 +5031,10 @@ test_that("get_means() returns SRS-based estimate for survey_nonprob", {
 test_that("get_totals() returns SRS-based estimate for survey_nonprob", {
   df <- data.frame(y = c(1, 2, 3, 4, 5), w = c(2, 1, 2, 1, 2))
   d <- as_survey_nonprob(df, weights = w)
-  result <- get_totals(d, y, variance = "se")
+  expect_warning(
+    result <- get_totals(d, y, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   test_result_invariants(result, "survey_totals")
   expect_identical(names(meta(result)$x), "y")
   expect_true(is.numeric(result$total[[1L]]))
@@ -5169,7 +5175,10 @@ test_that("get_means() returns analytically correct weighted mean and SRS SE for
   z <- df$w * (df$y - expected_mean) / sum(df$w)
   expected_se <- sqrt((n / (n - 1L)) * sum(z^2))
 
-  result <- get_means(d, y, variance = "se")
+  expect_warning(
+    result <- get_means(d, y, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   expect_equal(result$mean[[1L]], expected_mean, tolerance = 1e-10)
   expect_equal(result$se[[1L]], expected_se, tolerance = 1e-8)
 })
@@ -5188,7 +5197,10 @@ test_that("get_totals() returns analytically correct weighted total and SRS SE f
   z <- df$y * df$w
   expected_se <- sqrt((n / (n - 1L)) * sum((z - mean(z))^2))
 
-  result <- get_totals(d, y, variance = "se")
+  expect_warning(
+    result <- get_totals(d, y, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   expect_equal(result$total[[1L]], expected_total, tolerance = 1e-10)
   expect_equal(result$se[[1L]], expected_se, tolerance = 1e-8)
 })
@@ -5250,7 +5262,10 @@ test_that("as_survey_nonprob() rejects non-numeric weight column", {
 test_that("get_means() with na.rm = FALSE propagates NA for survey_nonprob", {
   df <- data.frame(y = c(1, NA, 3, 4, 5), w = c(2, 1, 2, 1, 2))
   d <- as_survey_nonprob(df, weights = w)
-  result <- get_means(d, y, variance = "se", na.rm = FALSE)
+  expect_warning(
+    result <- get_means(d, y, variance = "se", na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(is.na(result$mean[[1L]]))
   expect_true(is.na(result$se[[1L]]))
 })
@@ -5262,8 +5277,14 @@ test_that("get_means() with na.rm = TRUE correctly excludes NA rows for survey_n
   d_full <- as_survey_nonprob(df_full, weights = w)
   d_missing <- as_survey_nonprob(df_missing, weights = w)
 
-  result_full <- get_means(d_full, y, variance = NULL, na.rm = TRUE)
-  result_missing <- get_means(d_missing, y, variance = NULL, na.rm = TRUE)
+  expect_warning(
+    result_full <- get_means(d_full, y, variance = NULL, na.rm = TRUE),
+    class = "surveycore_warning_small_cell"
+  )
+  expect_warning(
+    result_missing <- get_means(d_missing, y, variance = NULL, na.rm = TRUE),
+    class = "surveycore_warning_small_cell"
+  )
 
   # na.rm = TRUE should drop row 2 and compute mean over rows 1, 3, 4, 5
   df_complete <- df_missing[!is.na(df_missing$y), ]
