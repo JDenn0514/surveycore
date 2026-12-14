@@ -792,8 +792,12 @@ test_that("get_variance() fires variance_all_na under listwise with empty inters
   df$b[51:100] <- NA
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
 
+  # One warning for each variable, a and b: each is all-NA after listwise.
   expect_warning(
-    get_variance(sc, c(a, b), na_handling = "listwise"),
+    expect_warning(
+      get_variance(sc, c(a, b), na_handling = "listwise"),
+      class = "surveycore_warning_variance_all_na"
+    ),
     class = "surveycore_warning_variance_all_na"
   )
 })
@@ -805,8 +809,11 @@ test_that("get_variance() fires variance_insufficient_n when n == 1", {
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
 
   expect_warning(
-    get_variance(sc, one),
-    class = "surveycore_warning_variance_insufficient_n"
+    expect_warning(
+      get_variance(sc, one),
+      class = "surveycore_warning_variance_insufficient_n"
+    ),
+    class = "surveycore_warning_small_cell"
   )
 })
 

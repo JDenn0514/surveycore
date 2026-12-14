@@ -370,7 +370,10 @@ test_that("get_totals() Taylor point + SE + CI match survey::svytotal() — NHAN
 test_that("get_totals() total = sum(w * y) for trivial SRS design", {
   df <- data.frame(y = c(1.0, 2.0, 3.0), w = c(2.0, 3.0, 4.0))
   d <- as_survey(df, weights = w)
-  result <- get_totals(d, y, variance = NULL)
+  expect_warning(
+    result <- get_totals(d, y, variance = NULL),
+    class = "surveycore_warning_small_cell"
+  )
   expect_equal(result$total[[1L]], 2 * 1 + 3 * 2 + 4 * 3, tolerance = 1e-14)
 })
 
@@ -510,7 +513,10 @@ test_that("get_totals() NA group row has finite total estimate", {
 
 test_that("get_totals() handles NA in first of two group vars (na.rm = FALSE)", {
   d <- make_na_group_design() # grp has NAs; grp2 has none
-  r <- get_totals(d, y1, group = c(grp, grp2), na.rm = FALSE)
+  expect_warning(
+    r <- get_totals(d, y1, group = c(grp, grp2), na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(any(is.na(r$grp) & !is.na(r$grp2)))
 })
 
@@ -529,7 +535,10 @@ test_that("get_totals() handles NA in second of two group vars (na.rm = FALSE)",
     fpc = fpc,
     nest = TRUE
   )
-  r <- get_totals(d, y1, group = c(grp, grp2), na.rm = FALSE)
+  expect_warning(
+    r <- get_totals(d, y1, group = c(grp, grp2), na.rm = FALSE),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(any(!is.na(r$grp) & is.na(r$grp2)))
 })
 
@@ -969,7 +978,10 @@ test_that("get_totals() SRS design n_d=1 domain returns finite SE (Taylor: uncen
   df <- data.frame(y = rnorm(n), w = rep(1, n))
   sc <- as_survey(df, weights = w)
   sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- seq_len(n) == 1L
-  result <- get_totals(sc, y, variance = "se")
+  expect_warning(
+    result <- get_totals(sc, y, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   expect_equal(result$n[[1L]], 1L)
   expect_true(is.finite(result$total[[1L]]))
   # For totals, the influence function is NOT centered (infl_i = w_i * y_i),
@@ -1192,7 +1204,10 @@ test_that("get_totals() taylor single-row domain hits se_srs=0 branch in .taylor
   df <- make_survey_data(n = 50, n_psu = 10, n_strata = 2, seed = 704)
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
   sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- seq_len(50L) == 1L
-  result <- get_totals(sc, y1, variance = "se")
+  expect_warning(
+    result <- get_totals(sc, y1, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(is.finite(result$total[[1L]]) || is.na(result$total[[1L]]))
 })
 
@@ -1213,7 +1228,10 @@ test_that("get_totals() replicate single-row domain hits se_srs=0 branch in .rep
     type = "BRR"
   )
   sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- seq_len(60L) == 1L
-  result <- get_totals(sc, y1, variance = "se")
+  expect_warning(
+    result <- get_totals(sc, y1, variance = "se"),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(is.finite(result$total[[1L]]) || is.na(result$total[[1L]]))
 })
 

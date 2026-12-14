@@ -933,8 +933,11 @@ test_that("get_covariance() fires covariance_insufficient_n when n == 1", {
   df$one[[1L]] <- 42
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
   expect_warning(
-    res <- get_covariance(sc, c(y1, one)),
-    class = "surveycore_warning_covariance_insufficient_n"
+    expect_warning(
+      res <- get_covariance(sc, c(y1, one)),
+      class = "surveycore_warning_covariance_insufficient_n"
+    ),
+    class = "surveycore_warning_small_cell"
   )
   expect_true(is.nan(res$covariance[[1L]]))
   expect_identical(res$n[[1L]], 1L)
@@ -958,8 +961,12 @@ test_that("get_covariance() diagonal=TRUE with all-NA variable fires covariance_
   df$allna <- NA_real_
   df$y1b <- df$y1
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  # One warning for each all-NA pair: (allna, y1b) and (allna, allna).
   expect_warning(
-    res <- get_covariance(sc, c(allna, y1b), diagonal = TRUE),
+    expect_warning(
+      res <- get_covariance(sc, c(allna, y1b), diagonal = TRUE),
+      class = "surveycore_warning_covariance_all_na"
+    ),
     class = "surveycore_warning_covariance_all_na"
   )
   diag_allna <- res[res$var1 == "allna" & res$var2 == "allna", , drop = FALSE]
