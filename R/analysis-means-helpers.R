@@ -366,7 +366,7 @@
   n_full <- nrow(data)
   var_ybar <- (n_full / (n_full - 1L)) * sum(w_sub^2 * (y_sub - ybar)^2) / N_d^2
   # A one-row domain gives se = 0, as survey::svymean() does (issue #265):
-  # its single row equals the domain mean, so every z_i is exactly 0.
+  # its single row equals the domain mean, so z_i is 0 up to rounding.
   se <- sqrt(max(0, var_ybar))
 
   # SRS-equivalent SE for deff. One row has no sample variance, so se_srs is
