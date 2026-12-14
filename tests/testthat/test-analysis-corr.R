@@ -2129,7 +2129,7 @@ test_that("get_corr() diagonal rows keep the interval [1, 1]", {
   expect_identical(result$moe[diag_rows], rep(0, sum(diag_rows)))
 })
 
-test_that("get_corr() collinear pair a few ulps below 1 keeps the interval at r", {
+test_that("get_corr() near-collinear pair keeps the interval at r", {
   # A variable and a rescaled copy give r = 1 - 1.1e-16 with an SE of about
   # 1e-9 on this fixture. se / (1 - r^2) would then widen the interval to
   # (-1, 1). The review pass of #450 found this.
