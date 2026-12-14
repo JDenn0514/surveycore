@@ -33,7 +33,10 @@ on the z scale. `survey` has no correlation function, so the reference is
 - `R/analysis-corr.R` — the Pearson branch of the interval divides the SE
   by `1 - r^2` before it builds the bounds on Fisher's z. Where `|r| = 1`
   (the diagonal rows of `diagonal = TRUE`) that ratio is `0 / 0`, so the
-  bounds are set to `r`, as they were before. The `@param variance` text
+  bounds are set to `r`, as they were before. A pair within 1e-12 of
+  `|r| = 1` with an SE present counts as the same case: a variable and a
+  rescaled copy land a few ulps below 1, and the ratio would otherwise widen
+  the interval to `(-1, 1)`. A missing SE keeps missing bounds, as before. The `@param variance` text
   states the formula.
 - `R/analysis-corr-helpers.R` — the comment that gave the old formula now
   gives the new one.
@@ -44,8 +47,9 @@ on the z scale. `survey` has no correlation function, so the reference is
   #449 calibrated blocks) now asserts the new bounds. The `|r| > 0.9`
   oracle block builds its bounds with the z-scale SE. New blocks: the
   interval and `moe` against `survey` on a Taylor design at r = 0.71, on
-  the whole sample, a domain and a group; and the diagonal rows keep the
-  interval `[1, 1]` and `moe = 0`.
+  the whole sample, a domain and a group; the diagonal rows keep the
+  interval `[1, 1]` and `moe = 0`; a near-collinear pair keeps the interval
+  at `r`; and an exact pair with an `NA` SE keeps `NA` bounds.
 
 ## Changes
 
@@ -60,3 +64,12 @@ on the z scale. `survey` has no correlation function, so the reference is
 and it now uses the SE of `atanh(r)`, `se / (1 - r^2)`. Every Pearson
 `ci_low`, `ci_high` and `moe` widens; `r`, `se` and the test statistic do not
 change (#450).
+
+## Review
+
+One review pass ran on the first commit. It confirmed agreement with
+`survey` on Taylor and replicate designs, domains, groups and
+`conf_level = 0.9`. It found one defect, now fixed and tested: a variable
+and a rescaled copy gave `r = 1 - 1.1e-16` with an SE of about 1e-9, and
+`se / (1 - r^2)` widened the interval to `(-1, 1)`. It also found that an
+exact pair with an `NA` SE now reported bounds; the bounds are `NA` again.
