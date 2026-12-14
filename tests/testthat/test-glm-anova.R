@@ -231,8 +231,11 @@ test_that("get_anova() label_vars=TRUE: plain term with stored label gets label"
   # same length OR per-cell attributes. Check via labelled vec if present.
   labelled_terms <- attr(r$term, "labels")
   if (!is.null(labelled_terms)) {
-    expect_true("Outcome 2" %in% unname(labelled_terms) ||
-                "Outcome 2" %in% names(labelled_terms))
+    expect_true(
+      "Outcome 2" %in%
+        unname(labelled_terms) ||
+        "Outcome 2" %in% names(labelled_terms)
+    )
   }
   # The core requirement: when variable labels exist, the composed display
   # value is discoverable. We accept per-row labels on the tibble cell via
