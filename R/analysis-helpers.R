@@ -1368,8 +1368,7 @@ TAYLOR_SE_BLOCK <- 32L
 .cell_context <- function(design) {
   taylor <- S7::S7_inherits(design, survey_taylor)
   replicate <- S7::S7_inherits(design, survey_replicate) ||
-    (S7::S7_inherits(design, survey_nonprob) &&
-      !is.null(design@variables$repweights))
+    (S7::S7_inherits(design, survey_nonprob) && .nonprob_has_repweights(design))
   mats <- if (taylor) {
     .build_cluster_matrices(design@data, design@variables)
   }

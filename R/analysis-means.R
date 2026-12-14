@@ -159,15 +159,7 @@ get_means <- function(
   x_name <- x_names[[1L]]
   x_col <- design@data[[x_name]]
 
-  if (!is.numeric(x_col)) {
-    cli::cli_abort(
-      c(
-        "x" = "{.arg x} must be numeric, not {.cls {class(x_col)}}.",
-        "i" = "Column {.field {x_name}} cannot be used with {.fn get_means}."
-      ),
-      class = "surveycore_error_non_numeric_variable"
-    )
-  }
+  .check_numeric_variable(x_col, x_name, fn = "get_means")
 
   group_vars <- .resolve_groups(design, group_quo)
   domain_mask <- .apply_domain(design)

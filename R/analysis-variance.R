@@ -176,16 +176,7 @@ get_variance <- function(
   }
 
   for (vn in var_names) {
-    vcol <- design@data[[vn]]
-    if (!is.numeric(vcol)) {
-      cli::cli_abort(
-        c(
-          "x" = "{.arg x} must be numeric, not {.cls {class(vcol)}}.",
-          "i" = "Column {.field {vn}} cannot be used with {.fn get_variance}."
-        ),
-        class = "surveycore_error_non_numeric_variable"
-      )
-    }
+    .check_numeric_variable(design@data[[vn]], vn, fn = "get_variance")
   }
 
   group_vars <- .resolve_groups(design, group_quo)

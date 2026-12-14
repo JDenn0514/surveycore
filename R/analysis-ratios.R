@@ -186,27 +186,18 @@ get_ratios <- function(
   y_col <- design@data[[num_name]]
   x_col <- design@data[[denom_name]]
 
-  if (!is.numeric(y_col)) {
-    cli::cli_abort(
-      c(
-        "x" = "{.arg numerator} must be numeric, not {.cls {class(y_col)}}.",
-        "i" = "Column {.field {num_name}} cannot be used with {.fn get_ratios}."
-      ),
-      class = "surveycore_error_non_numeric_variable"
-    )
-  }
-
-  if (!is.numeric(x_col)) {
-    cli::cli_abort(
-      c(
-        "x" = "{.arg denominator} must be numeric, not {.cls {class(x_col)}}.",
-        "i" = paste0(
-          "Column {.field {denom_name}} cannot be used with {.fn get_ratios}."
-        )
-      ),
-      class = "surveycore_error_non_numeric_variable"
-    )
-  }
+  .check_numeric_variable(
+    y_col,
+    num_name,
+    fn = "get_ratios",
+    arg = "numerator"
+  )
+  .check_numeric_variable(
+    x_col,
+    denom_name,
+    fn = "get_ratios",
+    arg = "denominator"
+  )
 
   group_vars <- .resolve_groups(design, group_quo)
   domain_mask <- .apply_domain(design)
