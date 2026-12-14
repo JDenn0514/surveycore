@@ -256,6 +256,28 @@
 }
 
 
+# ── .calibrated_freq_group() ─────────────────────────────────────────────────
+#
+# The inputs of .calibrated_freq_cell() that are the same for every level of
+# one group combination, computed once per combination (#389).
+#
+# @param w      Numeric vector: the design's weights, full length.
+# @param denom  Numeric vector (0/1): group/domain membership (denominator).
+#
+# @return Named list: idx (the row numbers where denom is 1, ascending),
+#   w_sub (w[idx]), n_g (unweighted group count), wt_total (weighted group
+#   total).
+.calibrated_freq_group <- function(w, denom) {
+  idx <- which(denom > 0)
+  list(
+    idx = idx,
+    w_sub = w[idx],
+    n_g = as.integer(sum(denom)),
+    wt_total = sum(w * denom)
+  )
+}
+
+
 # ── .calibrated_freq_cell() ──────────────────────────────────────────────────
 #
 # Compute a weighted proportion and its HT standard error for one cell in a
@@ -264,23 +286,27 @@
 # analysis functions (all use the HT variance path rather than Taylor
 # linearization).
 #
-# @param design  A survey_nonprob object.
-# @param num     Numeric vector (0/1): cell membership (level AND domain/group).
-# @param denom   Numeric vector (0/1): group/domain membership (denominator).
+# The work that does not depend on the level comes from `grp`, and every sum
+# runs over the group's rows only (#389). get_freqs() builds `num` inside
+# `denom`: a level is NA only when na.rm = FALSE, and then denom is the whole
+# group. So every row outside the group has num = 0. Its term in each sum is
+# an exact zero, and dropping it leaves the sum in the same order, so the
+# result is the same to the last bit.
+#
+# @param grp  The .calibrated_freq_group() list for this cell's group.
+# @param num  Numeric vector (0/1): cell membership (level AND domain/group),
+#             with num <= denom on every row.
 #
 # @return Named list: pct, se, se_srs, n (unweighted cell count), n_weighted.
-.calibrated_freq_cell <- function(design, num, denom) {
-  data <- design@data
-  vars <- design@variables
-  w <- data[[vars$weights]]
+.calibrated_freq_cell <- function(grp, num) {
+  n_g <- grp$n_g
+  wt_total <- grp$wt_total
+  in_cell <- num[grp$idx] # 0/1 indicator within domain
+  n_cell <- as.integer(sum(in_cell))
+  y_total <- sum(grp$w_sub * in_cell)
+  p <- if (wt_total > 0) y_total / wt_total else NA_real_
 
-  n_g <- as.integer(sum(denom))
-  N_d <- sum(w * denom)
-  n_cell <- as.integer(sum(num))
-  Y <- sum(w * num)
-  p <- if (N_d > 0) Y / N_d else NA_real_
-
-  if (n_g == 0L || N_d <= 0) {
+  if (n_g == 0L || wt_total <= 0) {
     return(list(
       pct = NA_real_,
       se = NA_real_,
@@ -296,16 +322,13 @@
       se = NA_real_,
       se_srs = NA_real_,
       n = n_cell,
-      n_weighted = Y
+      n_weighted = y_total
     ))
   }
 
   # HT variance: n/(n-1) * sum(z_i^2), z_i = w_i*(I_i - p)/N_d
   # Only rows in the denominator domain contribute
-  idx <- denom > 0
-  w_sub <- w[idx]
-  I_sub <- (num / denom)[idx] # 0/1 indicator within domain
-  z <- w_sub * (I_sub - p) / N_d
+  z <- grp$w_sub * (in_cell - p) / wt_total
   var_p <- (n_g / (n_g - 1L)) * sum(z^2)
   se <- sqrt(max(0, var_p))
 
@@ -316,36 +339,41 @@
     se = se,
     se_srs = se_srs,
     n = n_cell,
-    n_weighted = Y
+    n_weighted = y_total
   )
 }
 
 
-# ── .freq_cell() ──────────────────────────────────────────────────────────────
+# ── .freq_cell()──────────────────────────────────────────────────────────────
 #
 # Dispatch to the correct per-cell proportion estimator by design class.
 #
 # @param design   Any survey design object.
 # @param num      Numeric 0/1 vector: cell membership (full length).
 # @param denom    Numeric 0/1 vector: group/domain membership (full length).
-# @param ctx      The call context (.cell_context()). ctx$mats goes to the
-#                 Taylor cell; ctx$rep_mat goes to the replicate cell.
-# @param rep_N_d  The replicate denominator totals (.freq_rep_total()), or
+# @param ctx      The call context (.cell_context()). ctx$taylor and
+#                 ctx$replicate pick the route. ctx$mats goes to the Taylor
+#                 cell; ctx$rep_mat goes to the replicate cell.
+# @param rep_n_d  The replicate denominator totals (.freq_rep_total()), or
 #                 NULL off the replicate route. Goes to the replicate cell.
+# @param np_grp   The .calibrated_freq_group() list, or NULL off the route of
+#                 a survey_nonprob design with no replicate weights. Goes to
+#                 the calibrated cell.
+#
+# The route flags are computed once per call, so a cell runs no
+# S7::S7_inherits() test on the Taylor, replicate and nonprob routes (#389).
+# ctx$replicate is TRUE for a survey_replicate design and for a
+# survey_nonprob design with replicate weights.
 #
 # @return Named list: pct, se, se_srs, n, n_weighted.
-.freq_cell <- function(design, num, denom, ctx, rep_N_d) {
-  if (S7::S7_inherits(design, survey_taylor)) {
+.freq_cell <- function(design, num, denom, ctx, rep_n_d, np_grp = NULL) {
+  if (isTRUE(ctx$taylor)) {
     .taylor_freq_cell(design, num, denom, ctx$mats)
-  } else if (S7::S7_inherits(design, survey_nonprob)) {
-    if (!is.null(design@variables$repweights)) {
-      .replicate_freq_cell(design, num, denom, ctx$rep_mat, rep_N_d)
-    } else {
-      .warn_nonprob_srs_fallback()
-      .calibrated_freq_cell(design, num, denom)
-    }
-  } else if (S7::S7_inherits(design, survey_replicate)) {
-    .replicate_freq_cell(design, num, denom, ctx$rep_mat, rep_N_d)
+  } else if (isTRUE(ctx$replicate)) {
+    .replicate_freq_cell(design, num, denom, ctx$rep_mat, rep_n_d)
+  } else if (!is.null(np_grp)) {
+    .warn_nonprob_srs_fallback()
+    .calibrated_freq_cell(np_grp, num)
   } else if (S7::S7_inherits(design, survey_twophase)) {
     .twophase_freq_cell(design, num, denom)
   } else {
