@@ -11,11 +11,13 @@ now go through shared helpers in `R/utils.R`. **No behaviour changes:** no
 snapshot changes, and the suite's warning count is unchanged.
 
 Family 1, the nonprob replicate-weights test. `.nonprob_has_repweights()`
-replaces 13 inline copies of `!is.null(design@variables$repweights)` inside
-a `survey_nonprob` branch: the seven estimator dispatchers in the issue,
-the `as_svydesign()` branch, `.cell_context()`, the polychoric refusal in
+replaces 12 inline copies of `!is.null(design@variables$repweights)` inside
+a `survey_nonprob` branch: six of the seven estimator dispatchers in the
+issue, the `as_svydesign()` branch, `.cell_context()`, the polychoric refusal in
 `R/analysis-corr-latent.R`, and three sites in `print()` and `summary()`
-for `survey_nonprob`.
+for `survey_nonprob`. The seventh dispatcher, `.freq_cell()`, lost its copy
+in #430: it now routes on `ctx$replicate`, which `.cell_context()` computes
+with the helper.
 
 The fallback warning text was already shared by
 `.warn_nonprob_srs_fallback()` (#388). The `as_svydesign()` conversion
@@ -53,7 +55,7 @@ into the helper changes their messages; that is a separate decision.
   `survey_weighting_history()` call them
 - `R/methods-conversion.R`: `as_svydesign()` and `as_tbl_svy()`
 - `R/analysis-corr-helpers.R`, `R/analysis-covariance-helpers.R`,
-  `R/analysis-freqs-helpers.R`, `R/analysis-means-helpers.R`,
+  `R/analysis-means-helpers.R`,
   `R/analysis-totals-helpers.R`, `R/analysis-variance-helpers.R`,
   `R/glm.R`, `R/analysis-helpers.R`, `R/analysis-corr-latent.R`,
   `R/methods-print.R`: family 1 predicate
