@@ -356,16 +356,6 @@
   N_d <- sum(w_sub)
   ybar <- sum(w_sub * y_sub) / N_d
 
-  if (n_d == 1L) {
-    return(list(
-      mean = ybar,
-      se = NA_real_,
-      se_srs = NA_real_,
-      n = 1L,
-      n_weighted = N_d
-    ))
-  }
-
   # HT Taylor linearization: n/(n-1) * sum(z_i^2), z_i = w_i*(y_i-ybar)/N_hat.
   # n is the FULL sample size, never the domain size. survey keeps each
   # retained row's recorded stratum sample size when a design is subset, so
@@ -375,14 +365,17 @@
   # domain of 20 of 40 rows, 10.4% on a domain of 5 of 40.
   n_full <- nrow(data)
   var_ybar <- (n_full / (n_full - 1L)) * sum(w_sub^2 * (y_sub - ybar)^2) / N_d^2
+  # A one-row domain gives se = 0, as survey::svymean() does (issue #265):
+  # its single row equals the domain mean, so every z_i is exactly 0.
   se <- sqrt(max(0, var_ybar))
 
-  # SRS-equivalent SE for deff
+  # SRS-equivalent SE for deff. One row has no sample variance, so se_srs is
+  # NA and deff is NA, as survey::svymean(deff = TRUE) reports.
   se_srs <- if (n_d >= 2L) {
     s2 <- sum((y_sub - ybar)^2) / (n_d - 1L)
     sqrt(s2 / n_d)
   } else {
-    0
+    NA_real_
   }
 
   list(mean = ybar, se = se, se_srs = se_srs, n = n_d, n_weighted = N_d)

@@ -1180,14 +1180,17 @@ test_that("get_means() calibrated empty domain returns NA (covers .calibrated_me
   expect_true(is.na(result$mean[[1L]]))
 })
 
-test_that("get_means() calibrated single-row domain returns mean with NA se (covers n_d=1 path)", {
+test_that("get_means() calibrated single-row domain returns se = 0 and deff = NA (issue #265)", {
   set.seed(603)
   df <- data.frame(y = rnorm(20), w = runif(20, 0.5, 2))
   sc <- as_survey_nonprob(df, weights = w)
   sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- seq_len(20L) == 1L
-  result <- get_means(sc, y, variance = "se")
-  expect_true(is.finite(result$mean[[1L]]))
-  expect_true(is.na(result$se[[1L]]))
+  result <- get_means(sc, y, variance = c("se", "deff"))
+  # One row equals the domain mean, so its centered influence is exactly 0.
+  expect_equal(result$mean[[1L]], df$y[[1L]], tolerance = 1e-10)
+  expect_equal(result$se[[1L]], 0, tolerance = 1e-8)
+  # One row has no sample variance: deff is NA, as survey reports.
+  expect_identical(result$deff[[1L]], NA_real_)
 })
 
 test_that("get_means() taylor single-row domain hits se_srs=0 branch in .taylor_mean_cell()", {
@@ -1401,6 +1404,77 @@ test_that("get_means() calibrated domain SE matches survey::svymean() with NA ou
     as.numeric(survey::SE(sv_est)),
     tolerance = 1e-8
   )
+})
+
+test_that("get_means() calibrated one-row domain matches survey::svymean() [oracle]", {
+  skip_if_not_installed("survey")
+  local_nonprob_srs_armed()
+
+  # Issue #265: survey reports an exact 0 for a one-row domain. The single
+  # row equals the domain mean, so its influence value is 0 and the variance
+  # is 0 times a finite full-sample factor.
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
+  df$dom <- seq_len(100L) == 1L
+
+  sc <- as_survey_nonprob(df, weights = wt)
+  sc@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- df$dom
+  expect_warning(
+    expect_warning(
+      sc_est <- get_means(sc, y1, variance = c("se", "ci", "deff")),
+      class = "surveycore_warning_small_cell"
+    ),
+    class = "surveycore_warning_nonprob_srs_fallback"
+  )
+
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+  sv_est <- survey::svymean(~y1, subset(sv, dom), deff = TRUE)
+  sv_ci <- confint(sv_est)
+
+  expect_identical(sc_est$n[[1L]], 1L)
+  expect_equal(sc_est$mean[[1L]], coef(sv_est)[["y1"]], tolerance = 1e-10)
+  expect_equal(
+    sc_est$se[[1L]],
+    as.numeric(survey::SE(sv_est)),
+    tolerance = 1e-8
+  )
+  expect_equal(sc_est$se[[1L]], 0, tolerance = 1e-8)
+  expect_equal(sc_est$ci_low[[1L]], sv_ci[1L, 1L], tolerance = 1e-6)
+  expect_equal(sc_est$ci_high[[1L]], sv_ci[1L, 2L], tolerance = 1e-6)
+  expect_identical(sc_est$deff[[1L]], NA_real_)
+  expect_true(is.na(survey::deff(sv_est)[[1L]]))
+})
+
+test_that("get_means() calibrated one-row group gives se = 0 and NA deff beside a full group [oracle]", {
+  skip_if_not_installed("survey")
+  local_nonprob_srs_armed()
+
+  # The one-row cell must not turn deff into NaN (0 / 0) while the other
+  # cell keeps a finite deff.
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 706L)
+  df$grp <- ifelse(seq_len(100L) == 1L, "a", "b")
+
+  sc <- as_survey_nonprob(df, weights = wt)
+  expect_warning(
+    expect_warning(
+      sc_est <- get_means(sc, y1, group = grp, variance = c("se", "deff")),
+      class = "surveycore_warning_small_cell"
+    ),
+    class = "surveycore_warning_nonprob_srs_fallback"
+  )
+
+  sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+  for (g in c("a", "b")) {
+    sv_est <- survey::svymean(~y1, subset(sv, grp == g))
+    row <- sc_est$grp == g
+    expect_equal(
+      sc_est$se[row],
+      as.numeric(survey::SE(sv_est)),
+      tolerance = 1e-8,
+      label = paste0("se, group ", g)
+    )
+  }
+  expect_identical(sc_est$deff[sc_est$grp == "a"], NA_real_)
+  expect_true(is.finite(sc_est$deff[sc_est$grp == "b"]))
 })
 
 test_that("get_means() calibrated full-sample SE is unchanged and matches survey::svymean() [oracle]", {
