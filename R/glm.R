@@ -40,8 +40,11 @@
 #'   count, because `survey::svyglm()` takes `degf()` before it drops them.
 #'   For `survey_twophase`: phase-2 clusters minus phase-2
 #'   strata over the rows used in the fit, as `survey::degf()` counts it
-#'   (each phase-2 row is a cluster when `ids2` is not set). For `survey_nonprob`: `Inf` (no design-based
-#'   df). This is *not* the residual degrees of freedom used for
+#'   (each phase-2 row is a cluster when `ids2` is not set). For
+#'   `survey_nonprob`, the count `survey::svyglm()` uses on the converted
+#'   design: with replicate weights, the replicate count as for
+#'   `survey_replicate`; without, the rows used in the fit with a nonzero
+#'   weight, minus one. This is *not* the residual degrees of freedom used for
 #'   t-statistics and confidence intervals; those are computed as
 #'   `degf - (p - 1)` where `p` is the number of model coefficients.
 #' @param family GLM family object (e.g. `gaussian()`, `binomial()`).
@@ -490,6 +493,36 @@ survey_glm_fit <- S7::new_class(
 }
 
 
+# ── .glm_degf() ───────────────────────────────────────────────────────────────
+#
+# The design df a GLM fit stores. For every class but survey_nonprob this is
+# .degf(). For survey_nonprob, .degf() returns Inf, which the other analysis
+# functions keep so that their CIs match confint.svystat() (df = Inf). A GLM
+# instead counts the df that survey::svyglm() uses on the equivalent survey
+# design (issue #443):
+#   - with replicate weights, svrepdesign(): the rank of the replicate
+#     weights over `rows`, minus 1, as for a survey_replicate design;
+#   - without, svydesign(ids = ~1, weights = ~wt): the rows in `rows` with a
+#     nonzero weight, minus 1. survey::degf() counts the rows whose sampling
+#     weight is not 0; the constructor refuses a weight of 0, and a row with
+#     an NA weight never reaches the fit.
+#
+# @param design Survey design object.
+# @param rows   Logical, full length: the rows the df counts.
+# @return Numeric(1), at least 1.
+#' @noRd
+.glm_degf <- function(design, rows) {
+  if (!S7::S7_inherits(design, survey_nonprob)) {
+    return(.degf(design, rows = rows))
+  }
+  if (.nonprob_has_repweights(design)) {
+    return(.degf_repweights(design, rows))
+  }
+  w <- design@data[[design@variables$weights]]
+  max(1, sum(rows & !is.na(w) & w != 0) - 1)
+}
+
+
 # ── .glm_degrees_of_freedom() ─────────────────────────────────────────────────
 #
 # Compute design-based degf and warn if clamping is needed.
@@ -505,7 +538,7 @@ survey_glm_fit <- S7::new_class(
 #   .degf(design, rows) - (p - 1) is clamped in .glm_confint().
 #' @noRd
 .glm_degrees_of_freedom <- function(design, n_coef, rows) {
-  degf_raw <- .degf(design, rows = rows)
+  degf_raw <- .glm_degf(design, rows = rows)
   df_resid <- degf_raw - (n_coef - 1L)
   if (df_resid <= 0) {
     cli::cli_warn(
@@ -598,6 +631,15 @@ survey_glm_fit <- S7::new_class(
 #' the column rank of the replicate weights over the domain rows, minus one.
 #' Rows that `na.action` drops still count there, because `survey::svyglm()`
 #' takes `survey::degf()` before it drops them.
+#'
+#' **Non-probability designs:** on a [survey_nonprob] design the fit uses the
+#' degrees of freedom `survey::svyglm()` uses on the matching `survey` design,
+#' so confidence intervals and p-values come from a t or F distribution. With
+#' no replicate weights the match is `svydesign(ids = ~1, weights = ~wt)`, and
+#' the design df is the rows used in the fit minus one. With replicate weights
+#' it is `svrepdesign()`, and the design df is counted as on a replicate
+#' design. The other analysis functions, such as [get_means()], keep the
+#' normal approximation on such a design, as `survey::svymean()` does.
 #'
 #' **Multinomial response:** `cbind()` on the LHS of `formula` is not
 #' supported. Multinomial logistic regression is deferred to a later phase.
@@ -1107,8 +1149,13 @@ survey_glm <- function(
   # ── Step 6: Check degf and assemble survey_glm_fit ────────────────────────
   # survey::svyglm() takes degf() of a replicate design before it drops the
   # rows with NA (svyglm.svyrep.design), and of a Taylor or two-phase design
-  # after it drops them (svyglm.survey.design). Match each (#399).
-  degf_rows <- if (S7::S7_inherits(design, survey_replicate)) {
+  # after it drops them (svyglm.survey.design). Match each (#399). A
+  # survey_nonprob design follows the survey class it converts to (#443).
+  is_nonprob_rep <- S7::S7_inherits(design, survey_nonprob) &&
+    .nonprob_has_repweights(design)
+  degf_rows <- if (
+    S7::S7_inherits(design, survey_replicate) || is_nonprob_rep
+  ) {
     domain_mask
   } else {
     domain_for_score

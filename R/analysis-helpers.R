@@ -23,6 +23,7 @@
 #   .check_unsupported_class() — throw for non-survey-base objects
 #   .add_variance_cols()    — compute requested uncertainty columns
 #   .degf()                 — design degrees of freedom over estimate rows
+#   .degf_repweights()      — replicate-weight rank minus 1 over given rows
 #   TAYLOR_SE_BLOCK         — columns per stacked Taylor SE call
 #   .cell_context()         — per-call matrices and options for the cells
 #   .taylor_cell_se()       — Taylor SEs of influence columns, in blocks
@@ -1069,7 +1070,9 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 #'   `rows`, as `survey::degf()` takes `degf(design$phase2)`. With no `ids2`
 #'   each phase-2 row is its own cluster; with no `strata2` there is one
 #'   stratum. Phase-1 clustering does not enter.
-#' - Non-probability (`survey_nonprob`): `Inf` — no design-based df.
+#' - Non-probability (`survey_nonprob`): `Inf` — no design-based df. A
+#'   `survey_glm()` fit counts its own df for this class (issue #443); see
+#'   `.glm_degf()` in `R/glm.R`.
 #'
 #' @param design A survey design object inheriting from `survey_base`.
 #' @param rows Logical vector of length `nrow(design@data)`: the rows that
@@ -1092,14 +1095,7 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
     est_data <- design@data[rows, , drop = FALSE]
     max(1, .degf_taylor(est_data, design@variables))
   } else if (S7::S7_inherits(design, survey_replicate)) {
-    # survey::degf.svyrep.design(): the rank of the analysis weights, tol
-    # 1e-5, minus 1. The replicate columns are combined weights, so they are
-    # the analysis weights. survey removes the rows outside a subset from a
-    # replicate design, so only the rows in `rows` count (#399).
-    rep_mat <- as.matrix(
-      design@data[rows, design@variables$repweights, drop = FALSE]
-    )
-    max(1, qr(rep_mat, tol = 1e-5)$rank - 1)
+    .degf_repweights(design, rows)
   } else if (S7::S7_inherits(design, survey_twophase)) {
     subset <- design@data[[design@variables$subset]]
     ph2_data <- design@data[subset & rows, , drop = FALSE]
@@ -1120,6 +1116,27 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
   } else {
     max(1L, sum(rows) - 1L)
   }
+}
+
+
+# ── .degf_repweights() ────────────────────────────────────────────────────────
+#
+# survey::degf.svyrep.design(): the rank of the analysis weights, tol 1e-5,
+# minus 1. The replicate columns are combined weights, so they are the
+# analysis weights. survey removes the rows outside a subset from a replicate
+# design, so only the rows in `rows` count (#399). Used by .degf() for a
+# survey_replicate design and by .glm_degf() for a survey_nonprob design
+# with replicate weights (#443).
+#
+# @param design A design whose @variables$repweights names the columns.
+# @param rows   Logical, full length: the rows that count.
+# @return Numeric(1), at least 1.
+#' @noRd
+.degf_repweights <- function(design, rows) {
+  rep_mat <- as.matrix(
+    design@data[rows, design@variables$repweights, drop = FALSE]
+  )
+  max(1, qr(rep_mat, tol = 1e-5)$rank - 1)
 }
 
 

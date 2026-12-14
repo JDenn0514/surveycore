@@ -54,8 +54,9 @@ original object when you need any of that.
 
 \section{Degrees of freedom on a converted design}{
 
-surveycore reports \code{Inf} degrees of freedom for a \code{survey_nonprob} design,
-and the \code{survey} package computes a finite number from the converted object.
+surveycore's estimators other than \code{\link[=survey_glm]{survey_glm()}} use \code{Inf} degrees of
+freedom for a \code{survey_nonprob} design, and the \code{survey} package computes a
+finite number from the converted object.
 A 40-row design with no replicate weights converts to 39, and the same
 design with 8 replicate weight columns converts to 7. Both counts carry a
 qualifier. Without replicate weights the \code{survey} package counts the rows
@@ -68,7 +69,9 @@ The difference reaches a result only when the caller asks for it. A default
 \code{confint()} call on a \code{svystat} or a \code{svrepstat} uses \code{df = Inf}, so the
 default interval from \code{survey::svymean()} matches surveycore's. The gap
 appears when the caller passes \code{degf(design)}, or calls a \code{survey} function
-that reads \code{degf()} itself, such as \code{svyglm()} or \code{svyttest()}. See
+that reads \code{degf()} itself, such as \code{svyglm()} or \code{svyttest()}.
+\code{\link[=survey_glm]{survey_glm()}} and the functions that fit it, such as \code{\link[=get_t_test]{get_t_test()}}, count
+the same finite degrees of freedom, so they agree with \code{svyglm()}. See
 \code{vignette("surveycore-vs-survey")} for the two counting rules in the source.
 }
 

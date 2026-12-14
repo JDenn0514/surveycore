@@ -644,8 +644,10 @@ on the shape of its weights, and `?as_svydesign` states what that costs. One
 difference is worth reading here, because the rule that produces it lives in
 the `survey` package's own source.
 
-**Degrees of freedom differ on a non-probability design.** surveycore reports
-`Inf` for a `survey_nonprob` design. `survey` computes a finite number from the
+**Degrees of freedom differ on a non-probability design.** surveycore's
+estimators use `Inf` for a `survey_nonprob` design, except `survey_glm()` and
+the functions that fit it, which count what `svyglm()` counts. `survey`
+computes a finite number from the
 converted object, by one of two counting rules. `survey::degf` for a
 `svydesign` object counts distinct clusters minus distinct strata among the rows
 whose sampling weight is not zero. So a 40-row non-probability design converts

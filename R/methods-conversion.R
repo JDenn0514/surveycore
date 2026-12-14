@@ -144,8 +144,9 @@
 #' original object when you need any of that.
 #'
 #' @section Degrees of freedom on a converted design:
-#' surveycore reports `Inf` degrees of freedom for a `survey_nonprob` design,
-#' and the `survey` package computes a finite number from the converted object.
+#' surveycore's estimators other than [survey_glm()] use `Inf` degrees of
+#' freedom for a `survey_nonprob` design, and the `survey` package computes a
+#' finite number from the converted object.
 #' A 40-row design with no replicate weights converts to 39, and the same
 #' design with 8 replicate weight columns converts to 7. Both counts carry a
 #' qualifier. Without replicate weights the `survey` package counts the rows
@@ -158,7 +159,9 @@
 #' `confint()` call on a `svystat` or a `svrepstat` uses `df = Inf`, so the
 #' default interval from `survey::svymean()` matches surveycore's. The gap
 #' appears when the caller passes `degf(design)`, or calls a `survey` function
-#' that reads `degf()` itself, such as `svyglm()` or `svyttest()`. See
+#' that reads `degf()` itself, such as `svyglm()` or `svyttest()`.
+#' [survey_glm()] and the functions that fit it, such as [get_t_test()], count
+#' the same finite degrees of freedom, so they agree with `svyglm()`. See
 #' `vignette("surveycore-vs-survey")` for the two counting rules in the source.
 #'
 #' @section A filtered design's domain:

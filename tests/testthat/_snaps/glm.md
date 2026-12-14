@@ -165,5 +165,5 @@
       (Intercept)          y2 
           51.7939      0.2852 
       
-      Degrees of freedom: Inf (design-based)
+      Degrees of freedom: 199 (design-based)
 
