@@ -2036,7 +2036,7 @@ test_that("get_corr() calibrated Pearson SE matches survey [oracle]", {
   }
 })
 
-test_that("get_corr() calibrated na.rm = FALSE with an NA returns NA, not an error", {
+test_that("get_corr() calibrated na.rm = FALSE with an NA returns NA", {
   df <- make_calibrated_frame()
   df$y1[c(3L, 50L)] <- NA
   sc <- make_calibrated_pair(df, "linear")$sc
