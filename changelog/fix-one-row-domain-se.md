@@ -40,6 +40,14 @@ The variance is a finite factor times `0`, which is `0`.
 - `tests/testthat/test-analysis-quantiles.R` — a one-row nonprob domain gives
   `se = 0` and a collapsed interval.
 
+## Changes
+
+- Return `se = 0` for a one-row calibrated domain, matching
+  `survey::svymean()` (issue #265)
+- Keep the one-row design effect `NA`, as `survey` reports it
+- Pin both with oracle blocks against `survey`, and pin the collapsed
+  `get_quantiles()` interval on a one-row nonprob domain
+
 ## Verification
 
 Measured against `survey` 4.5 on `make_survey_data(n = 100, seed = 706)`,
