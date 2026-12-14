@@ -478,7 +478,7 @@ test_that("get_diffs() with covariates uses marginaleffects path", {
   expect_equal(nrow(result), 3L)
 })
 
-test_that("get_diffs() marginaleffects path warns that it rebuilt the model data", {
+test_that("get_diffs() covariates raise marginaleffects' model-data warning", {
   # marginaleffects warns once per session, keyed on this option.
   # setup-marginaleffects.R sets it to FALSE for the run; set it back here.
   withr::local_options(marginaleffects_modeldata_from_environment = TRUE)
