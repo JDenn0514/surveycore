@@ -15,9 +15,32 @@
 #   .anova_sequential()          -- sequential term drop
 #   .anova_compare()             -- nested-model comparison
 #   .refit_drop_terms()          -- reduced-model refit helper
+#   .glm_fit_weighted()          -- stats::glm.fit() on survey weights
 #   .anova_design_label()        -- header design-type rendering
 #   .anova_design_df_string()    -- header design-df rendering
 #   .anova_compose_term_labels() -- variable-label composition for `term`
+
+# -- .glm_fit_weighted() -------------------------------------------------------
+
+# stats::glm.fit() on non-integer survey weights. A binomial family warns
+# "non-integer #successes" on every such fit; survey_glm() suppresses that
+# warning for the same reason (R/glm.R), so the LRT deviance refits muffle it
+# too. Every other warning passes through. The message is compared in the
+# session's language, as stats translates it.
+.glm_fit_weighted <- function(x, y, weights, family) {
+  noninteger <- gettext(
+    "non-integer #successes in a binomial glm!",
+    domain = "R-stats"
+  )
+  withCallingHandlers(
+    stats::glm.fit(x = x, y = y, weights = weights, family = family),
+    warning = function(w) {
+      if (identical(conditionMessage(w), noninteger)) {
+        invokeRestart("muffleWarning")
+      }
+    }
+  )
+}
 
 # -- .refit_drop_terms() -------------------------------------------------------
 
@@ -255,7 +278,7 @@
             list(model@family$family, link = model@family$link)
           )
         }
-        f <- stats::glm.fit(
+        f <- .glm_fit_weighted(
           x = X,
           y = y,
           weights = w_full / w_mean,
@@ -277,7 +300,7 @@
             list(reduced@family$family, link = reduced@family$link)
           )
         }
-        f2 <- stats::glm.fit(
+        f2 <- .glm_fit_weighted(
           x = X2,
           y = y2,
           weights = w_red / w_mean,

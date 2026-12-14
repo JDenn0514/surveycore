@@ -139,11 +139,40 @@ test_that("get_anova() works on binomial family fit for all four method×test co
   fit <- survey_glm(d, y3 ~ y1 + y2, family = binomial())
   for (m in c("LRT", "Wald")) {
     for (t in c("F", "Chisq")) {
-      r <- get_anova(fit, method = m, test = t)
+      # The LRT deviance refits use non-integer weights, as survey_glm()
+      # does, so they must not raise "non-integer #successes" either.
+      expect_no_warning(r <- get_anova(fit, method = m, test = t))
       expect_s3_class(r, "survey_anova")
       expect_equal(nrow(r), 2L)
     }
   }
+})
+
+test_that(".glm_fit_weighted() muffles only the non-integer #successes warning", {
+  # x separates y perfectly, so glm.fit() also warns about fitted
+  # probabilities of 0 or 1. That warning must still reach the caller.
+  x <- cbind(1, c(1, 2, 3, 4, 5, 6))
+  y <- c(0, 0, 0, 1, 1, 1)
+  expect_warning(
+    f <- .glm_fit_weighted(
+      x = x,
+      y = y,
+      weights = c(1.5, 2.5, 1.5, 2.5, 1.5, 2.5),
+      family = stats::binomial()
+    ),
+    "fitted probabilities numerically 0 or 1 occurred"
+  )
+  expect_true(is.finite(f$deviance))
+  # The same non-integer weights without separation: nothing reaches the
+  # caller, although stats::glm.fit() raises "non-integer #successes".
+  expect_no_warning(
+    .glm_fit_weighted(
+      x = x,
+      y = c(0, 1, 0, 1, 1, 0),
+      weights = c(1.5, 2.5, 1.5, 2.5, 1.5, 2.5),
+      family = stats::binomial()
+    )
+  )
 })
 
 # name_style = "broom" ───────────────────────────────────────────────────────
@@ -389,8 +418,14 @@ test_that("get_anova() errors with insufficient residual df (A-9)", {
     x4 = rnorm(12),
     x5 = rnorm(12)
   )
-  d <- as_survey(df, ids = psu, strata = strata, weights = wt)
-  fit <- survey_glm(d, y ~ x1 + x2 + x3 + x4 + x5)
+  expect_warning(
+    d <- as_survey(df, ids = psu, strata = strata, weights = wt),
+    class = "surveycore_warning_single_stratum"
+  )
+  expect_warning(
+    fit <- survey_glm(d, y ~ x1 + x2 + x3 + x4 + x5),
+    class = "surveycore_warning_insufficient_df"
+  )
   expect_error(
     get_anova(fit),
     class = "surveycore_error_insufficient_df_for_anova"

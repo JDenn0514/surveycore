@@ -39,7 +39,7 @@ test_that("G5.3: survey_glm_fit fitted_values are all finite for Gaussian [G5.3]
 
 test_that("G5.3: get_means() estimates are all finite for complete data [G5.3]", {
   d  <- .sc_taylor()
-  result <- get_means(d, y1)
+  result <- get_means(d, y1, variance = "se")
   expect_true(all(is.finite(result$mean)))
   expect_true(all(is.finite(result$se)))
 })
@@ -292,9 +292,14 @@ test_that("RE3.1: survey_glm(quiet = TRUE) suppresses convergence warning [RE3.1
 test_that("RE3.1: survey_glm(quiet = FALSE) still emits typed convergence warning [RE3.1]", {
   d <- .sc_taylor()
   # The surveycore_warning_glm_convergence must be present when quiet = FALSE.
+  # quiet = FALSE also lets stats::glm()'s own warning through. Base R gives
+  # it no class, so it is matched by its message.
   expect_warning(
-    survey_glm(d, y1 ~ y2 + y3, control = list(maxit = 1L), quiet = FALSE),
-    class = "surveycore_warning_glm_convergence"
+    expect_warning(
+      survey_glm(d, y1 ~ y2 + y3, control = list(maxit = 1L), quiet = FALSE),
+      class = "surveycore_warning_glm_convergence"
+    ),
+    "glm.fit: algorithm did not converge"
   )
 })
 
