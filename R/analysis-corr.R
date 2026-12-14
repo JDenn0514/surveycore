@@ -776,11 +776,15 @@ get_corr <- function(
         # se_vec is the SE of r. The interval is built on Fisher's z, so it
         # needs the SE of atanh(r): se / (1 - r^2) by the delta method
         # (#450). At |r| = 1 that is 0 / 0 or x / 0, and the bounds are r.
+        # A collinear pair (a variable and a rescaled copy) can land a few
+        # ulps below 1 with an SE of about 1e-9, which would give the
+        # interval (-1, 1); within 1e-12 of 1 is the same bound case. A
+        # missing SE keeps missing bounds.
         z_crit <- stats::qnorm((1 + conf_level) / 2)
         se_z <- se_vec / (1 - r_vec^2)
         ci_low <- tanh(atanh(r_vec) - z_crit * se_z)
         ci_high <- tanh(atanh(r_vec) + z_crit * se_z)
-        at_bound <- !is.na(r_vec) & abs(r_vec) == 1
+        at_bound <- !is.na(r_vec) & !is.na(se_vec) & 1 - abs(r_vec) < 1e-12
         ci_low[at_bound] <- r_vec[at_bound]
         ci_high[at_bound] <- r_vec[at_bound]
       }

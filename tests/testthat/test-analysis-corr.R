@@ -2128,3 +2128,27 @@ test_that("get_corr() diagonal rows keep the interval [1, 1]", {
   expect_identical(result$ci_high[diag_rows], rep(1, sum(diag_rows)))
   expect_identical(result$moe[diag_rows], rep(0, sum(diag_rows)))
 })
+
+test_that("get_corr() collinear pair a few ulps below 1 keeps the interval at r", {
+  # A variable and a rescaled copy give r = 1 - 1.1e-16 with an SE of about
+  # 1e-9 on this fixture. se / (1 - r^2) would then widen the interval to
+  # (-1, 1). The review pass of #450 found this.
+  df <- make_survey_data(n = 500L, seed = 7L)
+  df$y1_tenth <- df$y1 * 0.1
+  d <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+  result <- get_corr(d, c(y1, y1_tenth), variance = c("se", "ci", "moe"))
+  expect_lt(1 - result$r[[1L]], 1e-12)
+  expect_identical(result$ci_low[[1L]], result$r[[1L]])
+  expect_identical(result$ci_high[[1L]], result$r[[1L]])
+  expect_identical(result$moe[[1L]], 0)
+})
+
+test_that("get_corr() exact pair with a missing SE keeps missing bounds", {
+  df <- make_survey_data(n = 500L, seed = 7L)
+  df$y1_neg <- -3 * df$y1 + 0.1
+  d <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+  result <- get_corr(d, c(y1, y1_neg), variance = c("se", "ci"))
+  skip_if_not(is.na(result$se[[1L]]), "SE is finite on this platform")
+  expect_identical(result$ci_low[[1L]], NA_real_)
+  expect_identical(result$ci_high[[1L]], NA_real_)
+})
