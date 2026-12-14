@@ -24,6 +24,21 @@ defects are fixed.
 
 `method = "full"` is not affected: its variance has no lonely-PSU rule.
 
+## Changes
+
+- `fix(variance)`: a phase 1 stratum with one phase 2 PSU follows
+  `options(survey.lonely.psu)` as `survey:::onestrat.phase1()` does, through
+  the new helper `.twophase_lonely_phase1()`.
+- `fix(variance)`: the phase 2 term passes integer `strata2` codes to
+  `.svy_recvar()`, so `"adjust"` no longer gives an `Inf` SE.
+- `test(variance)`: ten blocks in `tests/testthat/test-variance-twophase.R`.
+
+## Files Modified
+
+- `R/variance-twophase.R`
+- `tests/testthat/test-variance-twophase.R`
+- `changelog/fix-twophase-lonely-psu.md`
+
 ## Published numbers that move
 
 An SE moves only when a design has a phase 1 stratum with one phase 2 PSU, or
