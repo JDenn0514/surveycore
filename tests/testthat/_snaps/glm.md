@@ -86,6 +86,15 @@
       i Every row of a survey design needs a weight.
       v Remove those rows, or build the design with `na_weights = "warn"` to drop them.
 
+# survey_glm() errors when two-phase calibrated weights have NA
+
+    Code
+      survey_glm(d, y1 ~ y2)
+    Condition
+      Error in `survey_glm()`:
+      x Calibrated weights contain 1 NA value(s).
+      i Survey weights must be fully observed. Remove rows with missing weights or impute before calling `survey_glm()`.
+
 # survey_glm() errors for cbind() on LHS of formula (P2-20)
 
     Code
