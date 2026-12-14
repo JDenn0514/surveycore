@@ -1578,7 +1578,10 @@ test_that("get_quantiles() one-row nonprob domain: CI collapses", {
   # on one row, so the Woodruff interval has zero width. survey returns NaN
   # here only because degf() of its one-row subset is 0.
   expect_warning(
-    result <- get_quantiles(sc, y1, probs = 0.5, variance = c("se", "ci")),
+    expect_warning(
+      result <- get_quantiles(sc, y1, probs = 0.5, variance = c("se", "ci")),
+      class = "surveycore_warning_small_cell"
+    ),
     class = "surveycore_warning_nonprob_srs_fallback"
   )
   expect_equal(result$estimate[[1L]], df$y1[[1L]], tolerance = 1e-10)
