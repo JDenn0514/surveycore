@@ -43,7 +43,10 @@ probability column (a single column, values in (0, 1]). Optional.}
 
 \item{fpc2}{<\code{\link[tidyselect:language]{tidy-select}}> Phase 2 finite
 population correction column (a single column; more than one is an
-error, as Phase 2 has one sampling stage). Optional.}
+error, as Phase 2 has one sampling stage). Optional. Give either the
+Phase 2 population size of each stratum or its sampling fraction. As in
+\code{survey}, a column whose Phase 2 values are all at most 1 is read as
+sampling fractions, and any other column as population sizes.}
 
 \item{subset}{<\code{\link[tidyselect:language]{tidy-select}}> Single logical column
 in \code{phase1@data}. \code{TRUE} = row selected into Phase 2;
