@@ -279,6 +279,10 @@ get_freqs <- function(
   # Work shared by every cell, done once per call: the cluster matrices
   # (Taylor) and the replicate matrix (replicate).
   ctx <- .cell_context(design)
+  # A survey_nonprob design with no replicate weights takes the calibrated
+  # route. Its weights are read once per call, not once per cell (#389).
+  np_srs <- S7::S7_inherits(design, survey_nonprob) && !ctx$replicate
+  np_w <- if (np_srs) design@data[[design@variables$weights]]
 
   for (vn in var_names) {
     x_col <- design@data[[vn]]
@@ -356,6 +360,9 @@ get_freqs <- function(
       rep_N_d <- if (ctx$replicate) {
         .freq_rep_total(denom, ctx$rep_mat)
       }
+      # Calibrated route: the group's rows, weights and totals, computed once
+      # for every level of this combination.
+      np_grp <- if (np_srs) .calibrated_freq_group(np_w, denom)
 
       # ── Loop over levels ───────────────────────────────────────────────────
       for (lvl in levels_vn) {
@@ -366,7 +373,7 @@ get_freqs <- function(
           num <- as.numeric(active_mask & !is.na(x_col) & (x_col == lvl))
         }
 
-        cell <- .freq_cell(design, num, denom, ctx, rep_N_d)
+        cell <- .freq_cell(design, num, denom, ctx, rep_N_d, np_grp)
 
         # Track small cells
         if (!is.na(cell$n) && cell$n > 0L && cell$n < min_cell_n) {

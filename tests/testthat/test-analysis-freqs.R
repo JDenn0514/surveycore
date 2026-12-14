@@ -2045,7 +2045,13 @@ test_that("get_freqs() twophase single-row domain hits se_srs=0 path in .twophas
 
 test_that(".freq_cell() errors for unsupported design class", {
   expect_error(
-    surveycore:::.freq_cell(list(fake = TRUE), c(1, 0), c(1, 1)),
+    surveycore:::.freq_cell(
+      list(fake = TRUE),
+      c(1, 0),
+      c(1, 1),
+      ctx = list(taylor = FALSE, replicate = FALSE),
+      rep_n_d = NULL
+    ),
     class = "surveycore_error_unsupported_class"
   )
 })
@@ -2210,6 +2216,48 @@ test_that("get_freqs() survey_nonprob handles grouped data consistently", {
   # SEs should all be finite and positive
   expect_true(all(is.finite(result$se)))
   expect_true(all(result$se > 0))
+})
+
+test_that("get_freqs() survey_nonprob matches the values from before #389", {
+  # The fixture was recorded on develop at 6034ebb, before the #389 speed-up,
+  # by data-raw/nonprob-freqs-golden.R. The scenarios are in
+  # helper-nonprob-freqs.R: ungrouped, grouped with an empty cell, a
+  # single-level group, a one-row group, two variables with NA kept, and a
+  # domain.
+  fixture <- readRDS(test_path("fixtures", "nonprob-freqs-develop.rds"))
+  scenarios <- nonprob_freqs_scenarios()
+  expect_identical(names(scenarios), names(fixture$results))
+  expect_identical(names(nonprob_freqs_warnings), names(scenarios))
+  tol <- c(pct = 1e-10, se = 1e-8, ci_low = 1e-6, ci_high = 1e-6)
+  for (id in names(scenarios)) {
+    expected <- fixture$results[[id]]
+    warns <- nonprob_freqs_warnings[[id]]
+    result <- nonprob_freqs_strip(
+      expect_warning_count(scenarios[[id]](), warns, length(warns))
+    )
+    expect_identical(names(result), names(expected), label = id)
+    expect_identical(attributes(result), attributes(expected), label = id)
+    for (col in names(expected)) {
+      label <- paste0(id, ": ", col)
+      if (col %in% names(tol)) {
+        expect_equal(
+          result[[col]],
+          expected[[col]],
+          tolerance = tol[[col]],
+          label = label
+        )
+      } else if (is.double(expected[[col]])) {
+        expect_equal(
+          result[[col]],
+          expected[[col]],
+          tolerance = 1e-8,
+          label = label
+        )
+      } else {
+        expect_identical(result[[col]], expected[[col]], label = label)
+      }
+    }
+  }
 })
 
 test_that("get_freqs() survey_nonprob edge: single-obs cell returns NA se", {
