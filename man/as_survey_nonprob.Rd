@@ -124,6 +124,10 @@ rebuilt.
 A column's \code{surveytidy_recode} attribute is copied into the metadata's
 transformation records and removed from the column. See the
 \code{transformations} argument of \code{\link[=survey_metadata]{survey_metadata()}} for the format.
+A column's \code{higher_is}, \code{reverse_coded} and \code{sata} attributes, which
+\code{\link[=set_higher_is]{set_higher_is()}}, \code{\link[=set_reverse_coded]{set_reverse_coded()}} and \code{\link[=set_sata]{set_sata()}} write on a data
+frame, are copied into the metadata and removed from the column. An
+invalid value is not copied, and the constructor warns.
 }
 \description{
 Creates a survey design object for non-probability samples (e.g., online

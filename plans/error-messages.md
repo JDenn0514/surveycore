@@ -406,6 +406,7 @@ Which test files cover which error table rows:
 |-----------|-------------------|
 | `test-constructors.R` | 1–24, 23b, 56–61, 88–91, 13b; DM-7a, DM-7b, DM-7c, DM-7d (constructor promotion — the four `surveycore_warning_dataset_metadata_dropped` message variants) |
 | `test-constructor-transformations.R` | TR-1 |
+| `test-constructor-column-flags.R` | CA-1 |
 | `test-variance-twophase.R` | 63 |
 | `test-validators.R` | 27–35 |
 | `test-metadata-system.R` | 27–30, M-2/M-7, M-3–M-15 |
@@ -938,3 +939,17 @@ refused records; `{dropped}` = their column names.
 | # | Function | Condition | Level | Error Class | cli Message Template |
 |---|---|---|---|---|---|
 | TR-1 | `as_survey()`, `as_survey_replicate()`, `as_survey_nonprob()` via `.promote_transformations()` | A column's `surveytidy_recode` attribute is not a list; or its `fn` is not a single non-NA string; or `source_cols` (or `var`) is not a character vector without `NA`; or `expr` is not a non-empty character vector without `NA`; or `output_type` is not `"factor"` or `"vector"`; or `description` is neither `NULL` nor a single non-NA string. The record is not copied, the attribute is still removed, and one warning names every refused column | WARN | `surveycore_warning_transformation_dropped` | `"!" = "{n_dropped} transformation record{?s} {?was/were} malformed and not copied: {.field {dropped}}.", "i" = "A record is a list whose {.field fn} is a single string. The optional fields are {.field source_cols} (or {.field var}), {.field expr}, {.field output_type} and {.field description}.", "v" = "Fix or remove the {.code surveytidy_recode} attribute on {cli::qty(n_dropped)}{?that/those} column{?s}."` |
+
+### Constructor column flags (issue #425, 2026-12-14)
+
+The constructors that take a data frame copy each column's `higher_is`,
+`reverse_coded` and `sata` attribute into the metadata property of the same
+name, through `.promote_column_flags()` in `R/utils.R`, then remove the
+attributes. A `reverse_coded` or `sata` value of `FALSE` is valid and is not
+copied. Construction never fails because of a flag. `{n_dropped}` = the
+number of refused attributes; `{dropped}` = each one as `column (attribute)`;
+`{allowed}` = `.higher_is_values`.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| CA-1 | `as_survey()`, `as_survey_replicate()`, `as_survey_nonprob()` via `.promote_column_flags()` | A column's `higher_is` attribute is not one of `"better"`, `"worse"` or `"neutral"`; or its `reverse_coded` or `sata` attribute is not a single non-NA logical. The value is not copied, the attribute is still removed, and one warning names every refused attribute | WARN | `surveycore_warning_column_attr_dropped` | `"!" = "{n_dropped} column attribute{?s} {?was/were} invalid and not copied: {.field {dropped}}.", "i" = "{.code higher_is} must be {.or {.val {allowed}}}. {.code reverse_coded} and {.code sata} must be {.code TRUE} or {.code FALSE}.", "v" = "Fix or remove {cli::qty(n_dropped)}{?that/those} attribute{?s}."` |
