@@ -1,0 +1,110 @@
+# extract_var_label() still rejects fill = NA (sibling regression)
+
+    Code
+      extract_var_label(d, fill = NA)
+    Condition
+      Error:
+      x `extract_var_label()` does not accept `fill = NA`.
+      i Valid values for `extract_var_label()`: "NULL" (omit) or `NA_character_` (include with NA).
+
+# extract_dataset_metadata() rejects a non-survey, non-frame x
+
+    Code
+      extract_dataset_metadata(1L)
+    Condition
+      Error:
+      x `x` must be a survey design object or a data frame, not <integer>.
+      v Create a survey object with `as_survey()`, `as_survey_replicate()`, or `as_survey_twophase()`.
+
+# extract_dataset_metadata() rejects both ... and key together
+
+    Code
+      extract_dataset_metadata(d, vendor, key = "vendor")
+    Condition
+      Error:
+      x Provide key names via `...` or via `key`, not both.
+      i Use named `...` args, a named list in `...`, or the `key` argument — not a mix.
+
+# extract_dataset_metadata() rejects a tidyselect helper in ...
+
+    Code
+      extract_dataset_metadata(d, all_of("vendor"))
+    Condition
+      Error:
+      x `...` must contain bare key names or strings.
+      i Tidy-select helpers do not apply here: a dataset metadata key is not a column.
+      v Use bare names (`vendor`), strings ("vendor"), or the `key` argument.
+
+# extract_dataset_metadata() rejects an unknown requested key
+
+    Code
+      extract_dataset_metadata(d, mode)
+    Condition
+      Error:
+      x "mode" is not a dataset metadata key.
+      i Valid keys: "survey_name", "data_name", "vendor", "field_start", "field_end", and "field_period".
+
+# extract_dataset_metadata() rejects an invalid format
+
+    Code
+      extract_dataset_metadata(d, format = "named_vector")
+    Condition
+      Error:
+      x `extract_dataset_metadata()` received an invalid `format` value "named_vector".
+      i `format` must be one of "list" and "data_frame".
+
+# extract_dataset_metadata() rejects an invalid fill
+
+    Code
+      extract_dataset_metadata(d, fill = "none")
+    Condition
+      Error:
+      x `extract_dataset_metadata()` does not accept `fill = "none"`.
+      i Valid values for `extract_dataset_metadata()`: "NULL" (omit), `NA`, or `NA_character_` (include with NA).
+
+# set_var_label() keeps the default setter_ambiguous wording
+
+    Code
+      set_var_label(d, y1 = "A", variable = "y2")
+    Condition
+      Error:
+      x Provide variable names via `...` or via `variable`, not both.
+      i Use named `...` args, a named vector in `...`, or `variable` + `label` — not a mix.
+
+# set_var_label() keeps the default setter_empty wording
+
+    Code
+      set_var_label(d)
+    Condition
+      Error:
+      x `set_var_label()` requires at least one variable-label pair.
+      v Use named `...` args: `set_var_label(x, age = 'Age in years')`.
+
+# set_var_label() keeps the default empty_variables wording
+
+    Code
+      set_var_label(d, variable = character(0))
+    Condition
+      Warning:
+      ! `set_var_label()` was called with `variable` of length 0.
+      i No metadata was set. Did you accidentally filter all variable names out?
+
+# set_var_label() keeps the default mismatched_lengths wording
+
+    Code
+      set_var_label(d, variable = c("y1", "y2"), label = "A")
+    Condition
+      Error:
+      x `variable` has 2 elements but `label` has 1 element.
+      i They must be the same length (one content value per variable name).
+
+# set_var_label() keeps the default mixed_dots wording
+
+    Code
+      set_var_label(d, "y1", "y2", "y3")
+    Condition
+      Error:
+      x All `...` arguments must be named when using Convention 1.
+      i Got 0 named and 3 unnamed elements.
+      v Use `set_var_label(x, age = 'Age', income = 'Annual income')` or a fully named vector.
+
