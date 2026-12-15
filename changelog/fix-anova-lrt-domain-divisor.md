@@ -10,13 +10,21 @@
 Before the working (Rao-Scott) LRT, `get_anova(method = "LRT")` divides the
 weights by a number. That number is now the mean weight of the domain rows,
 on every design class. Before, it was the mean of all positive weights in the
-full design, except on two-phase designs, where it was already the mean over
-the domain rows through a fallback.
+full design. On two-phase designs it was the mean of the weights the fit
+used, through a fallback: the domain rows after the rows with an NA in a
+model variable were dropped.
 
-With no domain, the domain rows are all rows, and nothing changes. On a
-domain, `statistic` and `deff` change on Taylor, replicate, calibrated and
-non-probability designs. The p-value, the coefficients and the standard
-errors do not change. Two-phase designs do not change.
+- On a domain, `statistic` and `deff` change on Taylor, replicate,
+  calibrated and non-probability designs.
+- On a two-phase design whose model drops rows for NA values, `statistic`
+  and `deff` change, with or without a domain, because those rows now count.
+  `survey::svyglm()` counts them too: it rescales the weights before
+  `glm()` drops the rows. On the review fixture (30 of 167 phase 2
+  responses set to NA) the statistic moved by 0.99623 and now equals
+  `survey`.
+- Otherwise, results without a domain and on two-phase designs do not
+  change.
+- The p-value, the coefficients and the standard errors do not change.
 
 ## Why the p-value does not move
 
@@ -62,10 +70,11 @@ and 8.7e-5 on the p-value. With PR #478 applied, both agree to 1e-14 and
 - `R/glm-anova-dispatch.R`, `man/get_anova.Rd` — new section "Weights in the
   working LRT": the rule, and the factor by which `statistic` and `deff`
   differ from `survey` on calibrated and `method = "full"` two-phase designs.
-- `tests/testthat/test-glm-anova-numerical.R` — section 5, nine blocks:
+- `tests/testthat/test-glm-anova-numerical.R` — section 5, ten blocks:
   `survey` oracles for a Taylor domain and the whole sample, a calibrated
-  domain on both `survey` routes, and two-phase `"full"` (domain and no
-  domain) and `"simple"` domains; and a check without `survey` that the
+  domain on both `survey` routes, two-phase `"full"` (domain and no
+  domain) and `"simple"` domains, and a two-phase design with NA responses;
+  and a check without `survey` that the
   statistic is the deviance drop at weights over the domain-row mean on
   Taylor, SRS, replicate and non-probability designs, with and without a
   domain.
@@ -83,12 +92,18 @@ and 8.7e-5 on the p-value. With PR #478 applied, both agree to 1e-14 and
   and `deff` change on a domain by (mean weight of all rows) / (mean weight
   of the domain rows), and now match `anova(svyglm())` on `subset()` of a
   plain `survey` design. The p-value, coefficients and standard errors do not
-  change. Results without a domain and on two-phase designs do not change
-  (#462).
+  change. On a two-phase design whose model drops rows for NA values,
+  `statistic` and `deff` change with or without a domain, because those rows
+  now count in the mean, as in `survey`. Other results without a domain or
+  on two-phase designs do not change (#462).
 
 ## Verification
 
-- Before the change, the new domain blocks fail (9 failures); the no-domain
-  and two-phase blocks pass, because those results do not move.
+- Before the change, the new domain blocks fail (9 failures), and the
+  two-phase NA block fails (2 failures). The other no-domain and two-phase
+  blocks pass, because those results do not move.
+- One opus review pass found the two-phase NA case, which the first draft
+  of this entry said did not change. The code was right; this entry and a
+  new test were corrected.
 - The test file passes on this branch and on PR #478's head with this
   change applied.

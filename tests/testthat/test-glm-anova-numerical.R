@@ -658,6 +658,33 @@ test_that("get_anova() LRT on a two-phase domain matches twophase(method = 'simp
   expect_equal(r_sc$p, r_sv$p, tolerance = 1e-6)
 })
 
+test_that("get_anova() LRT on a two-phase design counts phase-2 rows with an NA response in the divisor [oracle]", {
+  skip_if_not_installed("survey")
+  tp <- .anova_dom_twophase("simple")
+  df <- tp$df
+  set.seed(1L)
+  df$y1[sample(which(df$subset), 30L)] <- NA
+  ph1 <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  sc <- as_survey_twophase(ph1, subset = subset, method = "simple")
+  sv <- survey::twophase(
+    id = list(~psu, ~1),
+    strata = list(~strata, NULL),
+    weights = list(~wt, NULL),
+    data = df,
+    subset = ~subset,
+    method = "simple"
+  )
+
+  # svyglm() rescales the weights before glm() drops the NA rows, so the
+  # divisor is the mean over all phase-2 rows, not over the rows the fit used.
+  r_sc <- .anova_dom_sc_lrt(sc, y1 ~ y2 + y3)
+  r_sv <- .anova_dom_survey_lrt(sv, y1 ~ y2 + y3)
+
+  expect_equal(r_sc$chisq, r_sv$chisq, tolerance = 1e-8)
+  expect_equal(r_sc$deff, r_sv$deff, tolerance = 1e-8)
+  expect_equal(r_sc$p, r_sv$p, tolerance = 1e-6)
+})
+
 # The rule, stated without survey: on a Gaussian model with no NA rows, the
 # statistic for the term added at step k is the drop in deviance when the
 # domain rows are fit with weights divided by their own mean.
