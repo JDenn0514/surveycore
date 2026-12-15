@@ -2020,14 +2020,24 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 # Issue #521: an fpc2 of zero or below, and an fpc2 population below the
 # stratum's phase 2 unit count. Issue #522: an fpc2 that is not numeric.
 # Otherwise rows outside phase 2 are not checked; survey does not read them
-# there. An NA strata2 on a phase 1-only row is not a stratum here (issue
-# #515 is open on it). as_survey_twophase() and the survey_twophase validator
-# both call it.
+# there. strata2 is the exception: issue #515 refuses an NA strata2 on any
+# row, as survey::twophase() does ("Some phase-2 strata have zero sampling
+# fraction" for a phase 1-only row). as_survey_twophase() and the
+# survey_twophase validator both call it.
+#
+# `strata2_na_phase1_ok = TRUE` checks strata2 for NA on phase 2 rows only.
+# The survey_twophase validator sets it when strata2 is the generated column
+# ..surveycore_strata2..: from_svydesign() rebuilds a twophase2 object that
+# has no stored phase 2 call from the values survey keeps on the phase 2
+# rows, and survey keeps no strata2 for the other rows. survey built that
+# object, so surveycore does not refuse it. as_survey_twophase() never sets
+# it.
 #' @noRd
 .validate_phase2_fpc_strata <- function(
   phase2_vars,
   subset_var,
   data,
+  strata2_na_phase1_ok = FALSE,
   call = rlang::caller_env()
 ) {
   if (is.null(subset_var) || !subset_var %in% names(data)) {
@@ -2060,17 +2070,24 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   strata2_var <- phase2_vars$strata
   if (!is.null(strata2_var) && strata2_var %in% names(data)) {
     strata2 <- data[[strata2_var]]
-    n_na <- sum(is.na(strata2[in_ph2]))
+    na_rows <- is.na(strata2)
+    if (strata2_na_phase1_ok) {
+      na_rows <- na_rows & in_ph2
+    }
+    n_na <- sum(na_rows)
     if (n_na > 0L) {
       cli::cli_abort(
         c(
           "x" = paste0(
             "{.arg strata2} column {.field {strata2_var}} has {n_na} ",
-            "{.code NA} value{?s} in phase 2 rows."
+            "{.code NA} value{?s}."
           ),
-          "i" = "Every phase 2 row needs a phase 2 stratum.",
+          "i" = paste0(
+            "Every row needs a phase 2 stratum, phase 1-only rows ",
+            "included."
+          ),
           "v" = paste0(
-            "Remove or replace the phase 2 rows where ",
+            "Remove or replace the rows where ",
             "{.field {strata2_var}} is {.code NA}."
           )
         ),
@@ -2080,6 +2097,8 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
     }
 
     # survey::twophase(): "Some phase-2 strata have zero sampling fraction".
+    # An NA left on a phase 1-only row under strata2_na_phase1_ok is not a
+    # stratum.
     empty <- setdiff(
       as.character(unique(strata2[!is.na(strata2)])),
       as.character(unique(strata2[in_ph2]))

@@ -1005,7 +1005,7 @@ names; `{n_na}` = the count of `NA` in phase 2 rows.
 
 | # | Function | Condition | Level | Error Class | cli Message Template |
 |---|---|---|---|---|---|
-| TP-6 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | A phase 2 row has an `NA` `strata2` | ERROR | `surveycore_error_strata_na` | `"x" = "{.arg strata2} column {.field {strata2_var}} has {n_na} {.code NA} value{?s} in phase 2 rows.", "i" = "Every phase 2 row needs a phase 2 stratum.", "v" = "Remove or replace the phase 2 rows where {.field {strata2_var}} is {.code NA}."` |
+| TP-6 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | Any row, phase 1-only rows included (issue #515), has an `NA` `strata2`. The validator checks phase 2 rows only when `strata2` is the generated column `..surveycore_strata2..`, which `from_svydesign()` fills from a `twophase2` object with no stored phase 2 call | ERROR | `surveycore_error_strata_na` | `"x" = "{.arg strata2} column {.field {strata2_var}} has {n_na} {.code NA} value{?s}.", "i" = "Every row needs a phase 2 stratum, phase 1-only rows included.", "v" = "Remove or replace the rows where {.field {strata2_var}} is {.code NA}."` |
 | TP-7 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | A phase 2 row has an `NA` `fpc2` | ERROR | `surveycore_error_fpc_na` | `"x" = "{.arg fpc2} column {.field {fpc2_var}} has {n_na} {.code NA} value{?s} in phase 2 rows.", "i" = "Every phase 2 row needs a population size or a fraction.", "v" = "Remove or replace the phase 2 rows where {.field {fpc2_var}} is {.code NA}."` |
 | TP-8 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | The phase 2 rows of `fpc2` hold a value above 1 and a value below 1, as `survey::as.fpc()` refuses | ERROR | `surveycore_error_fpc_ambiguous` | `"x" = "{.arg fpc2} column {.field {fpc2_var}} mixes values above 1 (population sizes) and below 1 (sampling fractions) in phase 2 rows.", "i" = "A column holds population sizes or fractions, not both.", "v" = "Use population sizes in every phase 2 row, or sampling fractions in every phase 2 row."` |
 
@@ -1037,9 +1037,9 @@ rows W06 and W15 to W19) found six `as_survey_twophase()` inputs that
 `survey::twophase()` refuses and surveycore built. All run in
 `as_survey_twophase()` (Layer 3) and in the `survey_twophase` validator
 (Layer 1), through `.validate_phase2_fpc_strata()` in `R/utils.R`, the helper
-of rows TP-6 to TP-8. Only phase 2 rows are checked, except CR-7, which reads
-the `strata2` values of every row. An `NA` `strata2` on a phase 1-only row is
-not a stratum for CR-7 (issue #515 is open on it). CR-6, CR-8, CR-9 and CR-10
+of rows TP-6 to TP-8. Only phase 2 rows are checked, except TP-6 and CR-7,
+which read the `strata2` values of every row (TP-6 since issue #515). An `NA`
+`strata2` that the TP-6 exception lets through is not a stratum for CR-7. CR-6, CR-8, CR-9 and CR-10
 reuse the classes of rows CR-1, 57, 90 and CR-5. The validator also runs
 CR-1 and CR-2 on the phase 1 `ids` and `strata`. `{ids2_var}`, `{strata2_var}`
 and `{fpc2_var}` = the column names; `{n_na}` and `{n_bad}` = row counts;

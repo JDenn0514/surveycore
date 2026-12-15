@@ -1100,8 +1100,20 @@ survey_twophase <- S7::new_class(
     # ── ids2, strata2 and fpc2 (rows TP-6 to TP-8, CR-6 to CR-10) ────────────
     # Warning 26 (surveycore_warning_phase2_all_na) was retired here: this
     # check and .validate_probs2() refuse an NA in every phase 2 column on a
-    # phase 2 row, so no column can be all NA there.
-    .validate_phase2_fpc_strata(phase2_vars, subset_var, self@data, call = NULL)
+    # phase 2 row, so no column can be all NA there. An NA strata2 is refused
+    # on every row (#515), except in the generated ..surveycore_strata2..
+    # column that from_svydesign() fills from a twophase2 object with no
+    # stored phase 2 call; see .validate_phase2_fpc_strata().
+    .validate_phase2_fpc_strata(
+      phase2_vars,
+      subset_var,
+      self@data,
+      strata2_na_phase1_ok = identical(
+        phase2_vars$strata,
+        "..surveycore_strata2.."
+      ),
+      call = NULL
+    )
 
     NULL
   }

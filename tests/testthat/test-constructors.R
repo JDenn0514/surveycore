@@ -4897,17 +4897,41 @@ test_that("as_survey_twophase() refuses an empty strata2 stratum (approx)", {
   )
 })
 
-test_that("as_survey_twophase() leaves NA strata2 in phase 1-only rows alone", {
-  # Issue #515 is open on this input: survey refuses it, and this check does
-  # not count NA as a stratum.
+test_that("as_survey_twophase() refuses NA strata2 in a phase 1-only row", {
+  # Issue #515. survey: "Some phase-2 strata have zero sampling fraction".
   phase1 <- phase2_cols_phase1("s2", NA, in_phase2 = FALSE)
-  d2 <- as_survey_twophase(
-    phase1,
-    strata2 = s2,
-    subset = subset,
-    method = "approx"
+  expect_error(
+    as_survey_twophase(phase1, strata2 = s2, subset = subset, method = "full"),
+    class = "surveycore_error_strata_na"
   )
-  expect_identical(d2@variables$phase2$strata, "s2")
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(phase1, strata2 = s2, subset = subset, method = "full")
+  )
+})
+
+test_that("as_survey_twophase() refuses NA in a generated-name strata2", {
+  # The validator lets ..surveycore_strata2.. hold NA off phase 2 for
+  # from_svydesign() (#515). The constructor refuses it under any name.
+  df <- make_survey_data(
+    n = 100L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "twophase",
+    seed = 41L
+  )
+  df[["..surveycore_strata2.."]] <- df$strata
+  df[["..surveycore_strata2.."]][[which(!df$subset)[[1L]]]] <- NA
+  phase1 <- as_survey(df, weights = wt, strata = strata)
+  expect_error(
+    as_survey_twophase(
+      phase1,
+      strata2 = `..surveycore_strata2..`,
+      subset = subset,
+      method = "full"
+    ),
+    class = "surveycore_error_strata_na"
+  )
 })
 
 test_that("as_survey_twophase() refuses a zero fpc2 in phase 2 [row CR-8]", {

@@ -1627,10 +1627,11 @@ as_survey_replicate <- function(
 #'   Horvitz-Thompson estimator of `survey::twophase(method = "full")`
 #'   (Breslow and Chatterjee, 1999). Accounts for variability in both phases,
 #'   using the Phase 1 weights as inclusion probabilities, and treats a
-#'   Phase 1 with no weights, strata or `fpc` as an iid sample. Requires
-#'   Phase 2 design information (`probs2`, `ids2`, `strata2`) when Phase 2 is
-#'   not a simple random subsample. If none of these are provided, an error
-#'   is raised.
+#'   Phase 1 with no weights, strata or `fpc` as an iid sample. Supply the
+#'   Phase 2 design (`probs2`, `ids2`, `strata2`) when Phase 2 is not a
+#'   simple random subsample. With none of the three, it treats Phase 2 as a
+#'   simple random sample of the Phase 1 rows, drawn at `n2 / n1`, or at the
+#'   `fpc2` rate when `fpc2` is given, as `survey::twophase()` does.
 #'
 #' * `"approx"` — The two-phase variance formula from survey 3.14 and
 #'   earlier: a Phase 1 term plus a Phase 2 term. Needs less memory than

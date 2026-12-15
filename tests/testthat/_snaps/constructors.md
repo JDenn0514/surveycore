@@ -583,9 +583,9 @@
       as_survey_twophase(phase1, strata2 = s2, subset = subset, method = "approx")
     Condition
       Error in `as_survey_twophase()`:
-      x `strata2` column s2 has 1 `NA` value in phase 2 rows.
-      i Every phase 2 row needs a phase 2 stratum.
-      v Remove or replace the phase 2 rows where s2 is `NA`.
+      x `strata2` column s2 has 1 `NA` value.
+      i Every row needs a phase 2 stratum, phase 1-only rows included.
+      v Remove or replace the rows where s2 is `NA`.
 
 # as_survey_twophase() refuses NA fpc2 in phase 2 [row TP-7]
 
@@ -626,6 +626,16 @@
       x `strata2` column s2 has 1 stratum with no phase 2 row: "zz".
       i Each phase 2 stratum needs a phase 2 row to represent its phase 1 rows.
       v Merge each empty stratum into one that holds phase 2 rows.
+
+# as_survey_twophase() refuses NA strata2 in a phase 1-only row
+
+    Code
+      as_survey_twophase(phase1, strata2 = s2, subset = subset, method = "full")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `strata2` column s2 has 1 `NA` value.
+      i Every row needs a phase 2 stratum, phase 1-only rows included.
+      v Remove or replace the rows where s2 is `NA`.
 
 # as_survey_twophase() refuses a zero fpc2 in phase 2 [row CR-8]
 
