@@ -435,7 +435,7 @@ test_that("get_anova() two-phase Wald/F runs without error [smoke]", {
   nh
 }
 
-test_that("get_anova() LRT on a Taylor domain matches regTermTest() on subset() [oracle]", {
+test_that("LRT on a Taylor domain matches regTermTest() on subset() [oracle]", {
   skip_if_not_installed("survey")
   nh <- .anova_dom_nhanes()
   sc <- as_survey(
@@ -465,7 +465,7 @@ test_that("get_anova() LRT on a Taylor domain matches regTermTest() on subset() 
   expect_equal(r_sc$p, r_sv$p, tolerance = 1e-6)
 })
 
-test_that("get_anova() LRT without a domain matches regTermTest() on the whole sample [oracle]", {
+test_that("LRT with no domain matches regTermTest() on all rows [oracle]", {
   skip_if_not_installed("survey")
   nh <- .anova_dom_nhanes()
   sc <- as_survey(
@@ -511,7 +511,7 @@ test_that("get_anova() LRT without a domain matches regTermTest() on the whole s
   )
 }
 
-test_that("get_anova() LRT on a calibrated domain matches regTermTest() after as_svydesign() and subset() [oracle]", {
+test_that("calibrated domain LRT matches as_svydesign() + subset() [oracle]", {
   skip_if_not_installed("survey")
   nh <- .anova_dom_nhanes()
   sc <- .anova_dom_calibrated(nh)
@@ -533,7 +533,7 @@ test_that("get_anova() LRT on a calibrated domain matches regTermTest() after as
   expect_equal(r_sc$chisq, r_sv$chisq, tolerance = 1e-8)
 })
 
-test_that("get_anova() LRT on a calibrated domain differs from postStratify() + subset() by domain rows / all rows [oracle]", {
+test_that("postStratify() domain LRT scales by domain/all rows [oracle]", {
   skip_if_not_installed("survey")
   nh <- .anova_dom_nhanes()
   sc <- .anova_dom_calibrated(nh)
@@ -613,7 +613,7 @@ test_that("get_anova() LRT on a calibrated domain differs from postStratify() + 
   list(df = df, sc = sc, sv = sv)
 }
 
-test_that("get_anova() LRT on a two-phase domain differs from twophase(method = 'full') + subset() by domain rows / phase-2 rows [oracle]", {
+test_that("two-phase full domain LRT scales by domain/phase-2 rows [oracle]", {
   skip_if_not_installed("survey")
   tp <- .anova_dom_twophase("full")
   sc_dom <- set_domain_marker(tp$sc, "logical", tp$df$dom)
@@ -627,7 +627,7 @@ test_that("get_anova() LRT on a two-phase domain differs from twophase(method = 
   expect_equal(r_sc$p, r_sv$p, tolerance = 1e-6)
 })
 
-test_that("get_anova() LRT on a two-phase design without a domain matches twophase(method = 'full') [oracle]", {
+test_that("two-phase full LRT with no domain matches twophase() [oracle]", {
   skip_if_not_installed("survey")
   tp <- .anova_dom_twophase("full")
 
@@ -639,7 +639,7 @@ test_that("get_anova() LRT on a two-phase design without a domain matches twopha
   expect_equal(r_sc$p, r_sv$p, tolerance = 1e-6)
 })
 
-test_that("get_anova() LRT on a two-phase domain matches twophase(method = 'simple') + subset() [oracle]", {
+test_that("two-phase simple domain LRT equals twophase() + subset() [oracle]", {
   skip_if_not_installed("survey")
   tp <- .anova_dom_twophase("simple")
   sc_dom <- set_domain_marker(tp$sc, "logical", tp$df$dom)
@@ -654,7 +654,7 @@ test_that("get_anova() LRT on a two-phase domain matches twophase(method = 'simp
   expect_equal(r_sc$p, r_sv$p, tolerance = 1e-6)
 })
 
-test_that("get_anova() LRT on a two-phase design counts phase-2 rows with an NA response in the divisor [oracle]", {
+test_that("two-phase LRT divisor counts phase-2 rows with NA y1 [oracle]", {
   skip_if_not_installed("survey")
   tp <- .anova_dom_twophase("simple")
   df <- tp$df
@@ -718,7 +718,7 @@ test_that("get_anova() LRT on a two-phase design counts phase-2 rows with an NA 
   }
 }
 
-test_that("get_anova() LRT divides by the domain-row mean weight on Taylor, replicate and nonprob domains", {
+test_that("LRT divides by the domain-row mean weight on four design classes", {
   designs <- make_all_designs(seed = 42L)
   for (nm in c("taylor", "srs", "replicate", "calibrated")) {
     design <- designs[[nm]]
@@ -735,7 +735,7 @@ test_that("get_anova() LRT divides by the domain-row mean weight on Taylor, repl
   }
 })
 
-test_that("get_anova() LRT without a domain divides by the mean weight of all rows on Taylor, replicate and nonprob designs", {
+test_that("LRT with no domain divides by the all-row mean on four classes", {
   designs <- make_all_designs(seed = 42L)
   for (nm in c("taylor", "srs", "replicate", "calibrated")) {
     design <- designs[[nm]]
