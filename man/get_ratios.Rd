@@ -124,6 +124,33 @@ design types.
 Supports optional grouping, domain estimation, and all five survey design
 classes.
 }
+\section{Design effect}{
+
+\code{deff} is the design variance of each estimate divided by its variance
+under a simple random sample (SRS) of the same size, drawn with
+replacement. The SRS variance uses the weighted variance estimate of the
+variable, as \code{survey::svyvar()} computes it, divided by the cell's sample
+size n. This is the design effect of \code{survey::svyratio(deff = "replace")}.
+
+\code{survey::svyratio(deff = TRUE)} also multiplies the SRS variance by
+\code{1 - n / N}, where N is the sum of the weights. surveycore leaves that
+factor out, so \code{deff} does not depend on the scale of the weights. On
+weights that sum to the sample size, as in \code{gss_2024}, that factor is 0
+or close to 0 and \code{deff = TRUE} is \code{NA} or many times too large. On
+weights that sum to a large population the two differ by less than n / N.
+
+A cell with one row has no sample variance, so its \code{deff} is \code{NA}.
+
+A ratio's SRS variance is the SRS variance of the total of the linearized
+variable \code{numerator - ratio * denominator}, divided by the squared
+denominator total, as in \code{survey::svyratio()}. On a replicate design the
+design variance is the ratio's own replicate variance. On such a design
+\code{survey::svyratio(deff = TRUE)} puts the replicate variance of the
+linearized total in place of it, so its \code{deff} differs slightly (1.3\% on
+the package's test data). \code{survey} 4.5 has no replicate-design ratio
+\code{deff = "replace"}.
+}
+
 \examples{
 d <- as_survey(pew_npors_2025, weights = weight, strata = stratum)
 

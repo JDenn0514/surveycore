@@ -1834,3 +1834,37 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
     }
   )
 }
+
+# ── .srs_mean_var() ───────────────────────────────────────────────────────────
+#
+# Variance of a weighted mean under a simple random sample of the same size,
+# drawn with replacement. The design effect divides the design variance by
+# it (issue #448). The formula is the one in
+# survey::svymean(deff = "replace"):
+#   s2_w  = n / (n - 1) * sum(w * (y - ybar_w)^2) / N_hat   (svyvar())
+#   V_srs = s2_w / n
+# A total's SRS variance is N_hat^2 * V_srs, and a ratio's is the total's
+# SRS variance of the linearized variable over the denominator total
+# squared, as in svytotal() and svyratio().
+#
+# survey's deff = TRUE also multiplies by 1 - n / N_hat. surveycore leaves
+# that factor out: on weights that sum to the sample size (gss_2024,
+# pew_npors_2025, ns_wave1) it is 0 or near 0, and deff = TRUE is NA or
+# inflated many times. On weights scaled to the population it is close to 1.
+#
+# @param y  Numeric vector: the variable over the cell's rows only.
+# @param w  Numeric vector: the analysis weights over the same rows.
+# @param n  Integer: the sample size. survey counts the rows with a nonzero
+#           weight on a linearization design and every row on a replicate
+#           design, so the replicate cells pass length(y).
+# @return Numeric scalar: V_srs, or NA_real_ when n < 2 (one row has no
+#   sample variance).
+.srs_mean_var <- function(y, w, n = sum(w != 0)) {
+  if (n < 2L) {
+    return(NA_real_)
+  }
+  N_hat <- sum(w)
+  ybar <- sum(w * y) / N_hat
+  s2 <- n / (n - 1) * sum(w * (y - ybar)^2) / N_hat
+  s2 / n
+}

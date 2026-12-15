@@ -93,6 +93,12 @@ analysis variable.
 The \strong{DEFF method} (\code{method = "deff"}) computes effective N as
 \code{n_eff = n / DEFF}, where \code{DEFF = Var_design / Var_SRS} for variable \code{x}.
 It captures clustering, stratification, and weight variation jointly.
+\code{DEFF} is the \code{deff} column of \code{\link[=get_means]{get_means()}}: \code{Var_SRS} is the weighted
+variance estimate of \code{x} (\code{survey::svyvar()}) divided by n, for an SRS
+drawn with replacement, as in \code{survey::svymean(deff = "replace")}. It has
+no \code{1 - n / N} factor, so weights that sum to the sample size, as in
+\code{gss_2024}, give a finite \code{n_eff}. See the Design effect section of
+\code{\link[=get_means]{get_means()}}.
 }
 \examples{
 d <- as_survey(

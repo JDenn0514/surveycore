@@ -139,19 +139,13 @@
     }
   }
 
-  # SRS-equivalent SE for design effect computation
-  y_domain <- y_all[domain > 0]
-  se_srs <- if (n_d >= 2L) {
-    s2 <- sum((y_domain - ybar)^2) / (n_d - 1L)
-    sqrt(s2 / n_d)
-  } else {
-    0
-  }
+  # SRS-equivalent SE for deff (.srs_mean_var(), issue #448)
+  srs_var <- .srs_mean_var(y_all[domain > 0], w[domain > 0])
 
   out <- list(
     mean = ybar,
     se = se,
-    se_srs = se_srs,
+    se_srs = sqrt(srs_var),
     n = n_d,
     n_weighted = N_d
   )
@@ -238,18 +232,14 @@
 
   se <- sqrt(max(0, v))
 
-  y_domain <- y_all[domain > 0]
-  se_srs <- if (n_d >= 2L) {
-    s2 <- sum((y_domain - ybar)^2) / (n_d - 1L)
-    sqrt(s2 / n_d)
-  } else {
-    0
-  }
+  # SRS-equivalent SE for deff. survey counts every row of a replicate
+  # design in n, so n is the domain row count here.
+  srs_var <- .srs_mean_var(y_all[domain > 0], w[domain > 0], n = n_d)
 
   list(
     mean = ybar,
     se = se,
-    se_srs = se_srs,
+    se_srs = sqrt(srs_var),
     n = n_d,
     n_weighted = N_d,
     joint = .joint_rep(rep_p, ybar)
@@ -309,15 +299,16 @@
 
   se <- sqrt(max(0, v_scalar))
 
-  y_domain <- y_ph2[dom_ph2 > 0]
-  se_srs <- if (n_d >= 2L) {
-    s2 <- sum((y_domain - ybar)^2) / (n_d - 1L)
-    sqrt(s2 / n_d)
-  } else {
-    0
-  }
+  # SRS-equivalent SE for deff, on the phase 2 weights
+  srs_var <- .srs_mean_var(y_ph2[dom_ph2 > 0], cal_ph2[dom_ph2 > 0])
 
-  list(mean = ybar, se = se, se_srs = se_srs, n = n_d, n_weighted = N_d)
+  list(
+    mean = ybar,
+    se = se,
+    se_srs = sqrt(srs_var),
+    n = n_d,
+    n_weighted = N_d
+  )
 }
 
 
@@ -371,14 +362,15 @@
 
   # SRS-equivalent SE for deff. One row has no sample variance, so se_srs is
   # NA and deff is NA, as survey::svymean(deff = TRUE) reports.
-  se_srs <- if (n_d >= 2L) {
-    s2 <- sum((y_sub - ybar)^2) / (n_d - 1L)
-    sqrt(s2 / n_d)
-  } else {
-    NA_real_
-  }
+  srs_var <- .srs_mean_var(y_sub, w_sub)
 
-  list(mean = ybar, se = se, se_srs = se_srs, n = n_d, n_weighted = N_d)
+  list(
+    mean = ybar,
+    se = se,
+    se_srs = sqrt(srs_var),
+    n = n_d,
+    n_weighted = N_d
+  )
 }
 
 
