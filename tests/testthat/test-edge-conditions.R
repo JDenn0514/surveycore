@@ -38,15 +38,15 @@ test_that("G5.3: survey_glm_fit fitted_values are all finite for Gaussian [G5.3]
 })
 
 test_that("G5.3: get_means() estimates are all finite for complete data [G5.3]", {
-  d  <- .sc_taylor()
-  result <- get_means(d, y1)
+  d <- .sc_taylor()
+  result <- get_means(d, y1, variance = "se")
   expect_true(all(is.finite(result$mean)))
   expect_true(all(is.finite(result$se)))
 })
 
 test_that("G5.3: get_freqs() proportions (pct) are all in [0,1] for complete data [G5.3]", {
   d <- .sc_taylor()
-  result <- suppressWarnings(get_freqs(d, group))  # suppress small-cell warnings
+  result <- suppressWarnings(get_freqs(d, group)) # suppress small-cell warnings
   expect_true(all(result$pct >= 0 & result$pct <= 1))
   expect_true(all(is.finite(result$pct)))
 })
@@ -112,8 +112,11 @@ test_that("G5.8a: survey_glm() errors when active domain has zero rows [G5.8a]",
 # ===========================================================================
 
 test_that("G5.8b: as_survey() errors when weight column is character [G5.8b]", {
-  df <- data.frame(x = 1:5, wt = c("a", "b", "c", "d", "e"),
-                   stringsAsFactors = FALSE)
+  df <- data.frame(
+    x = 1:5,
+    wt = c("a", "b", "c", "d", "e"),
+    stringsAsFactors = FALSE
+  )
   expect_error(
     as_survey(df, weights = wt),
     class = "surveycore_error_weights_not_numeric"
@@ -170,7 +173,7 @@ test_that("G5.8c: survey_glm() with all-NA response errors (singular or degenera
 
 test_that("G5.8d: survey_glm() errors for perfectly collinear predictors [G5.8d]", {
   df <- make_survey_data(n = 100L, seed = 1L)
-  df$y2b <- 2 * df$y2  # perfect collinearity
+  df$y2b <- 2 * df$y2 # perfect collinearity
   d <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
   expect_error(
     survey_glm(d, y1 ~ y2 + y2b),
@@ -182,7 +185,7 @@ test_that("G5.8d: survey_glm() errors when more predictors than observations [G5
   # 4 rows; 5 predictors (intercept + 4) → singular model matrix
   set.seed(1L)
   tiny_df <- data.frame(
-    y  = rnorm(4L),
+    y = rnorm(4L),
     x1 = rnorm(4L),
     x2 = rnorm(4L),
     x3 = rnorm(4L),
@@ -245,11 +248,17 @@ test_that("G5.10: extended GLM numerical accuracy test (all 8 families) [G5.10]"
 
   d_sc <- as_survey(
     gss_2024,
-    ids = vpsu, weights = wtssps, strata = vstrat, nest = TRUE
+    ids = vpsu,
+    weights = wtssps,
+    strata = vstrat,
+    nest = TRUE
   )
   d_sv <- survey::svydesign(
-    ids = ~vpsu, weights = ~wtssps, strata = ~vstrat,
-    data = gss_2024, nest = TRUE
+    ids = ~vpsu,
+    weights = ~wtssps,
+    strata = ~vstrat,
+    data = gss_2024,
+    nest = TRUE
   )
 
   # Gaussian
@@ -266,12 +275,18 @@ test_that("G5.10: extended GLM numerical accuracy test (all 8 families) [G5.10]"
   d_sc2 <- d_sc
   d_sc2@data$age_bin <- as.integer(d_sc2@data$age >= 40L)
   d_sv2 <- survey::svydesign(
-    ids = ~vpsu, weights = ~wtssps, strata = ~vstrat,
-    data = d_sc2@data, nest = TRUE
+    ids = ~vpsu,
+    weights = ~wtssps,
+    strata = ~vstrat,
+    data = d_sc2@data,
+    nest = TRUE
   )
   fit_sc2 <- survey_glm(d_sc2, age_bin ~ educ + sex, family = quasibinomial())
-  fit_sv2 <- survey::svyglm(age_bin ~ educ + sex, design = d_sv2,
-                             family = quasibinomial())
+  fit_sv2 <- survey::svyglm(
+    age_bin ~ educ + sex,
+    design = d_sv2,
+    family = quasibinomial()
+  )
   expect_equal(coef(fit_sc2), coef(fit_sv2), tolerance = 1e-10)
 })
 
@@ -292,9 +307,14 @@ test_that("RE3.1: survey_glm(quiet = TRUE) suppresses convergence warning [RE3.1
 test_that("RE3.1: survey_glm(quiet = FALSE) still emits typed convergence warning [RE3.1]", {
   d <- .sc_taylor()
   # The surveycore_warning_glm_convergence must be present when quiet = FALSE.
+  # quiet = FALSE also lets stats::glm()'s own warning through. Base R gives
+  # it no class, so it is matched by its message.
   expect_warning(
-    survey_glm(d, y1 ~ y2 + y3, control = list(maxit = 1L), quiet = FALSE),
-    class = "surveycore_warning_glm_convergence"
+    expect_warning(
+      survey_glm(d, y1 ~ y2 + y3, control = list(maxit = 1L), quiet = FALSE),
+      class = "surveycore_warning_glm_convergence"
+    ),
+    "glm.fit: algorithm did not converge"
   )
 })
 
@@ -305,7 +325,13 @@ test_that("RE3.1: survey_glm(quiet = FALSE) still emits typed convergence warnin
 test_that("RE6.0/RE6.1: plot.survey_glm_fit is registered and callable [RE6.0]", {
   fit <- survey_glm(.sc_taylor(), y1 ~ y2 + y3)
   # Method should be found via S3 dispatch
-  expect_true(existsMethod <- is.function(getS3method("plot", "surveycore::survey_glm_fit", optional = TRUE)))
+  expect_true(
+    exists_method <- is.function(getS3method(
+      "plot",
+      "surveycore::survey_glm_fit",
+      optional = TRUE
+    ))
+  )
 })
 
 test_that("RE6.2: plot.survey_glm_fit returns invisible(x) without error [RE6.2]", {

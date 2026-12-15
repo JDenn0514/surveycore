@@ -370,9 +370,13 @@ test_that("survey_glm() warns for perfect separation in binomial model (P2-8)", 
   df$y_sep <- as.integer(df$y1 > 50) # binary outcome
   df$x_sep <- df$y1 # perfect predictor
   d <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  # Separation also stops IRLS short of convergence, which warns too.
   expect_warning(
-    survey_glm(d, y_sep ~ x_sep, family = binomial()),
-    class = "surveycore_warning_perfect_separation"
+    expect_warning(
+      survey_glm(d, y_sep ~ x_sep, family = binomial()),
+      class = "surveycore_warning_perfect_separation"
+    ),
+    class = "surveycore_warning_glm_convergence"
   )
 })
 
@@ -432,9 +436,14 @@ test_that("survey_glm() errors with na.action = na.fail and NA in predictor (P2-
 test_that("survey_glm() warns on GLM non-convergence and still returns fit (P2-6)", {
   d <- .glm_taylor()
   # Force non-convergence by limiting IRLS to 1 iteration
+  # quiet = FALSE also lets stats::glm()'s own warning through. Base R gives
+  # it no class, so it is matched by its message.
   expect_warning(
-    fit <- survey_glm(d, y1 ~ y2 + y3, control = list(maxit = 1L)),
-    class = "surveycore_warning_glm_convergence"
+    expect_warning(
+      fit <- survey_glm(d, y1 ~ y2 + y3, control = list(maxit = 1L)),
+      class = "surveycore_warning_glm_convergence"
+    ),
+    "glm.fit: algorithm did not converge"
   )
   # Fit is still returned despite non-convergence
   expect_true(S7::S7_inherits(fit, survey_glm_fit))
