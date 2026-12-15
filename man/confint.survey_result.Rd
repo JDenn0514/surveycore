@@ -38,6 +38,22 @@ used. Either way the stored df is the one behind the result's \code{ci_low} and
 the same interval as those columns when the result was computed at
 \code{conf_level = l}. This holds on a filtered (domain) design too.
 
+Three result types differ:
+\itemize{
+\item \code{get_diffs()} stores the residual df of the model, the design df minus
+the number of coefficients plus one, as \code{\link[survey:svyglm]{survey::svyglm()}} counts it.
+The p-values and the \code{ci_low} and \code{ci_high} columns use the same df.
+\item \code{get_corr()} returns the Fisher-z interval,
+\verb{tanh(atanh(r) +/- z * se / (1 - r^2))}, with \code{z} from the standard
+normal. It does not read the stored df.
+\item \code{get_quantiles()} returns the stored Woodruff interval, as \code{confint()}
+on a \code{\link[survey:svyquantile]{survey::svyquantile()}} result does. The interval cannot be rebuilt
+from the SE. With no \code{level}, \code{confint()} returns it at the \code{conf_level}
+of the call. Any other \code{level} raises
+\code{surveycore_error_confint_level_unavailable}: re-run \code{get_quantiles()}
+with that \code{conf_level}.
+}
+
 When \code{SE(object)[i]} is \code{NA}, the corresponding CI row is \code{c(NA, NA)}.
 }
 \examples{

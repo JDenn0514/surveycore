@@ -549,6 +549,21 @@ SE.survey_result <- function(object, ...) {
 #' the same interval as those columns when the result was computed at
 #' `conf_level = l`. This holds on a filtered (domain) design too.
 #'
+#' Three result types differ:
+#'
+#' - `get_diffs()` stores the residual df of the model, the design df minus
+#'   the number of coefficients plus one, as [survey::svyglm()] counts it.
+#'   The p-values and the `ci_low` and `ci_high` columns use the same df.
+#' - `get_corr()` returns the Fisher-z interval,
+#'   `tanh(atanh(r) +/- z * se / (1 - r^2))`, with `z` from the standard
+#'   normal. It does not read the stored df.
+#' - `get_quantiles()` returns the stored Woodruff interval, as `confint()`
+#'   on a [survey::svyquantile()] result does. The interval cannot be rebuilt
+#'   from the SE. With no `level`, `confint()` returns it at the `conf_level`
+#'   of the call. Any other `level` raises
+#'   `surveycore_error_confint_level_unavailable`: re-run `get_quantiles()`
+#'   with that `conf_level`.
+#'
 #' When `SE(object)[i]` is `NA`, the corresponding CI row is `c(NA, NA)`.
 #'
 #' @examples
@@ -593,6 +608,39 @@ confint.survey_result <- function(object, parm, level = 0.95, ...) {
   cf <- stats::coef(object)
   sr <- attr(object, ".survey_result")
   df_vec <- sr$df # length p
+
+  # A get_quantiles() result stores its Woodruff interval at one level. With
+  # no `level`, return that interval; at another level there is none (#458).
+  if (identical(sr$statistic, "quantile")) {
+    stored <- sr$conf_level
+    if (missing(level) && !is.null(stored)) {
+      level <- stored
+    }
+    if (is.null(sr$ci_low) || !isTRUE(all.equal(level, stored))) {
+      msg_i <- if (is.null(sr$ci_low)) {
+        "The result stores no Woodruff interval."
+      } else {
+        paste0(
+          "A {.fn get_quantiles} result stores the interval at its ",
+          "{.arg conf_level}, {.val {stored}}."
+        )
+      }
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "{.fn confint} cannot compute a Woodruff interval at ",
+            "{.arg level} {.val {level}}."
+          ),
+          "i" = msg_i,
+          "v" = paste0(
+            "Call {.code confint(result)} with no {.arg level}, or re-run ",
+            "{.fn get_quantiles} with {.code conf_level = {level}}."
+          )
+        ),
+        class = "surveycore_error_confint_level_unavailable"
+      )
+    }
+  }
 
   # Column names matching stats::confint.default() format
   a <- (1 - level) / 2
@@ -693,7 +741,32 @@ confint.survey_result <- function(object, parm, level = 0.95, ...) {
     return(mat)
   }
 
-  # ── 4. Validate df for each resolved parm position ───────────────────────
+  # ── 4. Intervals that are not a t interval on the SE (#458) ──────────────
+  # get_quantiles(): the stored Woodruff interval, as confint() on a
+  # svyquantile() result returns. get_corr(): the Fisher-z interval the
+  # ci_low / ci_high columns use. Neither reads the stored df.
+  if (identical(sr$statistic, "quantile")) {
+    lower <- sr$ci_low[parm_idx]
+    upper <- sr$ci_high[parm_idx]
+    return(matrix(
+      c(lower, upper),
+      nrow = length(parm_idx),
+      ncol = 2L,
+      dimnames = list(names(cf)[parm_idx], col_nms)
+    ))
+  }
+  if (identical(sr$statistic, "corr")) {
+    se_vals <- suppressWarnings(SE(object))
+    ci <- .corr_fisher_interval(cf[parm_idx], se_vals[parm_idx], level)
+    return(matrix(
+      c(ci$ci_low, ci$ci_high),
+      nrow = length(parm_idx),
+      ncol = 2L,
+      dimnames = list(names(cf)[parm_idx], col_nms)
+    ))
+  }
+
+  # ── 5. Validate df for each resolved parm position ───────────────────────
   for (i in parm_idx) {
     dfi <- df_vec[i]
     if (is.na(dfi) || (is.finite(dfi) && dfi <= 0)) {
@@ -711,7 +784,7 @@ confint.survey_result <- function(object, parm, level = 0.95, ...) {
     }
   }
 
-  # ── 5. Compute CI bounds ─────────────────────────────────────────────────
+  # ── 6. Compute CI bounds ─────────────────────────────────────────────────
   se_vals <- suppressWarnings(SE(object))
 
   lower <- numeric(length(parm_idx))
