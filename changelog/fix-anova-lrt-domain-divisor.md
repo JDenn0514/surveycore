@@ -66,7 +66,10 @@ divisor.
 ## Files Modified
 
 - `R/glm-anova.R` — new `.lrt_weight_divisor()`, which computes the divisor
-  from `.apply_domain()` and `.get_glm_weights()`. For two-phase designs it
+  from `.apply_domain()` and `.get_glm_weights()`. It drops the old filter
+  on non-positive and non-finite weights and its fallback divisor of 1:
+  the design validator and `survey_glm()` refuse those weights, so neither
+  could run. For two-phase designs it
   restricts the domain to the phase 2 rows, as an explicit rule. The naive
   covariance V0 stays on the same divisor. Comments that said "full design"
   are updated.

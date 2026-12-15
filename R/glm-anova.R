@@ -94,7 +94,10 @@
 # of the domain rows of the design, on every design class. With no domain,
 # every row is a domain row. A domain row with an NA in a model variable
 # still counts, because survey::svyglm() rescales before glm() drops the
-# row. Zero, negative and non-finite weights do not count.
+# row. The weights need no filter: the survey_base validator refuses a
+# non-positive or infinite weight on every write, survey_glm() refuses an NA
+# weight, and survey_glm() refuses a domain with no rows, so a fitted model
+# always has at least one domain row with a finite, positive weight.
 #
 # A two-phase design has no single weight column, so the rule is explicit
 # here: its domain rows are the phase-2 rows in the domain, and their
@@ -107,9 +110,7 @@
   if (S7::S7_inherits(design, survey_twophase)) {
     in_domain <- in_domain & design@data[[design@variables$subset]]
   }
-  w <- .get_glm_weights(design)[in_domain]
-  w <- w[is.finite(w) & w > 0]
-  if (length(w) == 0L) 1 else mean(w)
+  mean(.get_glm_weights(design)[in_domain])
 }
 
 
