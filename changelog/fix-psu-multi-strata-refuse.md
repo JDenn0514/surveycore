@@ -35,10 +35,10 @@ raised.
   warning and takes `nest`. `as_survey()` calls it after the one-PSU check;
   the `survey_taylor` validator calls it in place of its inline warning.
 - `docs`: row 35 of `plans/error-messages.md` is now the error. The
-  `gss_2024` example in `survey_data()` (`R/utils.R`) and the two GSS
-  designs in the "Creating survey objects" vignette add `nest = TRUE`:
-  GSS numbers its PSUs 1 and 2 again in each stratum, so they stopped
-  without it.
+  `gss_2024` example in `survey_data()` (`R/utils.R`) and the two GSS and
+  two ANES designs in the "Creating survey objects" vignette add
+  `nest = TRUE`. GSS and ANES number their PSUs again in each stratum, so
+  these designs stopped without it.
 
 ## Files Modified
 
