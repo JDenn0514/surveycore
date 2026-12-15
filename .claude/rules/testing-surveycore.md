@@ -32,8 +32,8 @@ variance 1e-8, CI bounds 1e-6. A spec may fix another value with a reason.
 - The test-coverage CI job compares the warning count with
   `.claude/scripts/warning-baseline`. The baseline is 0 since #374: every
   warning the suite raises is asserted in its block. A serial run on
-  Windows 11 with R 4.6.1 gave 0 on the tree of the last #374 PR, and the
-  ubuntu CI run of that PR gave 0. Assert a new warning with
+  Windows 11 with R 4.6.1 gave 0 on the tree of the last #374 PR, cut
+  from `develop` at `5867138`, and the ubuntu CI run of that PR gave 0. Assert a new warning with
   `expect_warning(r <- fn(...), class = )`. A warning with no class (base
   R, `survey`, marginaleffects) is asserted by its message. A call that
   raises two warnings needs two nested `expect_warning()` calls: each one

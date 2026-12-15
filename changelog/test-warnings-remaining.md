@@ -71,4 +71,7 @@ changed.
 
 - The six files alone, serial, `NOT_CRAN=true`: 13 warnings before, 0
   after; 1021 passes, 0 failures
-- Serial full suite count: 13 before (after the GLM PR), 0 after
+- Serial full suite count: 13 before (`develop` at `5867138`, after
+  #470), 0 after
+- Parallel full suite (`run-gates.sh --tests`, 8 workers): 0 warnings,
+  0 failures, 13280 passes, so the parallel and serial counts now agree
