@@ -397,7 +397,15 @@ get_freqs <- function(
           num <- as.numeric(active_mask & !is.na(x_col) & (x_col == lvl))
         }
 
-        cell <- .freq_cell(design, num, denom, ctx, rep_N_d, np_grp)
+        cell <- .freq_cell(
+          design,
+          num,
+          denom,
+          ctx,
+          rep_N_d,
+          np_grp,
+          dropped = if (na.rm) is.na(x_col)
+        )
 
         # Track small cells
         if (!is.na(cell$n) && cell$n > 0L && cell$n < min_cell_n) {

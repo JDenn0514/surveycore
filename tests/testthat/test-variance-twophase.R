@@ -1545,20 +1545,19 @@ test_that('approx lonely phase 2 stratum SE matches survey under "adjust"', {
   expect_approx_lonely_oracle(approx_oracle_lonely(df))
 })
 
-# A lonely stratum with no analysis rows (every y is NA) still counts under
-# "average", as a domain does: surveycore takes NA rows as zero influence,
-# which is survey's zero-filled form. svytotal(na.rm = TRUE) drops the rows
-# from survey's design and so drops the stratum from the count.
-test_that("approx all-NA lonely stratum matches survey's zero-filled total", {
+# A lonely stratum with no analysis rows (every y is NA) leaves the design,
+# as in svytotal(na.rm = TRUE), and so leaves the "average" count (issue
+# #485). Before #485 surveycore kept it as zero influence, survey's
+# zero-filled form.
+test_that("approx all-NA lonely stratum matches survey's na.rm total", {
   skip_if_not_installed("survey")
   withr::local_options(survey.lonely.psu = "average")
   df <- lonely_oracle_data()
   df$y1[df$strata == "stratum_8"] <- NA
-  df$y1_zero <- ifelse(is.na(df$y1), 0, df$y1)
   designs <- approx_oracle_lonely(df)
   sc_est <- get_totals(designs$sc, y1, variance = c("se", "ci"))
-  sv_est <- survey::svytotal(~y1_zero, designs$sv)
-  expect_equal(sc_est$total, coef(sv_est)[["y1_zero"]], tolerance = 1e-10)
+  sv_est <- survey::svytotal(~y1, designs$sv, na.rm = TRUE)
+  expect_equal(sc_est$total, coef(sv_est)[["y1"]], tolerance = 1e-10)
   expect_equal(sc_est$se, as.numeric(survey::SE(sv_est)), tolerance = 1e-8)
   expect_equal(sc_est$ci_low, confint(sv_est)[1], tolerance = 1e-6)
   expect_equal(sc_est$ci_high, confint(sv_est)[2], tolerance = 1e-6)
@@ -1870,4 +1869,214 @@ test_that("a lonely SSU under fail names its PSU label at stage 2", {
     conditionMessage(err),
     paste0(lonely_psu, "\".*at stage 2")
   )
+})
+
+# ── NA outcomes that empty a phase 2 unit (issue #485) ───────────────────────
+#
+# Under approx, a phase 1 unit whose phase 2 rows all have an NA outcome
+# leaves the design, as svymean(na.rm = TRUE) does: survey subsets the design
+# and pads the unit with a zero total and a phase 2 fraction of 1. A unit
+# kept only by rows outside a domain keeps its own fraction (zero influence).
+
+# 300 rows, 30 PSUs in 3 strata. `y1` is NA in every phase 2 row of
+# `empty_psu`, a PSU with 2 phase 2 rows; `g` is NA in the same rows.
+na_emptied_data <- function() {
+  df <- make_survey_data(
+    design = "twophase",
+    n = 300L,
+    n_psu = 30L,
+    n_strata = 3L,
+    seed = 485L
+  )
+  # One PSU per stratum has no phase 2 row, so the PSU fraction is not 1
+  first_psu <- tapply(df$psu, df$strata, function(p) sort(unique(p))[[1L]])
+  df$subset[df$psu %in% first_psu] <- FALSE
+  n2 <- tapply(df$subset, df$psu, sum)
+  empty_psu <- names(n2)[n2 == 2L][[1L]]
+  hit <- df$psu == empty_psu & df$subset
+  df$y1[hit] <- NA
+  df$g <- df$group
+  df$g[hit] <- NA
+  df$dom <- ifelse(df$strata == "stratum_3", "out", "in")
+  df
+}
+
+na_emptied_pair <- function(df, method = "approx") {
+  sc <- as_survey_twophase(
+    as_survey(df, ids = psu, strata = strata, weights = wt),
+    subset = subset,
+    method = method
+  )
+  sv <- survey::twophase(
+    id = list(~psu, ~1),
+    strata = list(~strata, NULL),
+    weights = list(~wt, NULL),
+    subset = ~subset,
+    data = df,
+    method = method
+  )
+  list(sc = sc, sv = sv)
+}
+
+expect_se_ci <- function(sc_se, sc_low, sc_high, sv) {
+  expect_equal(sc_se, as.numeric(survey::SE(sv)), tolerance = 1e-8)
+  expect_equal(sc_low, unname(confint(sv)[, 1L]), tolerance = 1e-6)
+  expect_equal(sc_high, unname(confint(sv)[, 2L]), tolerance = 1e-6)
+}
+
+test_that("fixture: NA empties every phase 2 row of one PSU", {
+  df <- na_emptied_data()
+  na_psu <- unique(df$psu[is.na(df$y1)])
+  expect_length(na_psu, 1L)
+  expect_true(all(is.na(df$y1[df$psu == na_psu & df$subset])))
+})
+
+test_that("mean and total with an NA-emptied PSU match na.rm [oracle]", {
+  skip_if_not_installed("survey")
+  pair <- na_emptied_pair(na_emptied_data())
+  m <- get_means(pair$sc, y1, variance = c("se", "ci"))
+  sv_m <- survey::svymean(~y1, pair$sv, na.rm = TRUE)
+  expect_equal(m$mean, coef(sv_m)[["y1"]], tolerance = 1e-10)
+  expect_se_ci(m$se, m$ci_low, m$ci_high, sv_m)
+  t <- get_totals(pair$sc, y1, variance = c("se", "ci"))
+  sv_t <- survey::svytotal(~y1, pair$sv, na.rm = TRUE)
+  expect_equal(t$total, coef(sv_t)[["y1"]], tolerance = 1e-10)
+  expect_se_ci(t$se, t$ci_low, t$ci_high, sv_t)
+})
+
+test_that("an NA-emptied PSU moves the SE off the zero-filled form", {
+  skip_if_not_installed("survey")
+  df <- na_emptied_data()
+  pair <- na_emptied_pair(df)
+  df$ok <- as.numeric(!is.na(df$y1))
+  df$y0 <- ifelse(is.na(df$y1), 0, df$y1)
+  zero_filled <- survey::svyratio(~y0, ~ok, na_emptied_pair(df)$sv)
+  se <- get_means(pair$sc, y1, variance = "se")$se
+  expect_gt(abs(se / as.numeric(survey::SE(zero_filled)) - 1), 1e-4)
+})
+
+test_that("frequencies with an NA-emptied PSU match survey's na.rm [oracle]", {
+  skip_if_not_installed("survey")
+  df <- na_emptied_data()
+  df$g <- factor(df$g)
+  pair <- na_emptied_pair(df)
+  f <- get_freqs(pair$sc, g, variance = c("se", "ci"))
+  sv_f <- survey::svymean(~g, pair$sv, na.rm = TRUE)
+  expect_equal(f$pct, unname(coef(sv_f)), tolerance = 1e-10)
+  expect_equal(f$se, unname(survey::SE(sv_f)), tolerance = 1e-8)
+})
+
+test_that("ratio and variance with an NA-emptied PSU match survey [oracle]", {
+  skip_if_not_installed("survey")
+  pair <- na_emptied_pair(na_emptied_data())
+  r <- get_ratios(pair$sc, numerator = y1, denominator = y2, variance = "se")
+  sv_r <- survey::svyratio(~y1, ~y2, pair$sv, na.rm = TRUE)
+  expect_equal(r$ratio, as.numeric(coef(sv_r)), tolerance = 1e-10)
+  expect_equal(r$se, as.numeric(survey::SE(sv_r)), tolerance = 1e-8)
+  v <- get_variance(pair$sc, y1, variance = "se")
+  sv_v <- survey::svyvar(~y1, pair$sv, na.rm = TRUE)
+  expect_equal(
+    as.numeric(v$variance),
+    as.numeric(coef(sv_v)),
+    tolerance = 1e-10
+  )
+  expect_equal(as.numeric(v$se), as.numeric(survey::SE(sv_v)), tolerance = 1e-8)
+})
+
+# The group cell keeps its zero-influence form: survey's design with the NA
+# rows dropped, and the domain mean as a whole-design ratio.
+test_that("a group cell with an NA-emptied PSU keeps zero influence", {
+  skip_if_not_installed("survey")
+  df <- na_emptied_data()
+  pair <- na_emptied_pair(df)
+  sv_na <- subset(pair$sv, !is.na(y1))
+  sv_na <- update(
+    sv_na,
+    yd = ifelse(dom == "in", y1, 0),
+    d = as.numeric(dom == "in")
+  )
+  sv_m <- survey::svyratio(~yd, ~d, sv_na)
+  m <- get_means(pair$sc, y1, group = dom, variance = "se")
+  m <- m[m$dom == "in", ]
+  expect_equal(m$mean, as.numeric(coef(sv_m)), tolerance = 1e-10)
+  expect_equal(m$se, as.numeric(survey::SE(sv_m)), tolerance = 1e-8)
+})
+
+test_that("a phase 1 stratum emptied by NA leaves the design under fail", {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "fail")
+  df <- na_emptied_data()
+  s1 <- df$strata == "stratum_1"
+  keep_psu <- df$psu[s1 & df$subset][[1L]]
+  df$subset[s1 & df$psu != keep_psu] <- FALSE
+  df$y1[s1 & df$subset] <- NA
+  pair <- na_emptied_pair(df)
+  m <- get_means(pair$sc, y1, variance = "se")
+  sv_m <- survey::svymean(~y1, pair$sv, na.rm = TRUE)
+  expect_equal(m$se, as.numeric(survey::SE(sv_m)), tolerance = 1e-8)
+})
+
+test_that("an NA-emptied SSU at stage 2 matches survey's na.rm [oracle]", {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "remove")
+  df <- two_stage_oracle_data()
+  ssu_rows <- df$sub_psu & df$ssu == df$ssu[df$sub_psu][[1L]]
+  df$y1[ssu_rows] <- NA
+  pair <- two_stage_oracle_pair(
+    df,
+    c("fpc", "fpc2"),
+    sub = "sub_psu",
+    strata2 = TRUE
+  )
+  m <- get_means(pair$sc, y1, variance = "se")
+  sv_m <- survey::svymean(~y1, pair$sv, na.rm = TRUE)
+  expect_equal(m$mean, coef(sv_m)[["y1"]], tolerance = 1e-10)
+  expect_equal(m$se, as.numeric(survey::SE(sv_m)), tolerance = 1e-8)
+})
+
+test_that("survey_glm() with an NA-emptied PSU matches svyglm() [oracle]", {
+  skip_if_not_installed("survey")
+  pair <- na_emptied_pair(na_emptied_data())
+  fit <- survey_glm(pair$sc, y1 ~ y2)
+  sv_fit <- survey::svyglm(y1 ~ y2, pair$sv)
+  expect_equal(
+    unname(stats::coef(fit)),
+    unname(stats::coef(sv_fit)),
+    tolerance = 1e-10
+  )
+  expect_equal(
+    unname(sqrt(diag(stats::vcov(fit)))),
+    unname(sqrt(diag(stats::vcov(sv_fit)))),
+    tolerance = 1e-8
+  )
+})
+
+test_that("covariance with an NA-emptied PSU matches svyvar() [oracle]", {
+  skip_if_not_installed("survey")
+  pair <- na_emptied_pair(na_emptied_data())
+  cv <- get_covariance(pair$sc, c(y1, y2), variance = "se")
+  sv_v <- survey::svyvar(~ y1 + y2, pair$sv, na.rm = TRUE)
+  expect_equal(
+    as.numeric(cv$covariance),
+    as.matrix(sv_v)[1L, 2L],
+    tolerance = 1e-10
+  )
+  expect_equal(
+    as.numeric(cv$se),
+    sqrt(attr(sv_v, "var")[2L, 2L]),
+    tolerance = 1e-8
+  )
+})
+
+# An NA row leaves the design whether or not it is in the domain, so a unit
+# whose phase 2 rows are all NA and all outside the domain leaves it too.
+# survey_glm() and get_means() then give one SE for the domain mean.
+test_that("survey_glm() drops NA rows outside the domain as get_means() does", {
+  skip_if_not_installed("surveytidy")
+  df <- na_emptied_data()
+  na_psu <- unique(df$psu[is.na(df$y1)])
+  dom <- surveytidy::filter(na_emptied_pair(df)$sc, psu != !!na_psu)
+  se_mean <- get_means(dom, y1, variance = "se")$se
+  se_glm <- unname(sqrt(diag(stats::vcov(survey_glm(dom, y1 ~ 1)))))
+  expect_equal(se_glm, se_mean, tolerance = 1e-8)
 })

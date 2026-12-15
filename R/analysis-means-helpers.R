@@ -294,7 +294,9 @@
   influence[ph2_idx] <- cal_ph2 * dom_ph2 * (y_safe_ph2 - ybar) / N_d
 
   lonely.psu <- getOption("survey.lonely.psu", "remove")
-  v_raw <- .twophasevar(influence, design, lonely.psu)
+  # NA outcomes leave the design as in survey's na.rm = TRUE (issue #485)
+  dropped <- is.na(data[[y_col]])
+  v_raw <- .twophasevar(influence, design, lonely.psu, dropped)
   v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L] else as.numeric(v_raw)
 
   se <- sqrt(max(0, v_scalar))

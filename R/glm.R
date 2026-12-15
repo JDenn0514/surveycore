@@ -318,15 +318,18 @@ survey_glm_fit <- S7::new_class(
 #
 # @param score_matrix n × p matrix from .glm_score().
 # @param design       A survey_twophase object.
+# @param dropped      Logical full-length: rows dropped as NA, which leave
+#                     the design as in survey's na.rm = TRUE (issue #485).
 # @return p × p meat matrix.
 #' @noRd
-.twophase_var_score_matrix <- function(score_matrix, design) {
+.twophase_var_score_matrix <- function(score_matrix, design, dropped = NULL) {
+  lonely_psu <- getOption("survey.lonely.psu", "remove")
   p <- ncol(score_matrix)
   meat <- matrix(0.0, p, p)
 
   # Diagonal: Var(col j)
   for (j in seq_len(p)) {
-    meat[j, j] <- .twophasevar(score_matrix[, j], design)
+    meat[j, j] <- .twophasevar(score_matrix[, j], design, lonely_psu, dropped)
   }
 
   # Off-diagonal: use polarization identity
@@ -334,7 +337,7 @@ survey_glm_fit <- S7::new_class(
     for (j in seq_len(p - 1L)) {
       for (k in (j + 1L):p) {
         sum_jk <- score_matrix[, j] + score_matrix[, k]
-        cov_jk <- (.twophasevar(sum_jk, design) -
+        cov_jk <- (.twophasevar(sum_jk, design, lonely_psu, dropped) -
           meat[j, j] -
           meat[k, k]) /
           2
@@ -356,9 +359,17 @@ survey_glm_fit <- S7::new_class(
 # @param design      Survey design object.
 # @param row_mask    Integer index of rows used in fitting (from na.action).
 # @param domain_mask Logical full-length domain indicator.
+# @param dropped     Logical full-length: in-domain rows that na.action
+#                    dropped. Used by the two-phase route only (issue #485).
 # @return p × p matrix.
 #' @noRd
-.glm_vcov_dispatch <- function(fit, design, row_mask, domain_mask) {
+.glm_vcov_dispatch <- function(
+  fit,
+  design,
+  row_mask,
+  domain_mask,
+  dropped = NULL
+) {
   bread <- summary(fit)$cov.unscaled
 
   if (S7::S7_inherits(design, survey_taylor)) {
@@ -371,7 +382,7 @@ survey_glm_fit <- S7::new_class(
     .glm_sandwich_vcov(meat, bread)
   } else if (S7::S7_inherits(design, survey_twophase)) {
     score_mat <- .glm_score(fit, design, row_mask, domain_mask)
-    meat <- .twophase_var_score_matrix(score_mat, design)
+    meat <- .twophase_var_score_matrix(score_mat, design, dropped)
     .glm_sandwich_vcov(meat, bread)
   } else if (S7::S7_inherits(design, survey_replicate)) {
     .glm_replicate_vcov(fit, design, row_mask, domain_mask)
@@ -1257,13 +1268,31 @@ survey_glm <- function(
   domain_for_score <- logical(nrow(design@data))
   domain_for_score[used_in_fit] <- TRUE
 
+  # Rows with an NA in a model variable, which leave a two-phase design as in
+  # survey's na.rm = TRUE (issue #485): in the domain, the rows na.action
+  # dropped; outside it, the rows with an incomplete model frame. The cells
+  # of get_means() and the other analysis functions drop the same rows.
+  dropped <- logical(nrow(design@data))
+  if (S7::S7_inherits(design, survey_twophase)) {
+    mf_all <- stats::model.frame(
+      stats::formula(fit),
+      data = design@data,
+      na.action = stats::na.pass
+    )
+    dropped <- !stats::complete.cases(mf_all) & !domain_mask
+    if (!is.null(na_idx)) {
+      dropped[domain_idx[na_idx]] <- TRUE
+    }
+  }
+
   vcov_mat <- if (quiet) {
     withCallingHandlers(
       .glm_vcov_dispatch(
         fit,
         design,
         row_mask = used_in_fit,
-        domain_mask = domain_for_score
+        domain_mask = domain_for_score,
+        dropped = dropped
       ),
       surveycore_warning_glm_convergence = function(w) {
         invokeRestart("muffleWarning")
@@ -1274,7 +1303,8 @@ survey_glm <- function(
       fit,
       design,
       row_mask = used_in_fit,
-      domain_mask = domain_for_score
+      domain_mask = domain_for_score,
+      dropped = dropped
     )
   }
 
