@@ -94,6 +94,14 @@ the null deviance, the dispersion in \link[base:summary]{summary()} and
 The fit is not maximum likelihood, so \code{logLik()} returns
 \code{-deviance / 2} with a warning.
 
+\strong{Model comparison:} \link[stats:AIC]{AIC()} returns the design-based AIC of
+Lumley and Scott (2015), as \code{survey::svyglm()} does: a named vector of
+\code{eff.p} (the effective number of parameters), \code{AIC} and \code{deltabar} (the
+mean design effect), or one row per model when several are passed.
+\code{null_has_intercept = FALSE} counts the intercept in \code{eff.p}.
+\link[stats:BIC]{BIC()} raises an error, because the design-based BIC
+compares each model with a maximal model that contains it.
+
 \strong{Domain estimation:} Use \code{surveytidy::filter()} before calling
 \code{survey_glm()}. The GLM is fit on in-domain rows only; variance
 estimation uses the full design for correct design-based SEs. The design
@@ -205,6 +213,10 @@ Association, Section on Survey Research Methods}, 34--42.
 Lumley, T. and Scott, A. (2014) Tests in surveys with complex sampling.
 \emph{Journal of the Royal Statistical Society: Series B}
 \bold{76}(2), 431--452.
+
+Lumley, T. and Scott, A. (2015) AIC and BIC for modeling with complex
+survey data. \emph{Journal of Survey Statistics and Methodology}
+\bold{3}(1), 1--18.
 }
 \seealso{
 Other constructors:

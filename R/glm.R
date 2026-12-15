@@ -750,6 +750,14 @@ survey_glm_fit <- S7::new_class(
 #' The fit is not maximum likelihood, so `logLik()` returns
 #' `-deviance / 2` with a warning.
 #'
+#' **Model comparison:** [AIC()][stats::AIC] returns the design-based AIC of
+#' Lumley and Scott (2015), as `survey::svyglm()` does: a named vector of
+#' `eff.p` (the effective number of parameters), `AIC` and `deltabar` (the
+#' mean design effect), or one row per model when several are passed.
+#' `null_has_intercept = FALSE` counts the intercept in `eff.p`.
+#' [BIC()][stats::BIC] raises an error, because the design-based BIC
+#' compares each model with a maximal model that contains it.
+#'
 #' **Domain estimation:** Use `surveytidy::filter()` before calling
 #' `survey_glm()`. The GLM is fit on in-domain rows only; variance
 #' estimation uses the full design for correct design-based SEs. The design
@@ -860,6 +868,10 @@ survey_glm_fit <- S7::new_class(
 #' Lumley, T. and Scott, A. (2014) Tests in surveys with complex sampling.
 #' \emph{Journal of the Royal Statistical Society: Series B}
 #' \bold{76}(2), 431--452.
+#'
+#' Lumley, T. and Scott, A. (2015) AIC and BIC for modeling with complex
+#' survey data. \emph{Journal of Survey Statistics and Methodology}
+#' \bold{3}(1), 1--18.
 #'
 #' @family constructors
 #' @export
