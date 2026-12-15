@@ -201,3 +201,13 @@
       i Column was renamed by `name_style = "broom"`. The original column name mean is stored in `attr(x, '.survey_result')$estimate_cols`.
       v Call `coef()` before applying `name_style = "broom"`, or access the estimate directly.
 
+# confint() on get_quantiles() refuses another level (#458)
+
+    Code
+      confint(r, level = 0.9)
+    Condition
+      Error in `confint()`:
+      x `confint()` cannot compute a Woodruff interval at `level` 0.9.
+      i A `get_quantiles()` result stores the interval at its `conf_level`, 0.95.
+      v Call `confint(result)` with no `level`, or re-run `get_quantiles()` with `conf_level = 0.9`.
+

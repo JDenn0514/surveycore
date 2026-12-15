@@ -607,9 +607,11 @@ get_diffs <- function(
   )
 
   # ── Step 23: Attach .survey_result attribute ──────────────────────────────
-  # fit@degf is design-based residual df from survey_glm(); p = nrow(result).
+  # The residual df, degf - p + 1 for p model coefficients, as svyglm()
+  # counts it. The p-values and the ci_low / ci_high columns use it, so
+  # confint() returns the same interval (#458). p_diffs = nrow(result).
   # group_cols derived from .meta$group keys (empty character(0) when no group).
-  df_val <- as.numeric(fit@degf)
+  df_val <- stats::df.residual(fit)
   p_diffs <- nrow(result)
   group_cols_diffs <- names(attr(result, ".meta")$group)
   attr(result, ".survey_result") <- .build_survey_result_attr(

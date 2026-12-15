@@ -2070,3 +2070,278 @@ test_that("get_ratios() stores an NA row for a cell with no denominator total", 
   expect_false(anyNA(v[-empty, -empty]))
   expect_equal(unname(diag(v)[-empty]), r$se[-empty]^2, tolerance = 1e-10)
 })
+
+# ── 14. confint() returns the result's own CI columns (issue #458) ───────────
+
+# The columns hold NA on the get_diffs() reference row, and confint() does
+# too, so compare the two with NA in the same places.
+expect_confint_matches_columns <- function(r, level = 0.95) {
+  ci <- confint(r, level = level)
+  expect_equal(unname(ci[, 1L]), as.vector(r$ci_low), tolerance = 1e-12)
+  expect_equal(unname(ci[, 2L]), as.vector(r$ci_high), tolerance = 1e-12)
+}
+
+make_confint_diffs_design <- function() {
+  df <- df_base
+  set.seed(458L)
+  df$arm <- factor(sample(c("a", "b", "c"), nrow(df), replace = TRUE))
+  df$x1 <- rnorm(nrow(df))
+  df$hi <- as.integer(df$y1 > stats::median(df$y1))
+  # marginaleffects refuses a by column named "group".
+  df$grp <- df$group
+  list(
+    df = df,
+    design = as_survey(df, ids = psu, weights = wt, strata = strata)
+  )
+}
+
+test_that("confint() on get_diffs() uses the residual df (#458)", {
+  fx <- make_confint_diffs_design()
+  r <- get_diffs(fx$design, y1, arm, variance = c("se", "ci"), min_cell_n = 0L)
+  fit <- survey_glm(fx$design, y1 ~ arm)
+
+  expect_identical(
+    attr(r, ".survey_result")$df,
+    rep(fit@degf - 2, nrow(r))
+  )
+  expect_confint_matches_columns(r)
+})
+
+test_that("confint() on get_diffs() matches confint() on svyglm() (#458)", {
+  skip_if_not_installed("survey")
+  fx <- make_confint_diffs_design()
+  r <- get_diffs(fx$design, y1, arm, variance = c("se", "ci"), min_cell_n = 0L)
+  d_sv <- survey::svydesign(
+    ids = ~psu,
+    strata = ~strata,
+    weights = ~wt,
+    data = fx$df,
+    nest = TRUE
+  )
+  fit_sv <- survey::svyglm(y1 ~ arm, design = d_sv)
+
+  expect_equal(
+    unname(confint(r)[2:3, ]),
+    unname(confint(fit_sv)[c("armb", "armc"), ]),
+    tolerance = 1e-6
+  )
+})
+
+test_that("confint() on get_diffs() matches the columns at level 0.9 (#458)", {
+  fx <- make_confint_diffs_design()
+  r <- get_diffs(
+    fx$design,
+    y1,
+    arm,
+    variance = c("se", "ci"),
+    conf_level = 0.9,
+    min_cell_n = 0L
+  )
+  expect_confint_matches_columns(r, level = 0.9)
+})
+
+test_that("confint() on get_diffs() via marginaleffects matches (#458)", {
+  skip_if_not_installed("marginaleffects")
+  fx <- make_confint_diffs_design()
+  r_cov <- get_diffs(
+    fx$design,
+    y1,
+    arm,
+    covariates = "x1",
+    variance = c("se", "ci"),
+    min_cell_n = 0L
+  )
+  r_grp <- get_diffs(
+    fx$design,
+    y1,
+    arm,
+    group = grp,
+    variance = c("se", "ci"),
+    min_cell_n = 0L
+  )
+  r_bin <- get_diffs(
+    fx$design,
+    hi,
+    arm,
+    family = stats::quasibinomial(),
+    variance = c("se", "ci"),
+    min_cell_n = 0L
+  )
+  expect_confint_matches_columns(r_cov)
+  expect_confint_matches_columns(r_grp)
+  expect_confint_matches_columns(r_bin)
+})
+
+test_that("confint() on get_corr() returns the Fisher-z interval (#458)", {
+  r <- get_corr(d_taylor, c(y1, y2, y3), variance = c("se", "ci"))
+  r8 <- get_corr(
+    d_taylor,
+    c(y1, y2, y3),
+    variance = c("se", "ci"),
+    conf_level = 0.8
+  )
+  expect_confint_matches_columns(r)
+  expect_confint_matches_columns(r8, level = 0.8)
+
+  z <- stats::qnorm(0.975)
+  se_z <- r$se[[1L]] / (1 - r$r[[1L]]^2)
+  expect_equal(
+    unname(confint(r, parm = 1L)[1L, ]),
+    tanh(atanh(r$r[[1L]]) + c(-1, 1) * z * se_z),
+    tolerance = 1e-12
+  )
+})
+
+test_that("confint() on get_corr() returns r at |r| = 1 (#458)", {
+  r <- get_corr(
+    d_taylor,
+    c(y1, y2),
+    diagonal = TRUE,
+    variance = c("se", "ci")
+  )
+  self <- which(as.character(r$var1) == as.character(r$var2))
+  ci <- confint(r)
+  expect_equal(unname(ci[self, 1L]), rep(1, length(self)))
+  expect_equal(unname(ci[self, 2L]), rep(1, length(self)))
+  expect_confint_matches_columns(r)
+})
+
+test_that("confint() on a polychoric get_corr() matches the columns (#458)", {
+  df <- make_survey_data(n = 200L, n_psu = 20L, n_strata = 4L, seed = 101L)
+  df$ord1 <- factor(
+    cut(df$y1, breaks = 4, labels = FALSE, include.lowest = TRUE),
+    ordered = TRUE
+  )
+  df$ord2 <- factor(
+    cut(df$y2, breaks = 4, labels = FALSE, include.lowest = TRUE),
+    ordered = TRUE
+  )
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  r <- get_corr(
+    d,
+    c(ord1, ord2),
+    method = "polychoric",
+    variance = c("se", "ci")
+  )
+  expect_confint_matches_columns(r)
+})
+
+test_that("confint() on get_quantiles() returns the Woodruff CI (#458)", {
+  r <- get_quantiles(
+    d_taylor,
+    y1,
+    probs = c(0.25, 0.5),
+    group = group,
+    variance = c("se", "ci"),
+    min_cell_n = 0L
+  )
+  expect_confint_matches_columns(r)
+
+  # The interval is stored when `variance` does not show it.
+  r_se <- get_quantiles(
+    d_taylor,
+    y1,
+    probs = c(0.25, 0.5),
+    group = group,
+    variance = "se",
+    min_cell_n = 0L
+  )
+  expect_identical(confint(r_se), confint(r))
+  expect_identical(confint(r, parm = c(2L, 3L)), confint(r)[2:3, ])
+})
+
+test_that("confint() on get_quantiles() matches svyquantile() (#458)", {
+  skip_if_not_installed("survey")
+  d <- as_survey(df_base, ids = psu, weights = wt, strata = strata)
+  r <- get_quantiles(d, y1, probs = c(0.25, 0.5, 0.75), variance = "se")
+  d_sv <- survey::svydesign(
+    ids = ~psu,
+    strata = ~strata,
+    weights = ~wt,
+    data = df_base,
+    nest = TRUE
+  )
+  sv <- survey::svyquantile(
+    ~y1,
+    d_sv,
+    quantiles = c(0.25, 0.5, 0.75),
+    ci = TRUE,
+    interval.type = "mean"
+  )
+  expect_equal(unname(confint(r)), unname(confint(sv)), tolerance = 1e-6)
+})
+
+test_that("confint() on get_quantiles() uses the stored level (#458)", {
+  r <- get_quantiles(
+    d_taylor,
+    y1,
+    probs = 0.5,
+    variance = "ci",
+    conf_level = 0.9
+  )
+  ci <- confint(r)
+  expect_identical(colnames(ci), c("5 %", "95 %"))
+  expect_confint_matches_columns(r, level = 0.9)
+})
+
+test_that("confint() on get_quantiles() refuses another level (#458)", {
+  r <- get_quantiles(d_taylor, y1, probs = 0.5, variance = "ci")
+  expect_error(
+    confint(r, level = 0.9),
+    class = "surveycore_error_confint_level_unavailable"
+  )
+  expect_snapshot(error = TRUE, confint(r, level = 0.9))
+})
+
+test_that("confint() on an old get_quantiles() result uses the SE (#458)", {
+  r <- get_quantiles(d_taylor, y1, probs = 0.5, variance = c("se", "ci"))
+  sr <- attr(r, ".survey_result")
+  sr$ci <- NULL
+  sr$conf_level <- NULL
+  attr(r, ".survey_result") <- sr
+  expect_warning(
+    ci <- confint(r),
+    class = "surveycore_warning_confint_no_stored_interval"
+  )
+  t_crit <- stats::qt(0.975, df = sr$df[[1L]])
+  expect_equal(
+    unname(ci[1L, ]),
+    r$estimate[[1L]] + c(-1, 1) * t_crit * r$se[[1L]],
+    tolerance = 1e-12
+  )
+})
+
+test_that("confint() on reordered quantiles keeps each row's CI (#458)", {
+  r <- get_quantiles(
+    d_taylor,
+    y1,
+    probs = c(0.25, 0.75),
+    group = group,
+    variance = c("se", "ci"),
+    min_cell_n = 0L
+  )
+  r2 <- r[c(4L, 1L, 3L), ]
+  expect_confint_matches_columns(r2)
+})
+
+test_that("confint() on get_corr() at default variance matches (#458)", {
+  r <- get_corr(d_taylor, c(y1, y2, y3))
+  expect_false("se" %in% names(r))
+  expect_confint_matches_columns(r)
+  expect_confint_matches_columns(r[c(3L, 1L), ])
+})
+
+test_that("confint() on get_corr() ignores decimals rounding (#458)", {
+  r <- get_corr(d_taylor, c(y1, y2), variance = c("se", "ci"))
+  r2 <- get_corr(d_taylor, c(y1, y2), variance = c("se", "ci"), decimals = 2)
+  expect_equal(confint(r2), confint(r), tolerance = 1e-12)
+})
+
+test_that("confint() on an old get_corr() result uses the se column (#458)", {
+  r <- get_corr(d_taylor, c(y1, y2), variance = c("se", "ci"))
+  sr <- attr(r, ".survey_result")
+  sr$r <- NULL
+  sr$se <- NULL
+  attr(r, ".survey_result") <- sr
+  expect_confint_matches_columns(r)
+})

@@ -438,11 +438,21 @@ get_quantiles <- function(
   # .survey_result.
   is_taylor_like <- S7::S7_inherits(design, survey_taylor) ||
     S7::S7_inherits(design, survey_twophase)
+  sr <- attr(result, ".survey_result")
   if (is_taylor_like) {
-    sr <- attr(result, ".survey_result")
     sr$df <- acc_df
-    attr(result, ".survey_result") <- sr
   }
+  # The Woodruff interval cannot be rebuilt from the SE: confint() returns
+  # these stored bounds, as confint() on a svyquantile() result does (#458).
+  # They are stored whether or not `variance` shows them, and keyed by
+  # coefficient name, so a filtered or reordered result finds its own rows.
+  sr$ci <- matrix(
+    c(acc_ci_low, acc_ci_high),
+    ncol = 2L,
+    dimnames = list(names(stats::coef(result)), c("ci_low", "ci_high"))
+  )
+  sr$conf_level <- conf_level
+  attr(result, ".survey_result") <- sr
 
   # ── Step 13: Apply decimals and name style ──────────────────────────────────
   if (!is.null(decimals)) {
