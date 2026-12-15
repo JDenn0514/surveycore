@@ -1008,3 +1008,24 @@ names; `{n_na}` = the count of `NA` in phase 2 rows.
 | TP-6 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | A phase 2 row has an `NA` `strata2` | ERROR | `surveycore_error_strata_na` | `"x" = "{.arg strata2} column {.field {strata2_var}} has {n_na} {.code NA} value{?s} in phase 2 rows.", "i" = "Every phase 2 row needs a phase 2 stratum.", "v" = "Remove or replace the phase 2 rows where {.field {strata2_var}} is {.code NA}."` |
 | TP-7 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | A phase 2 row has an `NA` `fpc2` | ERROR | `surveycore_error_fpc_na` | `"x" = "{.arg fpc2} column {.field {fpc2_var}} has {n_na} {.code NA} value{?s} in phase 2 rows.", "i" = "Every phase 2 row needs a population size or a fraction.", "v" = "Remove or replace the phase 2 rows where {.field {fpc2_var}} is {.code NA}."` |
 | TP-8 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | The phase 2 rows of `fpc2` hold a value above 1 and a value below 1, as `survey::as.fpc()` refuses | ERROR | `surveycore_error_fpc_ambiguous` | `"x" = "{.arg fpc2} column {.field {fpc2_var}} mixes values above 1 (population sizes) and below 1 (sampling fractions) in phase 2 rows.", "i" = "A column holds population sizes or fractions, not both.", "v" = "Use population sizes in every phase 2 row, or sampling fractions in every phase 2 row."` |
+
+### as_survey() inputs that survey refuses (issues #514, #516, #517, #522, 2026-12-15)
+
+The constructor refusal sweep (`plans/survey-parity/constructor-refusals.md`,
+rows T14, T17, T18, T21 and T31) found five `as_survey()` inputs that
+`survey::svydesign()` refuses and surveycore built or refused with an
+untyped error. CR-1 and CR-2 run in `as_survey()` (Layer 3) and in the
+`survey_taylor` validator (Layer 1), through
+`.validate_ids_strata_not_na()` in `R/core-validators.R`. CR-2 reuses the
+class of row TP-6. CR-4 and CR-5 run through
+`.validate_design_col_numeric()` before any arithmetic on the column.
+`{ids_var}`, `{strata_var}` and `{v}` = the column names; `{n_na}` = the count
+of `NA`.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| CR-1 | `as_survey()` (Layer 3); S7 validator `survey_taylor` (Layer 1) | An `ids` stage column has an `NA` | ERROR | `surveycore_error_ids_na` | `"x" = "{.arg ids} column {.field {ids_var}} has {n_na} {.code NA} value{?s}.", "i" = "Every row needs a cluster at every sampling stage.", "v" = "Remove or replace the rows where {.field {ids_var}} is {.code NA}."` |
+| CR-2 | `as_survey()` (Layer 3); S7 validator `survey_taylor` (Layer 1) | The `strata` column has an `NA` | ERROR | `surveycore_error_strata_na` | `"x" = "{.arg strata} column {.field {strata_var}} has {n_na} {.code NA} value{?s}.", "i" = "Every row needs a stratum.", "v" = "Remove or replace the rows where {.field {strata_var}} is {.code NA}."` |
+| CR-3 | `as_survey()` | The first `ids` stage holds one distinct value, and not both `nest = TRUE` and `strata` (the `survey::svydesign()` rule) | ERROR | `surveycore_error_single_psu` | `"x" = "{.arg ids} column {.field {ids_vars[[1L]]}} holds one value on every row, so the design has one primary sampling unit.", "i" = "A variance estimate needs at least two primary sampling units.", "v" = "Supply the column that names each row's cluster, or set {.code ids = NULL} when each row is its own unit."` |
+| CR-4 | `as_survey()` | The `probs` column is not numeric | ERROR | `surveycore_error_probs_not_numeric` | `"x" = "{.arg probs} column {.field {v}} must be numeric.", "i" = "Got {.cls {class(col)}}.", "v" = "Convert {.field {v}} to a numeric column."` |
+| CR-5 | `as_survey()` | An `fpc` column is not numeric | ERROR | `surveycore_error_fpc_not_numeric` | `"x" = "{.arg fpc} column {.field {v}} must be numeric.", "i" = "Got {.cls {class(col)}}.", "v" = "Convert {.field {v}} to a numeric column."` |

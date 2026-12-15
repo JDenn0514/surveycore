@@ -286,6 +286,23 @@ as_survey <- function(
     fpc_vars <- names(fpc_cols)
   }
 
+  # ── Numeric probs and fpc (issue #522) ─────────────────────────────────────
+  # Before the reconciliation below, which divides by probs and derives
+  # weights from fpc.
+
+  .validate_design_col_numeric(
+    probs_var,
+    "probs",
+    "surveycore_error_probs_not_numeric",
+    data
+  )
+  .validate_design_col_numeric(
+    fpc_vars,
+    "fpc",
+    "surveycore_error_fpc_not_numeric",
+    data
+  )
+
   # ── Probs / weights reconciliation ─────────────────────────────────────────
 
   probs_provided <- FALSE
@@ -401,6 +418,36 @@ as_survey <- function(
 
   # Validate design variable columns exist and are atomic
   .validate_design_vars(c(ids_vars, strata_var), data)
+
+  # NA in ids or strata (issues #514, #516). The survey_taylor validator runs
+  # the same check. It runs here too, so the error names as_survey().
+  .validate_ids_strata_not_na(ids_vars, strata_var, data)
+
+  # ── One primary sampling unit (issue #517) ──────────────────────────────────
+  # survey::svydesign() refuses a first stage with one distinct cluster
+  # unless nest = TRUE and strata are given: then the clusters are counted
+  # within each stratum. The same rule here.
+
+  if (
+    !is.null(ids_vars) &&
+      length(unique(data[[ids_vars[[1L]]]])) == 1L &&
+      !(isTRUE(nest) && !is.null(strata_var))
+  ) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg ids} column {.field {ids_vars[[1L]]}} holds one value on ",
+          "every row, so the design has one primary sampling unit."
+        ),
+        "i" = "A variance estimate needs at least two primary sampling units.",
+        "v" = paste0(
+          "Supply the column that names each row's cluster, or set ",
+          "{.code ids = NULL} when each row is its own unit."
+        )
+      ),
+      class = "surveycore_error_single_psu"
+    )
+  }
 
   # ── Multi-stage FPC validation ──────────────────────────────────────────────
 
