@@ -38,4 +38,10 @@ cat(sprintf(
   sum(skips_file)
 ))
 
-testthat::test_local(filter = filter, reporter = reporter)
+# A warning that no expect_warning() catches ends the run with an error
+# (#374): the suite raises none.
+testthat::test_local(
+  filter = filter,
+  reporter = reporter,
+  stop_on_warning = TRUE
+)

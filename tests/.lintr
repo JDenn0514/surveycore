@@ -1,0 +1,13 @@
+linters: linters_with_defaults(
+    line_length_linter(80),
+    pipe_consistency_linter("|>"),
+    object_name_linter("snake_case"),
+    assignment_linter(),
+    object_usage_linter = NULL,
+    commented_code_linter = NULL,
+    undesirable_function_linter(c(
+      suppressWarnings = "expect_warning(r <- fn(...), class = ) (#374)",
+      withCallingHandlers = "expect_warning() or expect_message() (#374)",
+      tryCatch = "expect_error() or expect_warning() (#374)"
+    ))
+  )

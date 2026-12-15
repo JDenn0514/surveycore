@@ -1,7 +1,9 @@
 # Testing standards
 
 `tests/testthat/test-source-conventions.R` fails on `describe()`. CI fails
-below 95% line coverage and on any snapshot mismatch.
+below 95% line coverage, on any snapshot mismatch, and on any test warning.
+`tests/.lintr` flags a new `suppressWarnings()`, `withCallingHandlers()`
+or `tryCatch()` in a test file.
 
 ## Structure
 
@@ -28,8 +30,7 @@ below 95% line coverage and on any snapshot mismatch.
   `expect_snapshot(error = TRUE)`. S7 validator errors: `class =` only.
 - Accept a snapshot change only after `testthat::snapshot_review()`, one
   diff at a time. Never a blind `snapshot_accept()`.
-- Capture warnings with `expect_warning(result <- fn(...), class = )`. Do
-  not add new `withCallingHandlers()` or `tryCatch()` to tests.
+- Capture warnings with `expect_warning(result <- fn(...), class = )`.
 - `expect_identical()` for strings, names, `NULL`, `NA`, integers and list
   structure. `expect_equal()` for any computed number.
 
