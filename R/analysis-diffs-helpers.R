@@ -301,7 +301,9 @@
 # @param treats_name character(1). Treatment variable column name.
 # @param group_names character. Group variable names; character(0) for none.
 # @param ref_level character(1). Reference level name.
-# @param domain_mask logical. Row mask from .apply_domain(design).
+# @param used_rows logical. The rows the fit used, from .glm_used_rows(fit):
+#   in-domain, phase 2 of a two-phase design, and no NA in the model. The
+#   `n` and `n_weighted` columns count these rows (#459).
 # @param wt_var character(1) or NULL. Weight column name.
 # @param show_means logical(1). Include reference row and mean column.
 # @param use_marginaleffects logical(1). Which estimation path was used.
@@ -319,7 +321,7 @@
   treats_name,
   group_names,
   ref_level,
-  domain_mask,
+  used_rows,
   wt_var,
   show_means,
   use_marginaleffects,
@@ -357,7 +359,7 @@
 
     # ── Reference row ────────────────────────────────────────────────────────
     if (show_means) {
-      ref_mask <- domain_mask &
+      ref_mask <- used_rows &
         (design@data[[treats_name]] == ref_level) &
         !is.na(design@data[[treats_name]])
       if (has_group) {
@@ -435,7 +437,7 @@
 
     for (i in treat_idx) {
       lvl <- result$result_levels[[i]]
-      lvl_mask <- domain_mask &
+      lvl_mask <- used_rows &
         (design@data[[treats_name]] == lvl) &
         !is.na(design@data[[treats_name]])
       if (has_group) {

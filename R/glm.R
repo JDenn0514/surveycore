@@ -1066,15 +1066,7 @@ survey_glm <- function(
   }
 
   # ── Step 2: Apply domain ───────────────────────────────────────────────────
-  domain_mask <- .apply_domain(design)
-
-  # For twophase designs, restrict fitting to phase-2 (observed) rows only.
-  # Phase-1-only rows have no outcome or predictor measurements.
-  if (S7::S7_inherits(design, survey_twophase)) {
-    subset_col <- design@variables$subset
-    subset_mask <- design@data[[subset_col]]
-    domain_mask <- domain_mask & subset_mask
-  }
+  domain_mask <- .glm_fit_domain(design)
 
   fit_data <- design@data[domain_mask, , drop = FALSE]
 

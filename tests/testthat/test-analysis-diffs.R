@@ -744,7 +744,8 @@ test_that("get_diffs() works with survey_twophase design", {
     subset = subset,
     probs2 = phase2_prob
   )
-  result <- get_diffs(d, dv, treats, ref_level = "Control")
+  # Phase 2 holds about 40% of the rows, so the cells sit under 30 (#459).
+  result <- get_diffs(d, dv, treats, ref_level = "Control", min_cell_n = 0L)
   expect_identical(meta(result)$design_type, "twophase")
 })
 
@@ -767,6 +768,130 @@ test_that("get_diffs() domain estimation produces in-domain n counts", {
   # n should be smaller than total_n
   ref_n <- result$n[[1L]]
   expect_true(ref_n < total_n)
+})
+
+test_that("get_diffs() n matches svyglm() rows with an NA outcome (#459)", {
+  skip_if_not_installed("survey")
+  df <- .make_diffs_data()
+  df$dv[c(3L, 10L, 25L, 40L, 77L, 120L, 150L)] <- NA
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  result <- get_diffs(d, dv, treats, ref_level = "Control", min_cell_n = 0L)
+
+  d_sv <- survey::svydesign(
+    ids = ~psu,
+    weights = ~wt,
+    strata = ~strata,
+    data = df,
+    nest = TRUE
+  )
+  fit_sv <- survey::svyglm(
+    dv ~ stats::relevel(treats, ref = "Control"),
+    design = d_sv
+  )
+  n_sv <- table(df$treats[as.integer(rownames(stats::model.frame(fit_sv)))])
+
+  expect_identical(
+    as.vector(result$n),
+    as.integer(n_sv[as.character(result$treats)])
+  )
+  expect_identical(sum(as.vector(result$n)), sum(!is.na(df$dv)))
+})
+
+test_that("get_diffs() n drops rows with an NA covariate (#459)", {
+  skip_if_not_installed("marginaleffects")
+  df <- .make_diffs_data()
+  df$age[c(5L, 6L, 90L, 91L)] <- NA
+  df$dv[c(5L, 30L)] <- NA
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  result <- get_diffs(
+    d,
+    dv,
+    treats,
+    ref_level = "Control",
+    covariates = "age",
+    min_cell_n = 0L,
+    n_weighted = TRUE
+  )
+
+  used <- !is.na(df$dv) & !is.na(df$age)
+  lvls <- as.character(result$treats)
+  expect_identical(
+    as.vector(result$n),
+    vapply(
+      lvls,
+      function(l) sum(used & df$treats == l),
+      integer(1L),
+      USE.NAMES = FALSE
+    )
+  )
+  expect_equal(
+    as.vector(result$n_weighted),
+    vapply(
+      lvls,
+      function(l) sum(df$wt[used & df$treats == l]),
+      numeric(1L),
+      USE.NAMES = FALSE
+    ),
+    tolerance = 1e-10
+  )
+})
+
+test_that("get_diffs() n counts observed in-domain rows (#459)", {
+  df <- .make_diffs_data()
+  df$dv[c(2L, 4L, 6L, 8L, 11L)] <- NA
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  d@data[[SURVEYCORE_DOMAIN_COL]] <- df$gender == "M"
+  result <- get_diffs(d, dv, treats, ref_level = "Control", min_cell_n = 0L)
+
+  used <- df$gender == "M" & !is.na(df$dv)
+  expect_identical(
+    as.vector(result$n),
+    vapply(
+      as.character(result$treats),
+      function(l) sum(used & df$treats == l),
+      integer(1L),
+      USE.NAMES = FALSE
+    )
+  )
+})
+
+test_that("get_diffs() n counts the phase-2 rows (#459)", {
+  skip_if_not_installed("survey")
+  df <- make_survey_data(
+    n = 200,
+    n_psu = 20,
+    n_strata = 4,
+    design = "twophase",
+    seed = 42
+  )
+  set.seed(7)
+  df$treats <- factor(sample(c("Control", "A", "B"), nrow(df), TRUE))
+  df$dv <- rnorm(nrow(df), 50, 10)
+  df$dv[which(df$subset)[1:3]] <- NA
+  df$row_id <- seq_len(nrow(df))
+
+  phase1 <- as_survey(df, ids = row_id, weights = wt)
+  d <- as_survey_twophase(phase1, subset = subset, method = "approx")
+  result <- get_diffs(d, dv, treats, ref_level = "Control", min_cell_n = 0L)
+
+  d_sv <- survey::twophase(
+    id = list(~row_id, ~row_id),
+    weights = list(~wt, NULL),
+    subset = ~subset,
+    data = df,
+    method = "approx"
+  )
+  fit_sv <- survey::svyglm(
+    dv ~ stats::relevel(treats, ref = "Control"),
+    design = d_sv
+  )
+  n_sv <- table(df$treats[as.integer(rownames(stats::model.frame(fit_sv)))])
+
+  expect_identical(
+    as.vector(result$n),
+    as.integer(n_sv[as.character(result$treats)])
+  )
+  expect_identical(sum(as.vector(result$n)), sum(df$subset & !is.na(df$dv)))
 })
 
 # ═══════════════════════════════════════════════════════════════════════════
