@@ -554,6 +554,10 @@ survey_taylor <- S7::new_class(
     .validate_not_empty(self@data, call = NULL)
     .validate_not_single_row(self@data, call = NULL)
 
+    # ── @calibration: the constructors' shape check, on every write (#491) ──
+    # No row-count check here: verbs that remove rows keep @calibration.
+    .validate_calibration_arg(self@calibration, call = NULL)
+
     # ── Gather all named design column names ─────────────────────────────────
     # c() with NULL args drops them automatically
     design_vars <- c(
@@ -783,6 +787,10 @@ survey_replicate <- S7::new_class(
     # condition that an empty column trips incidentally.
     .validate_not_empty(self@data, call = NULL)
     .validate_not_single_row(self@data, call = NULL)
+
+    # ── @calibration: the constructors' shape check, on every write (#491) ──
+    # No row-count check here: verbs that remove rows keep @calibration.
+    .validate_calibration_arg(self@calibration, call = NULL)
 
     weights_var <- self@variables$weights
     repweights_vars <- self@variables$repweights
