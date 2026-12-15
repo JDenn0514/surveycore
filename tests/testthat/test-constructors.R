@@ -227,6 +227,81 @@ test_that("as_survey() warns with cluster message when ids given but no weights 
   )
 })
 
+# Issue #447: fpc on every stage and no weights or probs derives the weights
+test_that("as_survey() derives weights N / n from a population-size fpc", {
+  df <- data.frame(y = c(1, 4, 2, 8, 5, 7), pop = 60L)
+  expect_warning(
+    d <- as_survey(df, fpc = pop),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+  expect_identical(d@variables$weights, "..surveycore_wt..")
+  expect_equal(d@data[["..surveycore_wt.."]], rep(10, 6))
+})
+
+test_that("as_survey() derives weights 1 / f from a fraction fpc", {
+  df <- data.frame(y = c(1, 4, 2, 8, 5, 7), frac = 0.25)
+  expect_warning(
+    d <- as_survey(df, fpc = frac),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+  expect_equal(d@data[["..surveycore_wt.."]], rep(4, 6))
+})
+
+test_that("as_survey() derives a stratum weight N_h / n_h from fpc", {
+  df <- data.frame(
+    y = c(1, 4, 2, 8, 5, 7),
+    st = rep(c("a", "b"), each = 3),
+    popst = rep(c(30L, 90L), each = 3)
+  )
+  expect_warning(
+    d <- as_survey(df, strata = st, fpc = popst),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+  expect_equal(d@data[["..surveycore_wt.."]], rep(c(10, 30), each = 3))
+})
+
+test_that("as_survey() derives a two-stage weight as the product of stage weights", {
+  # PSU 1 has 2 of 8 SSUs, PSU 2 has 3 of 6; 2 of 10 PSUs sampled
+  df <- data.frame(
+    y = 1:5,
+    psu = c(1L, 1L, 2L, 2L, 2L),
+    ssu = 1:5,
+    n1 = 10L,
+    n2 = c(8L, 8L, 6L, 6L, 6L)
+  )
+  expect_warning(
+    d <- as_survey(df, ids = c(psu, ssu), fpc = c(n1, n2)),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+  expect_equal(d@data[["..surveycore_wt.."]], c(20, 20, 10, 10, 10))
+})
+
+test_that("as_survey() keeps weight 1 when fpc covers fewer stages than ids", {
+  df <- data.frame(
+    y = 1:6,
+    psu = rep(1:3, each = 2),
+    ssu = 1:6,
+    n1 = 10L
+  )
+  expect_warning(
+    expect_warning(
+      d <- as_survey(df, ids = c(psu, ssu), fpc = n1),
+      class = "surveycore_warning_srs_no_weights"
+    ),
+    class = "surveycore_warning_fpc_partial_stages"
+  )
+  expect_equal(d@data[["..surveycore_wt.."]], rep(1, 6))
+})
+
+test_that("as_survey() keeps supplied weights or probs when fpc is also given", {
+  df <- data.frame(y = c(1, 4, 2, 8, 5, 7), wt = 3, p = 1 / 3, pop = 60L)
+  expect_no_warning(d_w <- as_survey(df, weights = wt, fpc = pop))
+  expect_identical(d_w@variables$weights, "wt")
+  expect_equal(d_w@data$wt, rep(3, 6))
+  expect_no_warning(d_p <- as_survey(df, probs = p, fpc = pop))
+  expect_equal(d_p@data[["..surveycore_wt.."]], rep(3, 6))
+})
+
 test_that("as_survey() warns with SRS message when strata given but no ids and no weights [row 7]", {
   df <- data.frame(st = rep(c("A", "B"), 5), y = 1:10, wt = rep(1, 10))
   expect_warning(

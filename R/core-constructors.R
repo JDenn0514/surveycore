@@ -16,6 +16,26 @@
 # Error classes match plans/error-messages.md exactly.
 # All cli_abort()/cli_warn() calls include a class= argument.
 
+# Weights for a design with fpc on every stage and no weights or probs (issue
+# #447). The weight is the product over stages of population size / sample
+# size, where the sample size counts the distinct units of a stage within
+# their stratum (stage 1) or parent cluster (later stages). A fraction fpc
+# gives population size = sample size / fraction, so its stage weight is
+# 1 / fraction. This is the weight survey::svydesign() derives from fpc
+# (survey:::as.fpc() and weights.survey_fpc()).
+#' @noRd
+.weights_from_fpc <- function(data, ids_vars, strata_var, fpc_vars, nest) {
+  vars <- list(
+    ids = ids_vars,
+    strata = strata_var,
+    fpc = fpc_vars,
+    nest = isTRUE(nest)
+  )
+  fpcs <- .build_cluster_matrices(data, vars)$fpcs
+  stage_weights <- fpcs$popsize / fpcs$sampsize
+  apply(stage_weights, 1L, prod)
+}
+
 # ── as_survey ─────────────────────────────────────────────────────────────────
 
 #' Create a Taylor Series Linearization Survey Design
@@ -46,6 +66,15 @@
 #'   population size (integer, all > 1) or sampling fraction (numeric,
 #'   all in (0, 1]). Cannot contain `NA`. Cannot have more columns than
 #'   `ids` stages; fewer is allowed (later stages assume infinite population).
+#'
+#'   With no `weights` and no `probs`, and an `fpc` column for every `ids`
+#'   stage, the weights come from `fpc`: the product over stages of
+#'   population size / sample size, where the sample size is the number of
+#'   units sampled at that stage within the stratum or parent cluster. A
+#'   fraction `f` gives a stage weight of `1 / f`. This is the weight
+#'   [survey::svydesign()] derives, and the constructor warns with class
+#'   `surveycore_warning_weights_from_fpc`. With `fpc` on fewer stages than
+#'   `ids`, every weight is 1.
 #' @param nest Logical. If `TRUE`, PSU IDs are treated as nested within
 #'   strata — i.e., the same ID value in two different strata refers to two
 #'   distinct PSUs. Set `nest = TRUE` when PSU IDs are not globally unique
@@ -108,8 +137,10 @@
 #' When no `ids` or `strata` are specified, the result is a `survey_taylor`
 #' object with `NULL` ids and strata — i.e., a simple random sample (SRS).
 #' The Taylor variance machinery produces the same estimates as the classical
-#' SRS formula `(1 - f) * s^2 / n`. If `weights` and `probs` are also both
-#' omitted, uniform weights are assigned and a warning is issued.
+#' SRS formula `(1 - f) * s^2 / n`. If `weights` and `probs` are both
+#' omitted, the weights come from `fpc` (`N / n`, or `1 / f` for a fraction)
+#' when it is given, and are uniform otherwise. Either way the constructor
+#' warns.
 #'
 #' @section Known limitations:
 #' `as_survey()` does not support probability-proportional-to-size (PPS)
@@ -278,8 +309,17 @@ as_survey <- function(
   # ── Probs / weights reconciliation ─────────────────────────────────────────
 
   probs_provided <- FALSE
+  # TRUE when the weights come from fpc (issue #447). They are written after
+  # the fpc checks below, because the derivation reads the checked columns.
+  n_stages <- max(1L, length(ids_vars))
+  weights_from_fpc <- is.null(probs_var) &&
+    is.null(weights_var) &&
+    length(fpc_vars) >= n_stages
 
-  if (!is.null(probs_var) && !is.null(weights_var)) {
+  if (weights_from_fpc) {
+    weights_var <- .SURVEYCORE_WT_COL
+    data[[weights_var]] <- rep(1, nrow(data))
+  } else if (!is.null(probs_var) && !is.null(weights_var)) {
     # Both specified. Rows with a missing weight go first (issue #413), so
     # na_weights decides them and the consistency check sees the rest.
     data <- .apply_na_weights(data, weights_var, na_weights)
@@ -567,6 +607,33 @@ as_survey <- function(
         }
       }
     }
+  }
+
+  # ── Weights from fpc (issue #447) ───────────────────────────────────────────
+  # With fpc on every stage and no weights or probs, the design is a
+  # without-replacement sample at each stage. The weight is the product over
+  # stages of population size / sample size, as survey::svydesign() derives
+  # it. A design with fpc on fewer stages keeps the SRS fallback above.
+
+  if (weights_from_fpc) {
+    data[[weights_var]] <- .weights_from_fpc(
+      data,
+      ids_vars,
+      strata_var,
+      fpc_vars,
+      nest
+    )
+    cli::cli_warn(
+      c(
+        "!" = "No weights provided.",
+        "i" = paste0(
+          "Weights derived from {.arg fpc} as population size / sample ",
+          "size at each stage, as {.fn survey::svydesign} does."
+        ),
+        "v" = "Supply {.arg weights} or {.arg probs} to set the weights."
+      ),
+      class = "surveycore_warning_weights_from_fpc"
+    )
   }
 
   # Warning 12: strata has only one unique value
