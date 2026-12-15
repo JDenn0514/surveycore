@@ -51,6 +51,14 @@ jobs:
           extra-repositories: https://jdenn0514.r-universe.dev
 
       - uses: r-lib/actions/setup-r-dependencies@v2
+        env:
+          # pak otherwise apt-installs about 83 MB of -dev libraries on every
+          # ubuntu run, cache hit or not. A slow apt mirror made that take up
+          # to 25 minutes. P3M serves binaries for R release, so the headers
+          # are not used, and setup-pandoc installs pandoc. R-devel may build
+          # from source, so it keeps them. pak installs no system packages
+          # on Windows or macOS.
+          PKG_SYSREQS: ${{ matrix.r == 'devel' && 'true' || 'false' }}
         with:
           extra-packages: any::rcmdcheck
           needs: check
