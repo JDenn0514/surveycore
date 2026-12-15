@@ -367,7 +367,7 @@ test_that("survey_taylor validator accepts NA and NaN weights", {
   expect_true(S7::S7_inherits(d, survey_taylor))
 })
 
-test_that("survey_taylor validator: warning 35 — PSU crossing strata", {
+test_that("survey_taylor validator: error 35 — PSU crossing strata", {
   # psu_1 appears in both strata s1 and s2
   df <- data.frame(
     wt = rep(1, 4),
@@ -376,16 +376,16 @@ test_that("survey_taylor validator: warning 35 — PSU crossing strata", {
     y = 1:4,
     stringsAsFactors = FALSE
   )
-  expect_warning(
+  expect_error(
     survey_taylor(
       data = df,
       variables = .taylor_vars(weights = "wt", ids = "psu", strata = "strata")
     ),
-    class = "surveycore_warning_psu_multi_strata"
+    class = "surveycore_error_psu_multi_strata"
   )
 })
 
-test_that("survey_taylor validator: no PSU warning when nest = TRUE", {
+test_that("survey_taylor validator: no PSU error when nest = TRUE", {
   df <- data.frame(
     wt = rep(1, 4),
     psu = c("psu_1", "psu_1", "psu_2", "psu_2"),

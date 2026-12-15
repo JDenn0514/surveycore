@@ -643,39 +643,15 @@ survey_taylor <- S7::new_class(
       .validate_weights_finite(weights_var, wt_col)
     }
 
-    # ── Warning 35: PSU appearing in multiple strata ─────────────────────────
-    # Only check when ids, strata are both present and nest = FALSE.
-    ids_vars <- self@variables$ids
-    strata_var <- self@variables$strata
-    nest <- isTRUE(self@variables$nest)
-
-    if (
-      length(ids_vars) > 0L &&
-        !is.null(strata_var) &&
-        strata_var %in% names(self@data) &&
-        !nest
-    ) {
-      psu_col <- as.character(self@data[[ids_vars[[1L]]]])
-      strata_col <- as.character(self@data[[strata_var]])
-      psu_n_strata <- tapply(
-        strata_col,
-        psu_col,
-        function(s) length(unique(s))
-      )
-      multi_strata_psus <- names(psu_n_strata)[psu_n_strata > 1L]
-      if (length(multi_strata_psus) > 0L) {
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              "Some PSUs appear in more than one stratum: ",
-              "{.val {head(multi_strata_psus, 5L)}}. ",
-              "If PSUs are nested within strata, set {.code nest = TRUE}."
-            )
-          ),
-          class = "surveycore_warning_psu_multi_strata"
-        )
-      }
-    }
+    # ── Error 35: PSU in more than one stratum with nest = FALSE (#518) ──────
+    # Warning 35 until issue #518. See R/core-validators.R.
+    .validate_psu_strata(
+      self@variables$ids,
+      self@variables$strata,
+      self@variables$nest,
+      self@data,
+      call = NULL
+    )
 
     NULL
   }

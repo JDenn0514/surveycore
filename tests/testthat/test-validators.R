@@ -285,42 +285,40 @@ test_that(".validate_psu_strata() returns TRUE when no PSU-stratum overlap", {
     psu    = c("p1", "p1", "p2", "p2", "p3", "p3"),
     strata = c("s1", "s1", "s1", "s1", "s2", "s2")
   )
-  result <- .validate_psu_strata("psu", "strata", df)
+  result <- .validate_psu_strata("psu", "strata", FALSE, df)
   expect_true(result)
 })
 
 test_that(".validate_psu_strata() returns TRUE for NULL ids", {
   df     <- data.frame(psu = 1:3, strata = c("a", "b", "c"))
-  result <- .validate_psu_strata(NULL, "strata", df)
+  result <- .validate_psu_strata(NULL, "strata", FALSE, df)
   expect_true(result)
 })
 
 test_that(".validate_psu_strata() returns TRUE for NULL strata", {
   df     <- data.frame(psu = 1:3, strata = c("a", "b", "c"))
-  result <- .validate_psu_strata("psu", NULL, df)
+  result <- .validate_psu_strata("psu", NULL, FALSE, df)
   expect_true(result)
 })
 
-test_that(".validate_psu_strata() warns when PSU appears in multiple strata", {
+test_that(".validate_psu_strata() errors when a PSU is in two strata", {
   # PSU "p1" appears in both "s1" and "s2"
   df <- data.frame(
     psu    = c("p1", "p1", "p2", "p2"),
     strata = c("s1", "s2", "s1", "s1")
   )
-  expect_warning(
-    .validate_psu_strata("psu", "strata", df),
-    class = "surveycore_warning_psu_multi_strata"
+  expect_error(
+    .validate_psu_strata("psu", "strata", FALSE, df),
+    class = "surveycore_error_psu_multi_strata"
   )
 })
 
-test_that(".validate_psu_strata() still returns TRUE after warning", {
+test_that(".validate_psu_strata() returns TRUE with nest = TRUE", {
   df <- data.frame(
     psu    = c("p1", "p1", "p2"),
     strata = c("s1", "s2", "s1")
   )
-  result <- suppressWarnings(
-    .validate_psu_strata("psu", "strata", df)
-  )
+  result <- .validate_psu_strata("psu", "strata", TRUE, df)
   expect_true(result)
 })
 

@@ -733,30 +733,32 @@ test_that("as_survey() sets NULL for unspecified design vars", {
   expect_null(d@variables$fpc)
 })
 
-test_that("as_survey() warns for PSU appearing in multiple strata (not nest)", {
+test_that("as_survey() refuses a PSU in two strata with nest = FALSE (#518)", {
   # PSU 1 appears in both stratum A and B
   df <- data.frame(
     psu = c(1, 1, 2, 2, 3, 3),
     strata = c("A", "B", "A", "A", "B", "B"),
     wt = rep(1, 6)
   )
-  expect_warning(
+  expect_error(
     as_survey(df, ids = psu, weights = wt, strata = strata),
-    class = "surveycore_warning_psu_multi_strata"
+    class = "surveycore_error_psu_multi_strata"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, ids = psu, weights = wt, strata = strata)
   )
 })
 
-test_that("as_survey() does NOT warn for PSU in multiple strata when nest = TRUE", {
-  # nest = TRUE suppresses the multi-strata PSU check
+test_that("as_survey() accepts a PSU in two strata with nest = TRUE", {
+  # nest = TRUE makes PSU ids local to each stratum
   df <- data.frame(
     psu = c(1, 1, 2, 2),
     strata = c("A", "B", "A", "B"),
     wt = rep(1, 4)
   )
-  expect_no_warning(
-    as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE),
-    message = "surveycore_warning_psu_multi_strata"
-  )
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  expect_true(d@variables$nest)
 })
 
 

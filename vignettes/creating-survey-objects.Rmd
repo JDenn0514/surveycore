@@ -231,13 +231,17 @@ weights are available depending on whether non-response bias is a concern:
 | `wtssps`    | Person post-stratification weight — standard analysis weight       | `weights` |
 | `wtssnrps`  | Person post-stratification weight, non-response adjusted           | `weights` |
 
+GSS numbers the PSUs 1 and 2 again in each stratum, so set `nest = TRUE`.
+Without it, `as_survey()` stops, as `survey::svydesign()` does.
+
 ```{r gss}
 # Standard analysis weight
 svy_gss <- as_survey(
   gss_2024,
   ids = vpsu,
   strata = vstrat,
-  weights = wtssps
+  weights = wtssps,
+  nest = TRUE
 )
 
 # Non-response adjusted weight (preferred when non-response bias is a concern)
@@ -245,7 +249,8 @@ svy_gss_nr <- as_survey(
   gss_2024,
   ids = vpsu,
   strata = vstrat,
-  weights = wtssnrps
+  weights = wtssnrps,
+  nest = TRUE
 )
 ```
 
