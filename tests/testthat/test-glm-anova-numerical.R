@@ -35,13 +35,17 @@ test_that("get_anova() Taylor/LRT/F matches regTermTest() [numerical]", {
     nest = TRUE
   )
   # Assign to globalenv so update() inside regTermTest can find it.
-  assign("sv", survey::svydesign(
-    ids = ~sdmvpsu,
-    weights = ~wtmec2yr,
-    strata = ~sdmvstra,
-    data = nhanes_sub,
-    nest = TRUE
-  ), envir = globalenv())
+  assign(
+    "sv",
+    survey::svydesign(
+      ids = ~sdmvpsu,
+      weights = ~wtmec2yr,
+      strata = ~sdmvstra,
+      data = nhanes_sub,
+      nest = TRUE
+    ),
+    envir = globalenv()
+  )
   on.exit(rm("sv", envir = globalenv()), add = TRUE)
   sv <- get("sv", envir = globalenv())
 
@@ -74,13 +78,17 @@ test_that("get_anova() Taylor/LRT/Chisq matches regTermTest() [numerical]", {
     strata = sdmvstra,
     nest = TRUE
   )
-  assign("sv", survey::svydesign(
-    ids = ~sdmvpsu,
-    weights = ~wtmec2yr,
-    strata = ~sdmvstra,
-    data = nhanes_sub,
-    nest = TRUE
-  ), envir = globalenv())
+  assign(
+    "sv",
+    survey::svydesign(
+      ids = ~sdmvpsu,
+      weights = ~wtmec2yr,
+      strata = ~sdmvstra,
+      data = nhanes_sub,
+      nest = TRUE
+    ),
+    envir = globalenv()
+  )
   on.exit(rm("sv", envir = globalenv()), add = TRUE)
   sv <- get("sv", envir = globalenv())
 
@@ -207,13 +215,17 @@ test_that("get_anova() Taylor comparison LRT/F matches regTermTest() [numerical]
     nest = TRUE
   )
   # Assign design to globalenv so update() can resolve its name.
-  assign("sv", survey::svydesign(
-    ids = ~sdmvpsu,
-    weights = ~wtmec2yr,
-    strata = ~sdmvstra,
-    data = nhanes_sub,
-    nest = TRUE
-  ), envir = globalenv())
+  assign(
+    "sv",
+    survey::svydesign(
+      ids = ~sdmvpsu,
+      weights = ~wtmec2yr,
+      strata = ~sdmvstra,
+      data = nhanes_sub,
+      nest = TRUE
+    ),
+    envir = globalenv()
+  )
   on.exit(rm("sv", envir = globalenv()), add = TRUE)
   sv <- get("sv", envir = globalenv())
   fit_s_sc <- survey_glm(sc, bpxsy1 ~ ridageyr)
