@@ -2067,3 +2067,16 @@ test_that("covariance with an NA-emptied PSU matches svyvar() [oracle]", {
     tolerance = 1e-8
   )
 })
+
+# An NA row leaves the design whether or not it is in the domain, so a unit
+# whose phase 2 rows are all NA and all outside the domain leaves it too.
+# survey_glm() and get_means() then give one SE for the domain mean.
+test_that("survey_glm() drops NA rows outside the domain as get_means() does", {
+  skip_if_not_installed("surveytidy")
+  df <- na_emptied_data()
+  na_psu <- unique(df$psu[is.na(df$y1)])
+  dom <- surveytidy::filter(na_emptied_pair(df)$sc, psu != !!na_psu)
+  se_mean <- get_means(dom, y1, variance = "se")$se
+  se_glm <- unname(sqrt(diag(stats::vcov(survey_glm(dom, y1 ~ 1)))))
+  expect_equal(se_glm, se_mean, tolerance = 1e-8)
+})

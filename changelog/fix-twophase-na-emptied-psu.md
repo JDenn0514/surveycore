@@ -22,9 +22,12 @@ at phase 1 and at phase 2. Its influence is zero, so this changes the result
 only through the lonely-PSU rules: under `"average"` it leaves the count of
 strata, and under `"fail"` a lonely stratum emptied by `NA` no longer stops.
 
-Rows outside a domain or a group cell keep their zero-influence form. A
-unit that has a phase 2 row outside the domain with an outcome stays in the
-design with its own fraction. Only rows dropped as `NA` outcomes change.
+Rows outside a domain or a group cell keep their zero-influence form. The
+rule is: drop the rows with an `NA` outcome from the design, then estimate
+the domain with zero influence outside it. A unit that has a phase 2 row
+with an outcome stays in the design with its own fraction, in or out of the
+domain. Only rows dropped as `NA` outcomes change. All the functions above,
+`survey_glm()` included, drop the same rows, so a domain mean has one SE.
 
 `method = "full"` already matched `survey` here and does not change.
 
@@ -37,8 +40,9 @@ design with its own fraction. Only rows dropped as `NA` outcomes change.
 - `fix(analysis)`: the two-phase cells of `get_means()`, `get_totals()`,
   `get_variance()`, `get_covariance()`, `get_corr()` and `get_freqs()` pass
   the rows with an `NA` in the analysis variables. `get_ratios()` marks them
-  in the linearized column. `survey_glm()` passes the rows that `na.action`
-  dropped.
+  in the linearized column. `survey_glm()` passes the rows with an `NA` in
+  a model variable: in the domain, the rows `na.action` dropped; outside
+  it, the rows with an incomplete model frame.
 - `test(variance)`: oracle tests against `svymean()`, `svytotal()`,
   `svyratio()`, `svyvar()` (variance and covariance) and `svyglm()` with
   `na.rm = TRUE`; a group cell; an emptied stratum under `"fail"`; an
@@ -96,4 +100,15 @@ form.
 
 ## Review
 
-REVIEW
+One review pass (opus, fresh context). It found one defect: `survey_glm()`
+dropped only the `NA` rows inside the domain, while `get_means()` dropped
+them in every row, so one domain mean had two SEs (0.982151072 against
+0.981597552). `survey_glm()` now drops the same rows, with a test. The
+review found the rest matching `survey`'s `na.rm = TRUE` to about 1e-15:
+approx and simple, `ids2`, `strata2 = strata`, phase 1 and phase 2 strata
+emptied under all five `lonely.psu` options, a two-stage phase 1 with an
+`fpc`, `get_ratios()` with an `NA` denominator, `survey_glm()` with an `NA`
+predictor, `NaN` outcomes, and `method = "full"` (unchanged). Outputs with
+`NA` as a level or in a group variable are unchanged. It also listed older
+differences that do not involve `NA` (`strata2` that crosses the phase 1
+strata, and the #526 two-stage fraction).

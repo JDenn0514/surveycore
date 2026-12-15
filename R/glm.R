@@ -1268,10 +1268,21 @@ survey_glm <- function(
   domain_for_score <- logical(nrow(design@data))
   domain_for_score[used_in_fit] <- TRUE
 
-  # In-domain rows that na.action dropped
+  # Rows with an NA in a model variable, which leave a two-phase design as in
+  # survey's na.rm = TRUE (issue #485): in the domain, the rows na.action
+  # dropped; outside it, the rows with an incomplete model frame. The cells
+  # of get_means() and the other analysis functions drop the same rows.
   dropped <- logical(nrow(design@data))
-  if (!is.null(na_idx)) {
-    dropped[domain_idx[na_idx]] <- TRUE
+  if (S7::S7_inherits(design, survey_twophase)) {
+    mf_all <- stats::model.frame(
+      stats::formula(fit),
+      data = design@data,
+      na.action = stats::na.pass
+    )
+    dropped <- !stats::complete.cases(mf_all) & !domain_mask
+    if (!is.null(na_idx)) {
+      dropped[domain_idx[na_idx]] <- TRUE
+    }
   }
 
   vcov_mat <- if (quiet) {
