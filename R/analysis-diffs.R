@@ -66,7 +66,9 @@
 #'   `surveycore_warning_small_cell` fires. Default `30L`.
 #' @param n_weighted Logical. If `TRUE`, includes an `n_weighted` column
 #'   with sum of weights per treatment level, over the same rows that `n`
-#'   counts. Default `FALSE`.
+#'   counts. On a two-phase design the weights are the phase 1 weight over
+#'   the phase 2 probability, as for [get_means()] and [get_freqs()].
+#'   Default `FALSE`.
 #' @param decimals Integer(1) or `NULL`. If non-NULL, rounds numeric
 #'   output columns. `pct_change` is rounded to `decimals + 2`. Default
 #'   `NULL`.
@@ -427,7 +429,10 @@ get_diffs <- function(
 
   # ── Steps 12–17: Build output ─────────────────────────────────────────────
   used_rows <- .glm_used_rows(fit)
-  wt_var <- design@variables$weights
+  # The weights the fit uses. On a two-phase design these are the phase 1
+  # weight over the phase 2 probability, as get_means() and get_freqs()
+  # sum for n_weighted (#500).
+  wt_all <- .get_glm_weights(design)
   out <- .build_diffs_output(
     result = result,
     design = design,
@@ -435,7 +440,7 @@ get_diffs <- function(
     group_names = group_names,
     ref_level = ref_level,
     used_rows = used_rows,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = show_means,
     use_marginaleffects = use_marginaleffects,
     pval_adj = pval_adj,
