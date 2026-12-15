@@ -596,6 +596,16 @@ survey_taylor <- S7::new_class(
       }
     }
 
+    # ── NA in ids or strata (issues #514, #516) ──────────────────────────────
+    # The check as_survey() runs, on every write, so a write to @data cannot
+    # bring the NA back. See R/core-validators.R.
+    .validate_ids_strata_not_na(
+      self@variables$ids,
+      self@variables$strata,
+      self@data,
+      call = NULL
+    )
+
     # ── Validate weight column ────────────────────────────────────────────────
     # The existence check above guarantees weights_var is in @data if non-NULL.
     weights_var <- self@variables$weights

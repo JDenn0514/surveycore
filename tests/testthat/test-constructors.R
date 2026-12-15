@@ -7657,3 +7657,132 @@ test_that("as_survey_replicate() refuses a character replicate weight column", {
     as_survey_replicate(df, weights = wt, repweights = r1, type = "JK1")
   )
 })
+
+# =============================================================================
+# as_survey() inputs that survey refuses (issues #514, #516, #517, #522)
+# =============================================================================
+#
+# Rows CR-1 to CR-5 of plans/error-messages.md. Before these checks,
+# as_survey() built each design, or refused it with an untyped error or a
+# class that named the wrong cause. Each block names its sweep row in
+# plans/survey-parity/constructor-refusals.md and survey's message.
+
+test_that("as_survey() refuses NA in ids [row CR-1]", {
+  # Sweep row T17. survey: "missing values in `id'".
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 711L)
+  df$psu[[5L]] <- NA
+  expect_error(
+    as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE),
+    class = "surveycore_error_ids_na"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+  )
+})
+
+test_that("as_survey() refuses NA in a stage-2 ids column [row CR-1]", {
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 712L)
+  df$ssu <- seq_len(nrow(df))
+  df$ssu[[7L]] <- NA
+  expect_error(
+    as_survey(df, ids = c(psu, ssu), weights = wt),
+    class = "surveycore_error_ids_na"
+  )
+})
+
+test_that("as_survey() refuses NA in strata [row CR-2]", {
+  # Sweep row T21. survey: "missing values in `strata'".
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 713L)
+  df$strata[[5L]] <- NA
+  expect_error(
+    as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE),
+    class = "surveycore_error_strata_na"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+  )
+})
+
+test_that("as_survey() refuses NA in strata with no ids [row CR-2]", {
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 714L)
+  df$strata[[9L]] <- NA
+  expect_error(
+    as_survey(df, strata = strata, weights = wt),
+    class = "surveycore_error_strata_na"
+  )
+})
+
+test_that("as_survey() refuses one PSU with no strata [row CR-3]", {
+  # Sweep row T18. survey: "Design has only one primary sampling unit".
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 715L)
+  df$one <- 1L
+  expect_error(
+    as_survey(df, ids = one, weights = wt),
+    class = "surveycore_error_single_psu"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, ids = one, weights = wt)
+  )
+})
+
+test_that("as_survey() refuses one PSU under strata, nest = FALSE [row CR-3]", {
+  # survey::svydesign() refuses unless nest = TRUE and strata are given.
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 716L)
+  df$one <- 1L
+  expect_error(
+    as_survey(df, ids = one, strata = strata, weights = wt),
+    class = "surveycore_error_single_psu"
+  )
+})
+
+test_that("as_survey() builds one PSU value per stratum when nest = TRUE", {
+  # survey::svydesign() accepts this design: with nest = TRUE the clusters
+  # are counted within each stratum.
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 717L)
+  df$one <- 1L
+  d <- as_survey(df, ids = one, strata = strata, weights = wt, nest = TRUE)
+  expect_true(S7::S7_inherits(d, survey_taylor))
+})
+
+test_that("as_survey() refuses a character probs column [row CR-4]", {
+  # Sweep row T14. survey: "invalid 'type' (character) of argument".
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 718L)
+  df$p <- as.character(1 / df$wt)
+  expect_error(
+    as_survey(df, ids = psu, probs = p),
+    class = "surveycore_error_probs_not_numeric"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, ids = psu, probs = p)
+  )
+})
+
+test_that("as_survey() refuses a character fpc column [row CR-5]", {
+  # Sweep row T31. survey: "FPC implies >100% sampling in some strata".
+  # surveycore raised surveycore_error_fpc_smaller_than_n, a wrong cause.
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 719L)
+  df$fpc <- as.character(df$fpc)
+  expect_error(
+    as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc),
+    class = "surveycore_error_fpc_not_numeric"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc)
+  )
+})
+
+test_that("as_survey() refuses a character fpc that would give the weights", {
+  # With no weights or probs, the weights come from fpc (issue #447), so the
+  # check must run before that derivation reads the column.
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 720L)
+  df$fpc <- as.character(df$fpc)
+  expect_error(
+    as_survey(df, ids = psu, strata = strata, fpc = fpc),
+    class = "surveycore_error_fpc_not_numeric"
+  )
+})

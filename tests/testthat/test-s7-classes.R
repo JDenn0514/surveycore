@@ -407,6 +407,48 @@ test_that("survey_taylor validator: no PSU warning when nest = TRUE", {
   )
 })
 
+test_that("survey_taylor validator rejects an NA stage-2 ids [row CR-1]", {
+  df <- .df10()
+  df$ssu <- c(NA, paste0("ssu_", 2:10))
+  expect_error(
+    survey_taylor(
+      data = df,
+      variables = .taylor_vars(weights = "wt", ids = c("psu", "ssu"))
+    ),
+    class = "surveycore_error_ids_na"
+  )
+})
+
+test_that("survey_taylor validator rejects NA in strata [row CR-2]", {
+  df <- .df10()
+  df$strata[[3L]] <- NA
+  expect_error(
+    survey_taylor(
+      data = df,
+      variables = .taylor_vars(
+        weights = "wt",
+        ids = "psu",
+        strata = "strata",
+        nest = TRUE
+      )
+    ),
+    class = "surveycore_error_strata_na"
+  )
+})
+
+test_that("survey_taylor validator rejects an NA ids written to @data", {
+  df <- .df10()
+  d <- survey_taylor(
+    data = df,
+    variables = .taylor_vars(weights = "wt", ids = "psu")
+  )
+  df$psu[[1L]] <- NA
+  expect_error(
+    d@data <- df,
+    class = "surveycore_error_ids_na"
+  )
+})
+
 
 # ── survey_replicate — happy paths ─────────────────────────────────────────────
 
