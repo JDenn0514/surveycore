@@ -2065,7 +2065,7 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
           ),
           "i" = paste0(
             "{.arg fpc2} must be population sizes (> 1) or sampling ",
-            "fractions (0 < f ≤ 1)."
+            "fractions (0 < f \u2264 1)."
           ),
           "v" = paste0(
             "Remove or replace the phase 2 rows where {.field {fpc2_var}} ",
