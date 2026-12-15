@@ -142,9 +142,9 @@ print.survey_glm_fit <- function(x, digits = 4, ...) {
   r <- r[keep]
   w <- w[keep]
   design <- object@design
-  is_rep <- S7::S7_inherits(design, survey_replicate) ||
-    (S7::S7_inherits(design, survey_nonprob) &&
-      .nonprob_has_repweights(design))
+  nonprob_rep <- S7::S7_inherits(design, survey_nonprob) &&
+    .nonprob_has_repweights(design)
+  is_rep <- S7::S7_inherits(design, survey_replicate) || nonprob_rep
   if (is_rep) {
     return(sum(w * r^2) / sum(w))
   }
