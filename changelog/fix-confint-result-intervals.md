@@ -33,8 +33,7 @@ change, from the issue and the task brief:
   `conf_level` in the `.survey_result` attribute, whether or not `variance`
   shows them, and `confint()` returns it. With no `level`, `confint()` uses
   the stored `conf_level`. Another `level` raises the new error
-  `surveycore_error_confint_level_unavailable` (SCR-5), as does a result
-  that stores no interval.
+  `surveycore_error_confint_level_unavailable` (SCR-5).
 
 The other result types were checked and already agree: `get_means()`,
 `get_totals()`, `get_freqs()`, `get_ratios()` and `get_covariance()`. On the
@@ -56,12 +55,38 @@ parity frame, across designs `T_sc`, `R_JK1_mse`, `TP_approx`, `NP_wt` and
   result's `conf_level` now raises an error.
 - No result column moves.
 
+## Review
+
+One fresh opus review agent ran on the first commit with the brief in
+`.claude/rules/github-strategy.md`. It reported four defects. Each was run
+again here, and three are fixed in the second commit:
+
+1. `confint()` on a filtered or reordered `get_quantiles()` result gave
+   another row's interval: the stored bounds were read by position. They are
+   now a matrix keyed by coefficient name. Test: "keeps each row's interval".
+2. A `get_quantiles()` result saved before this change made `confint()`
+   raise an error. It now returns the symmetric t interval on the SE it gave
+   before, with the new warning
+   `surveycore_warning_confint_no_stored_interval` (SCR-W5).
+3. `confint()` on a `get_corr()` result at the default `variance = "ci"`
+   returned `NA`: the Fisher-z branch read the `se` column, which that call
+   does not show. `get_corr()` now stores the unrounded `r` and SE by name in
+   `.survey_result`, and `confint()` reads them.
+4. `confint()` on `get_corr(decimals = 2)` built the interval from the
+   rounded `r` and SE, about 0.004 off. Fixed by the same stored values. The
+   same rounding effect on `get_means()` and the other t-interval types
+   predates this change and is not changed here.
+
+Not changed: an out-of-range numeric `parm` on a quantile or correlation
+result returns an `NA` row; on other types it raises
+`surveycore_error_invalid_df`, as before.
+
 ## Not changed
 
-`confint()` builds the `get_diffs()`, `get_corr()` and t intervals from the
-`se` column. A result computed with `variance = "ci"` alone has no `se`
-column, and `confint()` returns `NA` for it, as it did before. A
-`get_quantiles()` result does not depend on the `se` column.
+`confint()` builds the `get_diffs()` and other t intervals from the `se`
+column. A result computed with `variance = "ci"` alone has no `se` column,
+and `confint()` returns `NA` for it, as it did before. `get_corr()` and
+`get_quantiles()` results do not depend on the `se` column.
 
 ## Release note
 
@@ -77,14 +102,15 @@ column, and `confint()` returns `NA` for it, as it did before. A
 - `R/analysis-methods-coef-vcov.R`: `confint.survey_result()` branches for
   quantiles and correlations; roxygen `@details`
 - `R/analysis-diffs.R`: step 23 stores `stats::df.residual(fit)`
-- `R/analysis-corr.R`: the Pearson interval calls `.corr_fisher_interval()`
-- `R/analysis-quantiles.R`: stores `ci_low`, `ci_high` and `conf_level` in
-  `.survey_result`
+- `R/analysis-corr.R`: the Pearson interval calls `.corr_fisher_interval()`;
+  stores `r` and `se` by name in `.survey_result`
+- `R/analysis-quantiles.R`: stores the interval, keyed by coefficient name,
+  and `conf_level` in `.survey_result`
 - `R/utils.R`: `.corr_fisher_interval()`
-- `plans/error-messages.md`: SCR-5
+- `plans/error-messages.md`: SCR-5 and SCR-W5
 - `man/confint.survey_result.Rd`
-- `tests/testthat/test-analysis-methods-coef-vcov.R`: section 14, twelve
-  blocks; two snapshots
+- `tests/testthat/test-analysis-methods-coef-vcov.R`: section 14, sixteen
+  blocks; one snapshot
 
 ## Verification
 

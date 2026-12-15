@@ -51,8 +51,14 @@ on a \code{\link[survey:svyquantile]{survey::svyquantile()}} result does. The in
 from the SE. With no \code{level}, \code{confint()} returns it at the \code{conf_level}
 of the call. Any other \code{level} raises
 \code{surveycore_error_confint_level_unavailable}: re-run \code{get_quantiles()}
-with that \code{conf_level}.
+with that \code{conf_level}. A result built by a surveycore version that
+stored no interval gets the symmetric t interval on the SE, with
+\code{surveycore_warning_confint_no_stored_interval}.
 }
+
+\code{get_corr()} and \code{get_quantiles()} store the values \code{confint()} reads by
+coefficient name, unrounded, so \code{decimals}, the \code{variance} columns shown,
+and filtering or reordering the rows do not change the interval.
 
 When \code{SE(object)[i]} is \code{NA}, the corresponding CI row is \code{c(NA, NA)}.
 }

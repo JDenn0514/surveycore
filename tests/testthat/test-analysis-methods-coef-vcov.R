@@ -2293,16 +2293,55 @@ test_that("confint() on get_quantiles() refuses another level (#458)", {
   expect_snapshot(error = TRUE, confint(r, level = 0.9))
 })
 
-test_that("confint() refuses a get_quantiles() result with no stored interval (#458)", {
-  r <- get_quantiles(d_taylor, y1, probs = 0.5, variance = "ci")
+test_that("confint() falls back to the SE on an old get_quantiles() result (#458)", {
+  r <- get_quantiles(d_taylor, y1, probs = 0.5, variance = c("se", "ci"))
   sr <- attr(r, ".survey_result")
-  sr$ci_low <- NULL
-  sr$ci_high <- NULL
+  sr$ci <- NULL
   sr$conf_level <- NULL
   attr(r, ".survey_result") <- sr
-  expect_error(
-    confint(r),
-    class = "surveycore_error_confint_level_unavailable"
+  expect_warning(
+    ci <- confint(r),
+    class = "surveycore_warning_confint_no_stored_interval"
   )
-  expect_snapshot(error = TRUE, confint(r))
+  t_crit <- stats::qt(0.975, df = sr$df[[1L]])
+  expect_equal(
+    unname(ci[1L, ]),
+    r$estimate[[1L]] + c(-1, 1) * t_crit * r$se[[1L]],
+    tolerance = 1e-12
+  )
+})
+
+test_that("confint() on a reordered get_quantiles() result keeps each row's interval (#458)", {
+  r <- get_quantiles(
+    d_taylor,
+    y1,
+    probs = c(0.25, 0.75),
+    group = group,
+    variance = c("se", "ci"),
+    min_cell_n = 0L
+  )
+  r2 <- r[c(4L, 1L, 3L), ]
+  expect_confint_matches_columns(r2)
+})
+
+test_that("confint() on get_corr() at the default variance matches the columns (#458)", {
+  r <- get_corr(d_taylor, c(y1, y2, y3))
+  expect_false("se" %in% names(r))
+  expect_confint_matches_columns(r)
+  expect_confint_matches_columns(r[c(3L, 1L), ])
+})
+
+test_that("confint() on get_corr() ignores decimals rounding (#458)", {
+  r <- get_corr(d_taylor, c(y1, y2), variance = c("se", "ci"))
+  r2 <- get_corr(d_taylor, c(y1, y2), variance = c("se", "ci"), decimals = 2)
+  expect_equal(confint(r2), confint(r), tolerance = 1e-12)
+})
+
+test_that("confint() on an old get_corr() result uses the se column (#458)", {
+  r <- get_corr(d_taylor, c(y1, y2), variance = c("se", "ci"))
+  sr <- attr(r, ".survey_result")
+  sr$r <- NULL
+  sr$se <- NULL
+  attr(r, ".survey_result") <- sr
+  expect_confint_matches_columns(r)
 })

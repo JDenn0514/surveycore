@@ -562,7 +562,13 @@ SE.survey_result <- function(object, ...) {
 #'   from the SE. With no `level`, `confint()` returns it at the `conf_level`
 #'   of the call. Any other `level` raises
 #'   `surveycore_error_confint_level_unavailable`: re-run `get_quantiles()`
-#'   with that `conf_level`.
+#'   with that `conf_level`. A result built by a surveycore version that
+#'   stored no interval gets the symmetric t interval on the SE, with
+#'   `surveycore_warning_confint_no_stored_interval`.
+#'
+#' `get_corr()` and `get_quantiles()` store the values `confint()` reads by
+#' coefficient name, unrounded, so `decimals`, the `variance` columns shown,
+#' and filtering or reordering the rows do not change the interval.
 #'
 #' When `SE(object)[i]` is `NA`, the corresponding CI row is `c(NA, NA)`.
 #'
@@ -611,27 +617,42 @@ confint.survey_result <- function(object, parm, level = 0.95, ...) {
 
   # A get_quantiles() result stores its Woodruff interval at one level. With
   # no `level`, return that interval; at another level there is none (#458).
-  if (identical(sr$statistic, "quantile")) {
+  # A result built before #458 stores none: it keeps the t interval on the
+  # SE that confint() gave then, with a warning.
+  use_stored_ci <- identical(sr$statistic, "quantile") && !is.null(sr$ci)
+  if (identical(sr$statistic, "quantile") && is.null(sr$ci)) {
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "This {.fn get_quantiles} result stores no Woodruff interval, so ",
+          "{.fn confint} returns a symmetric interval on the SE."
+        ),
+        "i" = paste0(
+          "The result was built by a surveycore version before the stored ",
+          "interval was added. Its {.field ci_low} and {.field ci_high} ",
+          "columns can differ."
+        ),
+        "v" = "Re-run {.fn get_quantiles} to get the Woodruff interval."
+      ),
+      class = "surveycore_warning_confint_no_stored_interval"
+    )
+  }
+  if (use_stored_ci) {
     stored <- sr$conf_level
-    if (missing(level) && !is.null(stored)) {
+    if (missing(level)) {
       level <- stored
     }
-    if (is.null(sr$ci_low) || !isTRUE(all.equal(level, stored))) {
-      msg_i <- if (is.null(sr$ci_low)) {
-        "The result stores no Woodruff interval."
-      } else {
-        paste0(
-          "A {.fn get_quantiles} result stores the interval at its ",
-          "{.arg conf_level}, {.val {stored}}."
-        )
-      }
+    if (!isTRUE(all.equal(level, stored))) {
       cli::cli_abort(
         c(
           "x" = paste0(
             "{.fn confint} cannot compute a Woodruff interval at ",
             "{.arg level} {.val {level}}."
           ),
-          "i" = msg_i,
+          "i" = paste0(
+            "A {.fn get_quantiles} result stores the interval at its ",
+            "{.arg conf_level}, {.val {stored}}."
+          ),
           "v" = paste0(
             "Call {.code confint(result)} with no {.arg level}, or re-run ",
             "{.fn get_quantiles} with {.code conf_level = {level}}."
@@ -745,19 +766,29 @@ confint.survey_result <- function(object, parm, level = 0.95, ...) {
   # get_quantiles(): the stored Woodruff interval, as confint() on a
   # svyquantile() result returns. get_corr(): the Fisher-z interval the
   # ci_low / ci_high columns use. Neither reads the stored df.
-  if (identical(sr$statistic, "quantile")) {
-    lower <- sr$ci_low[parm_idx]
-    upper <- sr$ci_high[parm_idx]
+  # Both are read by coefficient name, so a filtered or reordered result
+  # gets its own rows.
+  if (use_stored_ci) {
+    m <- match(names(cf)[parm_idx], rownames(sr$ci))
     return(matrix(
-      c(lower, upper),
+      c(sr$ci[m, 1L], sr$ci[m, 2L]),
       nrow = length(parm_idx),
       ncol = 2L,
       dimnames = list(names(cf)[parm_idx], col_nms)
     ))
   }
   if (identical(sr$statistic, "corr")) {
-    se_vals <- suppressWarnings(SE(object))
-    ci <- .corr_fisher_interval(cf[parm_idx], se_vals[parm_idx], level)
+    # get_corr() stores the unrounded r and SE. A result built before #458
+    # does not: use the estimate and se columns.
+    if (!is.null(sr$r) && !is.null(sr$se)) {
+      m <- match(names(cf)[parm_idx], names(sr$r))
+      r_vals <- unname(sr$r[m])
+      se_vals <- unname(sr$se[m])
+    } else {
+      r_vals <- unname(cf[parm_idx])
+      se_vals <- unname(suppressWarnings(SE(object))[parm_idx])
+    }
+    ci <- .corr_fisher_interval(r_vals, se_vals, level)
     return(matrix(
       c(ci$ci_low, ci$ci_high),
       nrow = length(parm_idx),

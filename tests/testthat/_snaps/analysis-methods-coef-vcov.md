@@ -211,13 +211,3 @@
       i A `get_quantiles()` result stores the interval at its `conf_level`, 0.95.
       v Call `confint(result)` with no `level`, or re-run `get_quantiles()` with `conf_level = 0.9`.
 
-# confint() refuses a get_quantiles() result with no stored interval (#458)
-
-    Code
-      confint(r)
-    Condition
-      Error in `confint()`:
-      x `confint()` cannot compute a Woodruff interval at `level` 0.95.
-      i The result stores no Woodruff interval.
-      v Call `confint(result)` with no `level`, or re-run `get_quantiles()` with `conf_level = 0.95`.
-

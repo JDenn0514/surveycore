@@ -444,9 +444,13 @@ get_quantiles <- function(
   }
   # The Woodruff interval cannot be rebuilt from the SE: confint() returns
   # these stored bounds, as confint() on a svyquantile() result does (#458).
-  # They are stored whether or not `variance` shows them.
-  sr$ci_low <- acc_ci_low
-  sr$ci_high <- acc_ci_high
+  # They are stored whether or not `variance` shows them, and keyed by
+  # coefficient name, so a filtered or reordered result finds its own rows.
+  sr$ci <- matrix(
+    c(acc_ci_low, acc_ci_high),
+    ncol = 2L,
+    dimnames = list(names(stats::coef(result)), c("ci_low", "ci_high"))
+  )
   sr$conf_level <- conf_level
   attr(result, ".survey_result") <- sr
 
