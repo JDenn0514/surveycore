@@ -31,31 +31,9 @@
   method <- vars$method
   subset <- design@data[[vars$subset]] # logical vector, length = nrow(data)
 
-  # method = "full" requires phase 2 design information at estimation time
-  if (identical(method, "full")) {
-    has_phase2_info <- !is.null(vars$phase2$ids) ||
-      !is.null(vars$phase2$strata) ||
-      !is.null(vars$phase2$probs)
-    if (!has_phase2_info) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "Two-phase variance method {.val full} requires ",
-            "phase 2 design structure."
-          ),
-          "i" = paste0(
-            "No {.arg ids2}, {.arg strata2}, or {.arg probs2} were ",
-            "specified in {.fn as_survey_twophase}."
-          ),
-          "v" = paste0(
-            'Reconstruct with {.arg method = "approx"} or supply ',
-            "phase 2 design variables."
-          )
-        ),
-        class = "surveycore_error_full_requires_phase2"
-      )
-    }
-  }
+  # method = "full" needs no phase 2 column: with no ids2, strata2 or probs2,
+  # phase 2 is a simple random sample of the phase 1 rows, drawn at n2 / n1 or
+  # at the fpc2 rate, as in survey::twophase2() (issue #527)
 
   # method = "full" is survey::twophase2()'s Horvitz-Thompson variance;
   # "approx" and "simple" are survey::twophase()'s, and "simple" is "approx":

@@ -5,7 +5,6 @@
 # differ. Shapes left out here, with the cause:
 #   - two-stage phase 1 under approx, except where phase 2 takes whole PSUs
 #     (#526, #513, #512)
-#   - method = "full" with no ids2, strata2 or probs2 (#527)
 #   - method = "full" on a two-stage phase 1: survey::twophase2() stops
 #   - method = "full" with a phase 1 fpc on a stratified phase 1: survey reads
 #     the stratum PSU count from the wrong rows
@@ -183,6 +182,13 @@ test_that("full matches survey::twophase2() on every phase 2 shape and fpc2", {
       p1 = c("srs", "sclus1"),
       p2 = "r0",
       fpc2 = "probs2",
+      method = "full"
+    ),
+    # A bare phase 2: no ids2, strata2 or probs2 (#527)
+    tpo_grid(
+      p1 = c("srs", "sclus1"),
+      p2 = "r0",
+      fpc2 = c("none", "size", "frac"),
       method = "full"
     )
   )
