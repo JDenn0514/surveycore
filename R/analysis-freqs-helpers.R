@@ -56,16 +56,15 @@
   infl_mat <- matrix(w * u / N_d, ncol = 1L, dimnames = list(NULL, "prop"))
   infl_mat <- .maybe_apply_calibration(infl_mat, design)
 
-  se_srs <- if (n_g >= 2L && p > 0 && p < 1) {
-    sqrt(p * (1 - p) / n_g)
-  } else {
-    0
-  }
+  # SRS-equivalent SE for deff (.srs_mean_var(), issue #448): the SRS
+  # variance of the mean of the level's 0/1 indicator over the group.
+  in_grp <- denom > 0
+  srs_var <- .srs_mean_var(num[in_grp], w[in_grp])
 
   list(
     pct = p,
     se = NA_real_,
-    se_srs = se_srs,
+    se_srs = sqrt(srs_var),
     n = n_cell,
     n_weighted = Y,
     joint = .joint_infl(infl_mat)
@@ -150,16 +149,15 @@
   )
 
   se <- sqrt(max(0, v))
-  se_srs <- if (n_g >= 2L && p > 0 && p < 1) {
-    sqrt(p * (1 - p) / n_g)
-  } else {
-    0
-  }
+  # SRS-equivalent SE for deff. survey counts every row of a replicate
+  # design in n, so n is the group row count here.
+  in_grp <- denom > 0
+  srs_var <- .srs_mean_var(num[in_grp], w[in_grp], n = n_g)
 
   list(
     pct = p,
     se = se,
-    se_srs = se_srs,
+    se_srs = sqrt(srs_var),
     n = n_cell,
     n_weighted = Y,
     joint = .joint_rep(rep_p, p)
@@ -240,16 +238,14 @@
   v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L, 1L] else as.numeric(v_raw)
 
   se <- sqrt(max(0, v_scalar))
-  se_srs <- if (n_g >= 2L && p > 0 && p < 1) {
-    sqrt(p * (1 - p) / n_g)
-  } else {
-    0
-  }
+  # SRS-equivalent SE for deff, on the phase 2 weights
+  in_grp <- denom_ph2 > 0
+  srs_var <- .srs_mean_var(num_ph2[in_grp], cal_ph2[in_grp])
 
   list(
     pct = p,
     se = se,
-    se_srs = se_srs,
+    se_srs = sqrt(srs_var),
     n = n_cell,
     n_weighted = Y
   )
@@ -328,20 +324,15 @@
   var_p <- (n_full / (n_full - 1L)) * sum(z^2)
   se <- sqrt(max(0, var_p))
 
-  # SRS-equivalent SE for deff. It keeps the group count. One row has no
-  # sample variance, so se_srs and deff are NA, as in get_means().
-  se_srs <- if (n_g < 2L) {
-    NA_real_
-  } else if (p > 0 && p < 1) {
-    sqrt(p * (1 - p) / n_g)
-  } else {
-    0
-  }
+  # SRS-equivalent SE for deff (.srs_mean_var(), issue #448), over the
+  # group's rows. One row has no sample variance, so se_srs and deff are NA,
+  # as in get_means().
+  srs_var <- .srs_mean_var(in_cell, grp$w_sub)
 
   list(
     pct = p,
     se = se,
-    se_srs = se_srs,
+    se_srs = sqrt(srs_var),
     n = n_cell,
     n_weighted = y_total
   )

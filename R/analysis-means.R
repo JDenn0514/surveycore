@@ -60,6 +60,27 @@
 #'   stored `@if_missing_var` property. Pass a non-`NULL` value to override.
 #'   Ignored when `design` is a single survey.
 #'
+#' @section Design effect:
+#' `deff` is the design variance of each estimate divided by its variance
+#' under a simple random sample (SRS) of the same size, drawn with
+#' replacement. The SRS variance uses the weighted variance estimate of the
+#' variable, as `survey::svyvar()` computes it, divided by the cell's sample
+#' size n. This is the design effect of `survey::svymean(deff = "replace")`.
+#'
+#' `survey::svymean(deff = TRUE)` also multiplies the SRS variance by
+#' `1 - n / N`, where N is the sum of the weights. surveycore leaves that
+#' factor out, so `deff` does not depend on the scale of the weights. On
+#' weights that sum to the sample size, as in `gss_2024`, that factor is 0
+#' or close to 0 and `deff = TRUE` is `NA` or many times too large. On
+#' weights that sum to a large population the two differ by less than n / N.
+#'
+#' A cell with one row has no sample variance, so its `deff` is `NA`.
+#'
+#' On a two-phase design, `survey` counts every phase-2 row in n for a
+#' domain, a group, or a variable with `NA` values. surveycore counts the
+#' cell's rows, as `survey` does on every other design. The two `deff`
+#' values then differ; the SEs agree.
+#'
 #' @return A `survey_means` tibble (also inheriting `survey_result`). Columns:
 #' \itemize{
 #'   \item `[group_cols...]` — group variable columns (when active), first.

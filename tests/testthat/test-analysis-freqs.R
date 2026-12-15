@@ -2304,7 +2304,8 @@ test_that("get_freqs() survey_nonprob matches the values from before #389", {
   # by data-raw/nonprob-freqs-golden.R. The scenarios are in
   # helper-nonprob-freqs.R: ungrouped, grouped with an empty cell, a
   # single-level group, a one-row group, two variables with NA kept, and a
-  # domain.
+  # domain. Issue #448 re-recorded it on the commit that changed the deff SRS
+  # variance: only the deff column moved.
   fixture <- readRDS(test_path("fixtures", "nonprob-freqs-develop.rds"))
   scenarios <- nonprob_freqs_scenarios()
   expect_identical(names(scenarios), names(fixture$results))

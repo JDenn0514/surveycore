@@ -44,6 +44,12 @@
 #' The **DEFF method** (`method = "deff"`) computes effective N as
 #' `n_eff = n / DEFF`, where `DEFF = Var_design / Var_SRS` for variable `x`.
 #' It captures clustering, stratification, and weight variation jointly.
+#' `DEFF` is the `deff` column of [get_means()]: `Var_SRS` is the weighted
+#' variance estimate of `x` (`survey::svyvar()`) divided by n, for an SRS
+#' drawn with replacement, as in `survey::svymean(deff = "replace")`. It has
+#' no `1 - n / N` factor, so weights that sum to the sample size, as in
+#' `gss_2024`, give a finite `n_eff`. See the Design effect section of
+#' [get_means()].
 #'
 #' @param design A survey design object: `survey_taylor`, `survey_replicate`,
 #'   `survey_twophase`, `survey_nonprob`, or a `survey_collection`.

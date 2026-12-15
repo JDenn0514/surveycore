@@ -88,21 +88,13 @@
     se <- sqrt(max(0, v[1L, 1L]))
   }
 
-  # SRS-equivalent SE
-  y_domain <- y_safe[domain > 0]
-  se_srs <- if (n_d >= 2L) {
-    N_hat <- N_d
-    ybar <- T_hat / N_hat
-    s2 <- sum((y_domain - ybar)^2) / (n_d - 1L)
-    N_hat * sqrt(s2 / n_d)
-  } else {
-    0
-  }
+  # SRS-equivalent SE for deff (.srs_mean_var(), issue #448)
+  srs_var <- .srs_mean_var(y_safe[domain > 0], w[domain > 0])
 
   list(
     total = T_hat,
     se = se,
-    se_srs = se_srs,
+    se_srs = N_d * sqrt(srs_var),
     n = if (is.null(y_col)) NULL else n_d,
     n_weighted = N_d,
     joint = .joint_infl(infl_mat)
@@ -185,21 +177,14 @@
 
   se <- sqrt(max(0, v))
 
-  # SRS-equivalent SE for deff
-  y_domain <- y_safe[domain > 0]
-  se_srs <- if (n_d >= 2L) {
-    N_hat <- N_d
-    ybar <- T_hat / N_hat
-    s2 <- sum((y_domain - ybar)^2) / (n_d - 1L)
-    N_hat * sqrt(s2 / n_d)
-  } else {
-    0
-  }
+  # SRS-equivalent SE for deff. survey counts every row of a replicate
+  # design in n, so n is the domain row count here.
+  srs_var <- .srs_mean_var(y_safe[domain > 0], w[domain > 0], n = n_d)
 
   list(
     total = T_hat,
     se = se,
-    se_srs = se_srs,
+    se_srs = N_d * sqrt(srs_var),
     n = if (is.null(y_col)) NULL else n_d,
     n_weighted = N_d,
     joint = .joint_rep(rep_Y, T_hat)
@@ -261,19 +246,13 @@
 
   se <- sqrt(max(0, v_scalar))
 
-  y_domain <- y_safe_ph2[dom_ph2 > 0]
-  se_srs <- if (n_d >= 2L) {
-    ybar <- T_hat / N_d
-    s2 <- sum((y_domain - ybar)^2) / (n_d - 1L)
-    N_d * sqrt(s2 / n_d)
-  } else {
-    0
-  }
+  # SRS-equivalent SE for deff, on the phase 2 weights
+  srs_var <- .srs_mean_var(y_safe_ph2[dom_ph2 > 0], cal_ph2[dom_ph2 > 0])
 
   list(
     total = T_hat,
     se = se,
-    se_srs = se_srs,
+    se_srs = N_d * sqrt(srs_var),
     n = if (is.null(y_col)) NULL else n_d,
     n_weighted = N_d
   )
@@ -334,19 +313,14 @@
   var_total <- (n_full / (n_full - 1L)) * sum((z - mean(z))^2)
   se <- sqrt(max(0, var_total))
 
-  # SRS-equivalent SE for deff (uses unweighted sample mean). One row has no
+  # SRS-equivalent SE for deff (.srs_mean_var(), issue #448). One row has no
   # sample variance, so se_srs is NA and deff is NA.
-  se_srs <- if (n_d >= 2L) {
-    s2 <- sum((y_sub - mean(y_sub))^2) / (n_d - 1L)
-    N_d * sqrt(s2 / n_d)
-  } else {
-    NA_real_
-  }
+  srs_var <- .srs_mean_var(y_sub, w_sub)
 
   list(
     total = T_hat,
     se = se,
-    se_srs = se_srs,
+    se_srs = N_d * sqrt(srs_var),
     n = if (is.null(y_col)) NULL else n_d,
     n_weighted = N_d
   )

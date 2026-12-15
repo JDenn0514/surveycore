@@ -48,7 +48,7 @@
       # A tibble: 1 x 3
             n n_eff  deff
         <int> <dbl> <dbl>
-      1   200  179.  1.12
+      1   200  173.  1.16
 
 # get_effective_n() kish: print method snapshot (grouped)
 
@@ -74,7 +74,7 @@
       # A tibble: 3 x 4
         group     n n_eff  deff
         <chr> <int> <dbl> <dbl>
-      1 A        54  92.9 0.581
-      2 B        71  79.3 0.896
-      3 C        75  64.5 1.16 
+      1 A        54  94.3 0.573
+      2 B        71  75.7 0.938
+      3 C        75  65.1 1.15 
 

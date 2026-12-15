@@ -71,18 +71,19 @@
 
   se <- sqrt(max(0, v))
 
-  # SRS-equivalent SE for deff: delta method with SRS (unweighted) variance
+  # SRS-equivalent SE for deff: the SRS SE of the total of the linearized
+  # variable z = y - ratio * x, over |total_x|, as survey::svyratio(deff =
+  # "replace") computes it. survey counts every row of a replicate design in
+  # n. The deff numerator here is the ratio's own replicate variance (se
+  # above). survey's svyratio.svyrep.design() uses the replicate variance of
+  # the total of z instead, so the two deff values differ by the ratio's
+  # non-linearity across replicates: 1.3% on the BRR test frame (#448).
   z_dom <- (y_safe - ratio_est * x_safe)[domain > 0]
-  se_srs <- if (n_d >= 2L && abs(total_x) > 0) {
-    s2_z <- sum((z_dom - mean(z_dom))^2) / (n_d - 1L)
-    N_d * sqrt(s2_z / n_d) / abs(total_x)
-  } else {
-    0
-  }
+  srs_var <- .srs_mean_var(z_dom, w[domain > 0], n = n_d)
 
   list(
     se = se,
-    se_srs = se_srs,
+    se_srs = N_d * sqrt(srs_var) / abs(total_x),
     n_weighted = N_d,
     joint = .joint_rep(rep_ratio, ratio_est)
   )

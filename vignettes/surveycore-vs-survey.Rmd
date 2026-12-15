@@ -437,7 +437,7 @@ m <- svymean(~age, ns_sv, na.rm = TRUE)
 m                      # SE only in the estimate
 confint(m)             # CI — separate call
 cv(m)                  # CV — separate call
-svymean(~age, ns_sv, deff = TRUE, na.rm = TRUE) # DEFF — different return structure
+svymean(~age, ns_sv, deff = "replace", na.rm = TRUE) # DEFF — different return structure
 ```
 
 **srvyr** — one call per type; the variable is estimated multiple times
@@ -448,7 +448,7 @@ ns_srvyr |>
     m_se   = survey_mean(age, vartype = "se",   na.rm = TRUE),
     m_ci   = survey_mean(age, vartype = "ci",   na.rm = TRUE),
     m_cv   = survey_mean(age, vartype = "cv",   na.rm = TRUE),
-    m_deff = survey_mean(age, deff = TRUE,      na.rm = TRUE)
+    m_deff = survey_mean(age, deff = "replace", na.rm = TRUE)
   )
 ```
 
