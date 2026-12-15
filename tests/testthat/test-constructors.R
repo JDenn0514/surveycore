@@ -7532,3 +7532,128 @@ test_that("as_survey_nonprob() leaves weighting_history as list() with no attrib
 
   expect_identical(d@metadata@weighting_history, list())
 })
+
+# =============================================================================
+# Inputs that survey also refuses: the constructor refusal sweep
+# =============================================================================
+#
+# plans/survey-parity/constructor-refusals.md compares what survey 4.5 and
+# surveycore do with each input that survey checks at construction. These
+# blocks pin the rows where both packages refuse and no test existed yet.
+# Each block names its sweep row and survey's message.
+
+test_that("as_survey() refuses a factor weight column", {
+  # Sweep row T07. survey: "non-numeric argument to binary operator".
+  df <- data.frame(x = 1:5, wt = factor(c(1, 2, 2, 3, 1)))
+  expect_error(
+    as_survey(df, weights = wt),
+    class = "surveycore_error_weights_not_numeric"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, weights = wt)
+  )
+})
+
+test_that("as_survey() refuses a stage-1 fpc below the stratum's PSU count", {
+  # Sweep row T25. survey: "FPC implies >100% sampling in some strata".
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 701L)
+  in_first <- df$strata == df$strata[[1L]]
+  n_psu_first <- length(unique(df$psu[in_first]))
+  # A population of n - 1 is still above 1, so it reads as a size.
+  expect_gt(n_psu_first, 2L)
+  df$fpc[in_first] <- n_psu_first - 1L
+  expect_error(
+    as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc),
+    class = "surveycore_error_fpc_smaller_than_n"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc)
+  )
+})
+
+test_that("as_survey() refuses an fpc that mixes sizes and fractions", {
+  # Sweep row T26. survey: "Must have all fpc>=1 or all fpc<=1".
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 702L)
+  df$fpc[df$strata == df$strata[[1L]]] <- 0.5
+  expect_error(
+    as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc),
+    class = "surveycore_error_fpc_ambiguous"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc)
+  )
+})
+
+test_that("as_survey() refuses a zero stage-1 fpc", {
+  # Sweep row T27. survey: "Must have all fpc>=1 or all fpc<=1".
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 703L)
+  df$fpc[df$strata == df$strata[[1L]]] <- 0
+  expect_error(
+    as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc),
+    class = "surveycore_error_fpc_nonpositive"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc)
+  )
+})
+
+test_that("as_survey() refuses a negative stage-1 fpc", {
+  # Sweep row T28. survey: "Must have all fpc>=1 or all fpc<=1".
+  df <- make_survey_data(n = 120L, n_psu = 24L, n_strata = 4L, seed = 704L)
+  df$fpc[df$strata == df$strata[[1L]]] <- -100
+  expect_error(
+    as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc),
+    class = "surveycore_error_fpc_nonpositive"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc)
+  )
+})
+
+test_that("as_survey_nonprob() refuses a weight column of zeros", {
+  # Sweep row N04: the same refusal as as_survey() (row 10).
+  df <- data.frame(x = 1:5, wt = rep(0, 5))
+  expect_error(
+    as_survey_nonprob(df, weights = wt),
+    class = "surveycore_error_weights_all_zero"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_nonprob(df, weights = wt)
+  )
+})
+
+test_that("as_survey_nonprob() refuses a factor weight column", {
+  # Sweep row N07: the same refusal as as_survey() (row T07).
+  df <- data.frame(x = 1:5, wt = factor(c(1, 2, 2, 3, 1)))
+  expect_error(
+    as_survey_nonprob(df, weights = wt),
+    class = "surveycore_error_weights_not_numeric"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_nonprob(df, weights = wt)
+  )
+})
+
+test_that("as_survey_replicate() refuses a character replicate weight column", {
+  # Sweep row R09. survey: "missing value where TRUE/FALSE needed".
+  df <- data.frame(
+    y = 1:5,
+    wt = c(1, 2, 2, 1, 3),
+    r1 = c("1", "1", "2", "1", "3")
+  )
+  expect_error(
+    as_survey_replicate(df, weights = wt, repweights = r1, type = "JK1"),
+    class = "surveycore_error_repweights_not_numeric"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_replicate(df, weights = wt, repweights = r1, type = "JK1")
+  )
+})
