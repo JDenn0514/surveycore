@@ -26,7 +26,9 @@ they are (#462 waits for the user's decision).
   included, because `svyglm()` rescales before it drops `NA` rows. On a
   calibrated Taylor design it is the domain weight total divided by the row
   count of the full design, because a `subset()` of a calibrated `survey`
-  design keeps the rows outside the domain at weight 0.
+  design keeps the rows outside the domain at weight 0. On a two-phase
+  design with `method = "full"` it is the domain weight total divided by the
+  phase-2 row count, for the same reason.
 - The replicate refits pass `wr / sum(wr)`, `start = coef(fit)` and the
   fit's `control`, as `survey:::svyglm.svyrep.design()` does.
 - The dispersion in `summary()` is the one `summary.svyglm()` gives:
@@ -40,7 +42,7 @@ they are (#462 waits for the user's decision).
   it returned the log-likelihood of the inner `glm()` fit, which is not a
   likelihood of the survey fit. `logLik.svrepglm()` raises an error; the
   warning is used on every design.
-- `get_anova()` gives the same numbers as before. Its fallback deviances and
+- The `get_anova()` LRT statistic does not move. Its fallback deviances and
   its `cov.unscaled` are put back on the scale they used before.
 
 Two differences from `svyglm()` stay:
@@ -51,6 +53,25 @@ Two differences from `svyglm()` stay:
 - With `NA` rows in the domain, `svyglm()` divides its dispersion by a ratio
   of two means. That ratio comes from the rows it drops, so it is not
   copied.
+
+## Review pass
+
+One opus review agent compared the deviance, the null deviance, the
+dispersion, the coefficients and the SEs with `svyglm()` on Taylor,
+calibrated, two-phase, replicate and non-probability designs, whole sample
+and a domain, with `NA` rows, zero weights and weights times 50. It found
+one defect, fixed here with a test:
+
+- On a domain of a two-phase design with `method = "full"`, the deviance was
+  off by the domain share of the phase-2 rows (97 / 166 in its example).
+  `as_svydesign()` makes such a design a `twophase2` object, and its
+  `subset()` keeps the phase-2 rows outside the domain at weight 0, as a
+  calibrated design does. The divisor is now the domain weight total over
+  the phase-2 row count.
+
+It also measured that on quasibinomial fits the `get_anova()` `deff` and
+p-value move by up to 7e-5 relative, through the vcov change. The new
+p-value on a Taylor fit equals `survey::regTermTest()`.
 
 ## Changes
 
@@ -75,7 +96,8 @@ Two differences from `svyglm()` stay:
   the dispersion formula; the `summary()` print snapshot.
 - `tests/testthat/test-glm-numerical.R` — oracle blocks against `svyglm()`:
   deviance, null deviance, dispersion and `logLik()` on a Taylor design
-  (whole sample, quasibinomial, a domain) and a BRR design; convergence of a
+  (whole sample, quasibinomial, a domain), a BRR design and a domain of a
+  `method = "full"` two-phase design; convergence of a
   quasibinomial fit with weights times 10.
 
 ## Published numbers
@@ -100,7 +122,9 @@ quasibinomial `y3 ~ g1 + y2`, whole sample and a domain):
 - A binomial or quasibinomial fit with large weights that diverged before
   (coefficients near 5e15, `converged = FALSE`) now converges to the
   `svyglm()` result.
-- `get_anova()` does not move.
+- The `get_anova()` LRT statistic does not move. On quasibinomial fits its
+  `deff` and p-value move by up to 7e-5 relative, to the
+  `survey::regTermTest()` values.
 
 ## Release note
 

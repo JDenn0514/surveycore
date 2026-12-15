@@ -239,8 +239,12 @@ survey_glm_fit <- S7::new_class(
 #   - A calibrated survey_taylor design: the in-domain weight total over all
 #     rows. A subset() of a calibrated survey design keeps the rows outside
 #     the domain at weight 0, so svyglm()'s mean counts them.
+#   - A two-phase design with method "full": the in-domain weight total over
+#     the phase-2 rows. as_svydesign() makes it a twophase2 object, and its
+#     subset() keeps the phase-2 rows outside the domain at weight 0.
 # For a two-phase design the weights are the phase-2 weights of
-# .get_glm_weights() and the rows are the in-domain phase-2 rows.
+# .get_glm_weights(); with method "approx" or "simple" the rows are the
+# in-domain phase-2 rows, because a subset() of a twophase object drops rows.
 #
 # @param design     Survey design object.
 # @param wt_all     Numeric, full length: .get_glm_weights(design).
@@ -251,8 +255,12 @@ survey_glm_fit <- S7::new_class(
   w_dom <- wt_all[domain_idx]
   is_calibrated <- S7::S7_inherits(design, survey_taylor) &&
     length(design@calibration) > 0L
+  is_twophase_full <- S7::S7_inherits(design, survey_twophase) &&
+    identical(design@variables$method %||% "full", "full")
   if (is_calibrated) {
     sum(w_dom) / length(wt_all)
+  } else if (is_twophase_full) {
+    sum(w_dom) / sum(design@data[[design@variables$subset]])
   } else {
     mean(w_dom)
   }

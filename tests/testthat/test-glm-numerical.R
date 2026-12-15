@@ -1299,6 +1299,60 @@ test_that("survey_glm() deviance and dispersion match svyglm(): BRR", {
   )
 })
 
+test_that("survey_glm() deviance on a full two-phase domain matches svyglm()", {
+  skip_if_not_installed("survey")
+  # A subset() of a method = "full" two-phase survey design keeps the
+  # phase-2 rows outside the domain at weight 0, so svyglm() divides the
+  # weights by the domain total over all phase-2 rows.
+  df <- make_survey_data(
+    n = 400L,
+    n_psu = 40L,
+    n_strata = 4L,
+    design = "twophase",
+    seed = 7L
+  )
+  df$dom <- df$y2 > -0.3
+  df$rid <- seq_len(nrow(df))
+  ph1 <- as_survey(df, ids = psu, weights = wt, strata = strata, fpc = fpc)
+  d_sc <- as_survey_twophase(
+    ph1,
+    ids2 = rid,
+    probs2 = phase2_prob,
+    subset = subset,
+    method = "full"
+  )
+  d_sc@data[[SURVEYCORE_DOMAIN_COL]] <- df$dom
+  d_sv <- survey::twophase(
+    id = list(~psu, ~rid),
+    strata = list(~strata, NULL),
+    # method = "full" takes no weights: phase 1 enters as 1 / wt.
+    probs = list(~ I(1 / wt), ~phase2_prob),
+    fpc = list(~fpc, NULL),
+    subset = ~subset,
+    data = df,
+    method = "full"
+  )
+  zero_wt <- "observations with zero weight not used"
+  for (fam in list(stats::gaussian(), stats::quasibinomial())) {
+    fml <- if (fam$family == "gaussian") y1 ~ y2 + y3 else y3 ~ y1 + y2
+    expect_warning(
+      expect_warning(
+        fit_sv <- survey::svyglm(fml, design = subset(d_sv, dom), family = fam),
+        zero_wt
+      ),
+      zero_wt
+    )
+    fit_sc <- survey_glm(d_sc, fml, family = fam)
+    .expect_glm_scale_outputs(fit_sc, fit_sv, paste("full", fam$family))
+    expect_equal(coef(fit_sc), coef(fit_sv), tolerance = 1e-10)
+    expect_equal(
+      unname(sqrt(diag(vcov(fit_sc)))),
+      as.numeric(survey::SE(fit_sv)),
+      tolerance = 1e-8
+    )
+  }
+})
+
 test_that("survey_glm() quasibinomial converges with large weights", {
   skip_if_not_installed("survey")
   # With the raw weights times 10, glm() on this fixture diverges (largest
