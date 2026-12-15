@@ -94,6 +94,18 @@ the null deviance, the dispersion in \link[base:summary]{summary()} and
 The fit is not maximum likelihood, so \code{logLik()} returns
 \code{-deviance / 2} with a warning.
 
+\strong{Residuals:} \link[stats:residuals]{residuals()} on the fit takes the types
+and the default of \code{residuals()} on a \code{survey::svyglm()} fit. The default
+\code{type} is \code{"deviance"}. In surveycore 1.2.1 and earlier it was
+\code{"response"}, so \code{residuals(fit)} with no \code{type} now returns other values.
+The Pearson residual is \code{(y - mu) / sqrt(V(mu))} and does not use the
+weights; in 1.2.1 and earlier it was multiplied by the square root of the
+normalised weight. The deviance residual uses the normalised weights, as in \code{survey}.
+With \code{NA} rows in the model, \code{survey}'s Pearson residual is larger or
+smaller by one constant factor, the square root of the ratio of the mean
+weight after and before it drops those rows. surveycore does not copy that
+factor, and returns one value per row used in the fit.
+
 \strong{Model comparison:} \link[stats:AIC]{AIC()} returns the design-based AIC of
 Lumley and Scott (2015), as \code{survey::svyglm()} does: a named vector of
 \code{eff.p} (the effective number of parameters), \code{AIC} and \code{deltabar} (the

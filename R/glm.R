@@ -720,6 +720,18 @@ survey_glm_fit <- S7::new_class(
 #' The fit is not maximum likelihood, so `logLik()` returns
 #' `-deviance / 2` with a warning.
 #'
+#' **Residuals:** [residuals()][stats::residuals] on the fit takes the types
+#' and the default of `residuals()` on a `survey::svyglm()` fit. The default
+#' `type` is `"deviance"`. In surveycore 1.2.1 and earlier it was
+#' `"response"`, so `residuals(fit)` with no `type` now returns other values.
+#' The Pearson residual is `(y - mu) / sqrt(V(mu))` and does not use the
+#' weights; in 1.2.1 and earlier it was multiplied by the square root of the
+#' normalised weight. The deviance residual uses the normalised weights, as in `survey`.
+#' With `NA` rows in the model, `survey`'s Pearson residual is larger or
+#' smaller by one constant factor, the square root of the ratio of the mean
+#' weight after and before it drops those rows. surveycore does not copy that
+#' factor, and returns one value per row used in the fit.
+#'
 #' **Model comparison:** [AIC()][stats::AIC] returns the design-based AIC of
 #' Lumley and Scott (2015), as `survey::svyglm()` does: a named vector of
 #' `eff.p` (the effective number of parameters), `AIC` and `deltabar` (the

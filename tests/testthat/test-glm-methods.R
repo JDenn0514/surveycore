@@ -372,12 +372,30 @@ test_that("residuals(type = 'working') returns fit@residuals", {
 # Item 11: residuals(type = "pearson")
 # ---------------------------------------------------------------------------
 
-test_that("residuals(type = 'pearson') delegates to fit_ for binomial (differs from working)", {
+test_that("residuals(type = 'pearson') is (y - mu) / sqrt(V(mu)), unweighted", {
+  # Issue #490: the weight does not enter, as in residuals.svyglm().
   fit_bin <- .fit_binomial()
-  pearson <- residuals(fit_bin, type = "pearson")
-  working <- residuals(fit_bin, type = "working")
-  # Pearson and working residuals differ for binomial family
-  expect_true(any(pearson != working))
+  y <- unname(fit_bin@fit_$y)
+  mu <- fit_bin@fitted_values
+  expect_equal(
+    unname(residuals(fit_bin, type = "pearson")),
+    (y - mu) / sqrt(mu * (1 - mu)),
+    tolerance = 1e-12
+  )
+})
+
+test_that("residuals() with no type returns the deviance residuals", {
+  # Issue #490: the default follows residuals.svyglm().
+  fit <- .fit_gaussian()
+  expect_identical(residuals(fit), residuals(fit, type = "deviance"))
+})
+
+test_that("residuals(type = 'pearson') pads NA rows under na.exclude", {
+  fit <- .fit_gaussian()
+  fit@fit_$na.action <- structure(c("2" = 2L), class = "exclude")
+  r <- residuals(fit, type = "pearson")
+  expect_length(r, length(fit@fitted_values) + 1L)
+  expect_identical(r[[2L]], NA_real_)
 })
 
 # ---------------------------------------------------------------------------

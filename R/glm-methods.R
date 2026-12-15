@@ -108,12 +108,36 @@ print.survey_glm_fit <- function(x, digits = 4, ...) {
 # 5.2  summary.survey_glm_fit + survey_glm_summary + print.survey_glm_summary
 # ===========================================================================
 
+# ── Internal helper: .glm_pearson_residuals() ────────────────────────────────
+#
+# The Pearson residual that survey::residuals.svyglm() returns (#490):
+#   r = (y - mu) * sqrt(prior.weights / pweights) / sqrt(V(mu))
+# survey's prior weights are its survey weights divided by their mean, and
+# pweights are the same weights divided by the same mean, so the weight
+# cancels: r = (y - mu) / sqrt(V(mu)). stats::residuals.glm() multiplies by
+# sqrt(prior.weights) instead, which is why this is not delegated to it.
+#
+# With NA rows in the model, survey takes the two means before and after it
+# drops those rows, so its residual carries the constant factor
+# sqrt(mean after / mean before); on a calibrated design it also returns
+# every design row, with 0 at the dropped rows. Both come from the order of
+# two steps, and neither is reproduced here (as in .glm_dispersion()).
+#
+# @param fit_ The inner stats::glm() fit.
+# @return Numeric, one value per row used in the fit, named as fit_$y.
+#' @noRd
+.glm_pearson_residuals <- function(fit_) {
+  mu <- fit_$fitted.values
+  (fit_$y - mu) / sqrt(fit_$family$variance(mu))
+}
+
+
 # ── Internal helper: .glm_dispersion() ───────────────────────────────────────
 #
 # The dispersion summary() reports, as survey's summary() method computes it
 # on the matching survey design (#456), for every family. Both use the
-# Pearson residuals that survey::residuals.svyglm() returns. Those divide the
-# prior weights by the survey weights, so they carry no weight:
+# Pearson residuals that survey::residuals.svyglm() returns, which carry no
+# weight (.glm_pearson_residuals()):
 #   r = (y - mu) / sqrt(V(mu))
 # over the rows used in the fit, with w the survey weights.
 #   - summary.svyglm() (Taylor, two-phase, nonprob without replicate
@@ -134,9 +158,7 @@ print.survey_glm_fit <- function(x, digits = 4, ...) {
 #   carry weight, as svyvar() returns NA.
 #' @noRd
 .glm_dispersion <- function(object) {
-  fit_ <- object@fit_
-  mu <- fit_$fitted.values
-  r <- (fit_$y - mu) / sqrt(fit_$family$variance(mu))
+  r <- .glm_pearson_residuals(object@fit_)
   w <- object@weights
   keep <- w != 0 & !is.na(r)
   r <- r[keep]
@@ -433,8 +455,15 @@ fitted.survey_glm_fit <- function(object, ...) {
 # 5.7  residuals.survey_glm_fit
 # ===========================================================================
 
+# The types and the default follow survey::residuals.svyglm() (#490): the
+# default is "deviance", and "pearson" carries no weight.
 #' @exportS3Method
-residuals.survey_glm_fit <- function(object, type = "response", ...) {
+residuals.survey_glm_fit <- function(
+  object,
+  type = c("deviance", "pearson", "working", "response", "partial"),
+  ...
+) {
+  type <- match.arg(type)
   if (type == "working") {
     return(object@residuals)
   }
@@ -446,7 +475,12 @@ residuals.survey_glm_fit <- function(object, type = "response", ...) {
     return(as.numeric(y - object@fitted_values))
   }
 
-  # "pearson", "deviance", "partial" — delegate to fit_
+  if (type == "pearson") {
+    r <- .glm_pearson_residuals(object@fit_)
+    return(stats::naresid(object@fit_$na.action, r))
+  }
+
+  # "deviance", "partial" — delegate to fit_
   stats::residuals(object@fit_, type = type, ...)
 }
 
