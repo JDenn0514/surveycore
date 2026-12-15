@@ -1931,7 +1931,7 @@ test_that("fixture: NA empties every phase 2 row of one PSU", {
   expect_true(all(is.na(df$y1[df$psu == na_psu & df$subset])))
 })
 
-test_that("mean and total with an NA-emptied PSU match survey's na.rm [oracle]", {
+test_that("mean and total with an NA-emptied PSU match na.rm [oracle]", {
   skip_if_not_installed("survey")
   pair <- na_emptied_pair(na_emptied_data())
   m <- get_means(pair$sc, y1, variance = c("se", "ci"))
@@ -1983,8 +1983,8 @@ test_that("ratio and variance with an NA-emptied PSU match survey [oracle]", {
   expect_equal(as.numeric(v$se), as.numeric(survey::SE(sv_v)), tolerance = 1e-8)
 })
 
-# The group cell keeps its zero-influence form: survey's design with the NA rows
-# dropped, and the domain mean as a whole-design ratio.
+# The group cell keeps its zero-influence form: survey's design with the NA
+# rows dropped, and the domain mean as a whole-design ratio.
 test_that("a group cell with an NA-emptied PSU keeps zero influence elsewhere", {
   skip_if_not_installed("survey")
   df <- na_emptied_data()

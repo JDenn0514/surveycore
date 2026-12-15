@@ -32,7 +32,7 @@
 .twophasevar <- function(
   influence,
   design,
-  lonely.psu = getOption("survey.lonely.psu", "remove"),
+  lonely_psu = getOption("survey.lonely.psu", "remove"),
   dropped = NULL
 ) {
   vars <- design@variables
@@ -54,8 +54,8 @@
     if (is.null(dropped)) {
       dropped <- rep(FALSE, length(subset))
     }
-    .twophase_phase1_var(influence, design, lonely.psu, dropped) +
-      .twophase_phase2_var(influence, design, subset, lonely.psu, dropped)
+    .twophase_phase1_var(influence, design, lonely_psu, dropped) +
+      .twophase_phase2_var(influence, design, subset, lonely_psu, dropped)
   }
 
   .twophase_negative_to_na(v, influence)
@@ -119,7 +119,7 @@
 # leaves the sum (issue #485).
 # Returns a numeric scalar.
 #' @noRd
-.twophase_phase1_var <- function(influence, design, lonely.psu, dropped) {
+.twophase_phase1_var <- function(influence, design, lonely_psu, dropped) {
   data <- design@data
   ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]]
@@ -157,7 +157,7 @@
     usu = usu,
     labels = labels[ph2, , drop = FALSE],
     dropped = dropped[ph2],
-    lonely_psu = lonely.psu,
+    lonely_psu = lonely_psu,
     stage = 1L
   )
 }
@@ -383,7 +383,7 @@
   influence,
   design,
   subset,
-  lonely.psu,
+  lonely_psu,
   dropped = rep(FALSE, length(subset))
 ) {
   ph1_vars <- design@variables$phase1
@@ -493,7 +493,7 @@
     clusters2_mat,
     strata2_mat,
     fpcs2,
-    lonely.psu = lonely.psu
+    lonely.psu = lonely_psu
   )
   v[1L, 1L]
 }

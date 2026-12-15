@@ -323,13 +323,13 @@ survey_glm_fit <- S7::new_class(
 # @return p × p meat matrix.
 #' @noRd
 .twophase_var_score_matrix <- function(score_matrix, design, dropped = NULL) {
-  lonely.psu <- getOption("survey.lonely.psu", "remove")
+  lonely_psu <- getOption("survey.lonely.psu", "remove")
   p <- ncol(score_matrix)
   meat <- matrix(0.0, p, p)
 
   # Diagonal: Var(col j)
   for (j in seq_len(p)) {
-    meat[j, j] <- .twophasevar(score_matrix[, j], design, lonely.psu, dropped)
+    meat[j, j] <- .twophasevar(score_matrix[, j], design, lonely_psu, dropped)
   }
 
   # Off-diagonal: use polarization identity
@@ -337,7 +337,7 @@ survey_glm_fit <- S7::new_class(
     for (j in seq_len(p - 1L)) {
       for (k in (j + 1L):p) {
         sum_jk <- score_matrix[, j] + score_matrix[, k]
-        cov_jk <- (.twophasevar(sum_jk, design, lonely.psu, dropped) -
+        cov_jk <- (.twophasevar(sum_jk, design, lonely_psu, dropped) -
           meat[j, j] -
           meat[k, k]) /
           2
