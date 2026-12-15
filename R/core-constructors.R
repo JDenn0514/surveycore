@@ -220,7 +220,12 @@ as_survey <- function(
   na_weights = c("fail", "warn", "allow")
 ) {
   call <- match.call()
-  na_weights <- match.arg(na_weights)
+  na_weights <- .match_arg_typed(
+    na_weights,
+    eval(formals(as_survey)$na_weights),
+    "na_weights",
+    "surveycore_error_na_weights_invalid"
+  )
 
   # ── Layer 3: data-level validation ─────────────────────────────────────────
   .validate_data_frame(data)
@@ -247,7 +252,7 @@ as_survey <- function(
   if (ids_is_null) {
     ids_vars <- NULL
   } else {
-    ids_cols <- tidyselect::eval_select(ids_quo, data)
+    ids_cols <- .eval_select_typed(ids_quo, data, "ids")
     ids_vars <- names(ids_cols)
   }
 
@@ -276,7 +281,7 @@ as_survey <- function(
   if (rlang::quo_is_null(fpc_quo)) {
     fpc_vars <- NULL
   } else {
-    fpc_cols <- tidyselect::eval_select(fpc_quo, data)
+    fpc_cols <- .eval_select_typed(fpc_quo, data, "fpc")
     if (length(fpc_cols) == 0L) {
       cli::cli_abort(
         c("x" = "{.arg fpc} matched no columns in {.arg data}"),
@@ -1187,8 +1192,18 @@ as_survey_replicate <- function(
   na_weights = c("fail", "warn", "allow")
 ) {
   call <- match.call()
-  type <- match.arg(type)
-  na_weights <- match.arg(na_weights)
+  type <- .match_arg_typed(
+    type,
+    eval(formals(as_survey_replicate)$type),
+    "type",
+    "surveycore_error_type_invalid"
+  )
+  na_weights <- .match_arg_typed(
+    na_weights,
+    eval(formals(as_survey_replicate)$na_weights),
+    "na_weights",
+    "surveycore_error_na_weights_invalid"
+  )
 
   # ── Refuse the column form of a finite population correction ──────────────
   # Issues #251 and #320. A replicate FPC is one value per replicate, which
@@ -1265,7 +1280,7 @@ as_survey_replicate <- function(
 
   # repweights (must select at least one column)
   repweights_quo <- rlang::enquo(repweights)
-  repweights_cols <- tidyselect::eval_select(repweights_quo, data)
+  repweights_cols <- .eval_select_typed(repweights_quo, data, "repweights")
   if (length(repweights_cols) == 0L) {
     cli::cli_abort(
       c("x" = "{.arg repweights} must select at least one column"),
@@ -1723,7 +1738,12 @@ as_survey_twophase <- function(
   method = c("full", "approx", "simple")
 ) {
   call <- match.call()
-  method <- match.arg(method)
+  method <- .match_arg_typed(
+    method,
+    eval(formals(as_survey_twophase)$method),
+    "method",
+    "surveycore_error_method_invalid"
+  )
 
   # ── Error 19: phase1 must be a survey design object ─────────────────────────
 
@@ -1788,7 +1808,7 @@ as_survey_twophase <- function(
     )
   }
 
-  subset_cols <- tidyselect::eval_select(subset_quo, data)
+  subset_cols <- .eval_select_typed(subset_quo, data, "subset")
 
   # ── Error 21: subset must select exactly one column ─────────────────────────
 
@@ -1875,7 +1895,7 @@ as_survey_twophase <- function(
   if (rlang::quo_is_null(ids2_quo)) {
     ids2_vars <- NULL
   } else {
-    ids2_cols <- tidyselect::eval_select(ids2_quo, data)
+    ids2_cols <- .eval_select_typed(ids2_quo, data, "ids2")
     ids2_vars <- if (length(ids2_cols) == 0L) NULL else names(ids2_cols)
   }
 
@@ -2214,7 +2234,12 @@ as_survey_nonprob <- function(
   na_weights = c("fail", "warn", "allow")
 ) {
   call <- match.call()
-  na_weights <- match.arg(na_weights)
+  na_weights <- .match_arg_typed(
+    na_weights,
+    eval(formals(as_survey_nonprob)$na_weights),
+    "na_weights",
+    "surveycore_error_na_weights_invalid"
+  )
 
   # ── Layer 3: data-level validation ─────────────────────────────────────────
   .validate_data_frame(data)
@@ -2265,7 +2290,7 @@ as_survey_nonprob <- function(
   repweights_vars <- NULL
 
   if (!rlang::quo_is_null(repweights_quo)) {
-    repweights_cols <- tidyselect::eval_select(repweights_quo, data)
+    repweights_cols <- .eval_select_typed(repweights_quo, data, "repweights")
 
     # Error: 0 columns selected
     if (length(repweights_cols) == 0L) {
