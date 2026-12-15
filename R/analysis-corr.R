@@ -102,8 +102,10 @@
 #'   (r equals 1) are included.
 #' @param variance `NULL` or a character vector of one or more of `"se"`,
 #'   `"ci"`, `"var"`, `"cv"`, `"moe"`, `"deff"`. Default `"ci"`. CI bounds
-#'   use the Fisher Z transform (guaranteeing bounds in (-1, 1)). Only
-#'   applies to long format.
+#'   use the Fisher Z transform (guaranteeing bounds in (-1, 1)). For
+#'   Pearson, the interval is `tanh(atanh(r) +/- z * se / (1 - r^2))`,
+#'   where `se` is the SE of `r` and `se / (1 - r^2)` is the delta-method
+#'   SE of `atanh(r)`. Only applies to long format.
 #' @param conf_level Numeric scalar in (0, 1). Default `0.95`.
 #' @param n_weighted Logical. If `TRUE`, add an `n_weighted` column with the
 #'   pairwise sum of weights (both variables non-NA). Default `FALSE`.
@@ -771,9 +773,20 @@ get_corr <- function(
         ci_low <- acc_ci_low
         ci_high <- acc_ci_high
       } else {
+        # se_vec is the SE of r. The interval is built on Fisher's z, so it
+        # needs the SE of atanh(r): se / (1 - r^2) by the delta method
+        # (#450). At |r| = 1 that is 0 / 0 or x / 0, and the bounds are r.
+        # A collinear pair (a variable and a rescaled copy) can land a few
+        # ulps below 1 with an SE of about 1e-9, which would give the
+        # interval (-1, 1); within 1e-12 of 1 is the same bound case. A
+        # missing SE keeps missing bounds.
         z_crit <- stats::qnorm((1 + conf_level) / 2)
-        ci_low <- tanh(atanh(r_vec) - z_crit * se_vec)
-        ci_high <- tanh(atanh(r_vec) + z_crit * se_vec)
+        se_z <- se_vec / (1 - r_vec^2)
+        ci_low <- tanh(atanh(r_vec) - z_crit * se_z)
+        ci_high <- tanh(atanh(r_vec) + z_crit * se_z)
+        at_bound <- !is.na(r_vec) & !is.na(se_vec) & 1 - abs(r_vec) < 1e-12
+        ci_low[at_bound] <- r_vec[at_bound]
+        ci_high[at_bound] <- r_vec[at_bound]
       }
       if ("ci" %in% variance) {
         var_col_list$ci_low <- ci_low
