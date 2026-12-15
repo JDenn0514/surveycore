@@ -5463,6 +5463,34 @@ test_that("from_svydesign() rebuilds a twophase2 phase 2 with no stored call [nu
   expect_twophase_oracle(d, sv)
 })
 
+test_that("from_svydesign() keeps no-call twophase2 strata2 NA off phase 2", {
+  # Issue #515 refuses an NA strata2 on every row, except in this route:
+  # survey keeps no strata2 for the phase 1-only rows, and survey built the
+  # object, so the conversion still builds.
+  skip_if_not_installed("survey")
+  df <- make_twophase_frame()
+  in_ph2 <- as.logical(df$subset)
+  sv_call <- make_svy_twophase(df, "full", "strata2")
+  sv <- sv_call
+  sv$phase2$call <- NULL
+
+  d <- from_svydesign(sv)
+  s2 <- d@data[["..surveycore_strata2.."]]
+  expect_true(all(is.na(s2[!in_ph2])))
+  expect_false(anyNA(s2[in_ph2]))
+
+  # The same SE as the conversion that reads the stored call.
+  expect_equal(
+    get_means(d, y1, variance = "se")$se,
+    get_means(from_svydesign(sv_call), y1, variance = "se")$se,
+    tolerance = 1e-8
+  )
+
+  # A metadata setter runs the validator again, and it still passes.
+  d2 <- set_var_label(d, y1 = "Outcome")
+  expect_true(S7::S7_inherits(d2, survey_twophase))
+})
+
 test_that("from_svydesign() rebuilds a twophase phase 2 with no stored call [numerical]", {
   skip_if_not_installed("survey")
   df <- make_twophase_frame()

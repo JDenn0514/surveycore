@@ -872,7 +872,9 @@ test_that("survey_twophase() creates valid object with phase2 strata col", {
   df <- data.frame(
     wt = runif(20, 0.5, 2),
     ph2 = c(rep(TRUE, 10), rep(FALSE, 10)),
-    ph2_str = c(rep(c("A", "B"), 5), rep(NA, 10)),
+    # Every row holds a stratum: an NA strata2 is refused on phase 1-only
+    # rows too (#515).
+    ph2_str = rep(c("A", "B"), 10),
     y = rnorm(20),
     stringsAsFactors = FALSE
   )
@@ -1320,15 +1322,48 @@ test_that("survey_twophase validator rejects an NA strata2 written to @data", {
   )
 })
 
-test_that("survey_twophase validator skips phase 1-only strata2 and fpc2", {
+test_that("survey_twophase validator skips phase 1-only fpc2", {
   d <- survey_twophase(
     data = phase2_validator_frame(
-      s2 = c("a", "b", NA, "b"),
+      s2 = c("a", "b", "a", "b"),
       f2 = c(0.5, 0.5, NA, 50)
     ),
     variables = phase2_validator_vars()
   )
   expect_true(S7::S7_inherits(d, survey_twophase))
+})
+
+test_that("survey_twophase validator rejects NA strata2 off phase 2", {
+  # Issue #515: an NA strata2 is refused on every row.
+  expect_error(
+    survey_twophase(
+      data = phase2_validator_frame(s2 = c("a", "b", NA, "b")),
+      variables = phase2_validator_vars()
+    ),
+    class = "surveycore_error_strata_na"
+  )
+})
+
+test_that("survey_twophase accepts generated strata2 NA off phase 2", {
+  # from_svydesign() fills ..surveycore_strata2.. from a twophase2 object
+  # with no stored phase 2 call, with NA on the phase 1-only rows (#515).
+  df <- phase2_validator_frame(s2 = c("a", "b", NA, NA))
+  names(df)[names(df) == "s2"] <- "..surveycore_strata2.."
+  vars <- phase2_validator_vars()
+  vars$phase2$strata <- "..surveycore_strata2.."
+  d <- survey_twophase(data = df, variables = vars)
+  expect_true(S7::S7_inherits(d, survey_twophase))
+})
+
+test_that("survey_twophase validator rejects generated strata2 NA in phase 2", {
+  df <- phase2_validator_frame(s2 = c("a", NA, "a", "b"))
+  names(df)[names(df) == "s2"] <- "..surveycore_strata2.."
+  vars <- phase2_validator_vars()
+  vars$phase2$strata <- "..surveycore_strata2.."
+  expect_error(
+    survey_twophase(data = df, variables = vars),
+    class = "surveycore_error_strata_na"
+  )
 })
 
 # Rows CR-6 to CR-10 (issues #516, #520, #521, #522).
