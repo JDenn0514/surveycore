@@ -1427,8 +1427,8 @@
 #
 # Replicate-weight variance on the Fisher-z scale. Per replicate, re-run the
 # two-step MLE (thresholds then rho) and record ζ̂^{(r)} = atanh(ρ̂^{(r)}).
-# Variance is computed from the design's `scale` and `rscales` using the
-# vendored .svy_rep_var() path (identical to the one used elsewhere in
+# Variance is computed from the design's `scale`, `rscales` and `mse` using
+# the vendored .svy_rep_var() path (identical to the one used elsewhere in
 # surveycore).
 #
 # Emits PC-12 if 0 < n_failed <= 0.2*R. Raises PC-8 if n_failed/R > 0.2 or
@@ -1450,6 +1450,8 @@
   R <- length(rep_cols)
   scale <- vars$scale
   rscales <- if (!is.null(vars$rscales)) vars$rscales else rep(1L, R)
+  # The design's own mse, as every other replicate variance uses (#464).
+  mse <- isTRUE(vars$mse)
   active_lgl <- as.logical(active_domain)
 
   rho_z_full <- atanh(rho_hat_full)
@@ -1528,7 +1530,7 @@
     thetas_z,
     scale = scale,
     rscales = rscales,
-    mse = TRUE,
+    mse = mse,
     coef = rho_z_full
   )
 
@@ -1618,7 +1620,7 @@
           thetas_z_srs,
           scale = scale,
           rscales = rscales,
-          mse = TRUE,
+          mse = mse,
           coef = rho_z_srs_full
         ),
         error = function(e) NA_real_ # nocov

@@ -542,6 +542,119 @@ test_that(".corr_replicate_variance_latent() raises PC-8 when n_ok == 0", {
 })
 
 
+# The design's mse reaches the latent replicate variance (#464). survey has
+# no polychoric function. The oracle is polycor::polychor() on each
+# replicate's weighted contingency table, which is the same two-step
+# estimator and does not share surveycore's code. JK1 scale is (R - 1) / R.
+.mse_latent_design <- function(mse) {
+  df <- make_survey_data(
+    n = 300L,
+    n_psu = 30L,
+    n_strata = 5L,
+    design = "replicate",
+    type = "jk1",
+    seed = 11L
+  )
+  # make_survey_data() sets the seed, so the rnorm() below is fixed too.
+  cut3 <- function(x, p) {
+    breaks <- c(-Inf, stats::quantile(x, p), Inf)
+    factor(cut(x, breaks, labels = FALSE), ordered = TRUE)
+  }
+  df$o1 <- cut3(df$y1, c(0.3, 0.6))
+  df$o2 <- cut3(df$y1 + stats::rnorm(nrow(df), sd = 8), c(0.4, 0.7))
+  rep_cols <- grep("^repwt_", names(df), value = TRUE)
+  as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(rep_cols),
+    type = "JK1",
+    mse = mse
+  )
+}
+
+.mse_latent_oracle <- function(d, keep, mse) {
+  data <- d@data[keep, ]
+  rep_cols <- d@variables$repweights
+  # Integer cell totals: with real-valued ones, polychor()'s
+  # qnorm(cumsum(...) / n) rounds the top proportion above 1 and warns
+  # "NaNs produced". Rounding at 1e-6 relative moves rho by far less than
+  # the tolerance.
+  rho_of <- function(w) {
+    w <- round(w / max(w) * 1e6)
+    polycor::polychor(stats::xtabs(w ~ data$o1 + data$o2))
+  }
+  rho <- rho_of(data$wt)
+  z_r <- vapply(rep_cols, function(rc) atanh(rho_of(data[[rc]])), 1)
+  centre <- if (mse) atanh(rho) else mean(z_r)
+  n_rep <- length(rep_cols)
+  var_z <- (n_rep - 1) / n_rep * sum((z_r - centre)^2)
+  list(r = rho, se = (1 - rho^2) * sqrt(var_z))
+}
+
+test_that("get_corr() polychoric replicate SE follows mse [oracle]", {
+  skip_if_not_installed("polycor")
+  for (mse in c(TRUE, FALSE)) {
+    d <- .mse_latent_design(mse)
+    keep_all <- rep(TRUE, nrow(d@data))
+    dom <- d@data$y3 == 1L
+    d_dom <- set_domain_marker(d, "logical", dom)
+    grp <- get_corr(
+      d,
+      c(o1, o2),
+      group = group,
+      method = "polychoric",
+      variance = "se"
+    )
+    cases <- list(
+      whole = list(
+        res = get_corr(d, c(o1, o2), method = "polychoric", variance = "se"),
+        keep = keep_all
+      ),
+      domain = list(
+        res = get_corr(
+          d_dom,
+          c(o1, o2),
+          method = "polychoric",
+          variance = "se"
+        ),
+        keep = dom
+      ),
+      group_a = list(
+        res = grp[grp$group == "A", ],
+        keep = d@data$group == "A"
+      )
+    )
+    for (nm in names(cases)) {
+      o <- .mse_latent_oracle(d, cases[[nm]]$keep, mse)
+      lbl <- paste0("mse = ", mse, ", ", nm)
+      expect_equal(
+        cases[[nm]]$res$r[[1L]],
+        o$r,
+        tolerance = 1e-6,
+        label = paste("r,", lbl)
+      )
+      expect_equal(
+        cases[[nm]]$res$se[[1L]],
+        o$se,
+        tolerance = 1e-4,
+        label = paste("se,", lbl)
+      )
+    }
+  }
+})
+
+test_that("get_corr() polyserial replicate SE is smaller with mse = FALSE", {
+  # Centring on the replicate mean minimises the sum of squares, so the
+  # mse = FALSE variance is at most the mse = TRUE one, and it differs
+  # unless the replicate mean equals the full-sample estimate.
+  d_t <- .mse_latent_design(TRUE)
+  d_f <- .mse_latent_design(FALSE)
+  se_t <- get_corr(d_t, c(o1, y2), method = "polyserial", variance = "se")$se
+  se_f <- get_corr(d_f, c(o1, y2), method = "polyserial", variance = "se")$se
+  expect_lt(se_f, se_t)
+})
+
+
 # ── .corr_latent_pair() (dispatcher) ──────────────────────────────────────────
 
 test_that(".corr_latent_pair() raises PC-7 on survey_twophase before any MLE work", {
