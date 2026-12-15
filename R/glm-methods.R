@@ -673,7 +673,10 @@ AIC.survey_glm_fit <- function(object, ..., k = 2, null_has_intercept = TRUE) {
       c(
         "x" = "The model has no intercept, so the null model cannot have one.",
         "i" = "The design-based AIC compares the model with a null model.",
-        "v" = "Set {.code null_has_intercept = FALSE}, or add an intercept to the model."
+        "v" = paste(
+          "Set {.code null_has_intercept = FALSE}, or add an intercept to",
+          "the model."
+        )
       ),
       class = "surveycore_error_glm_aic_no_intercept",
       call = call
