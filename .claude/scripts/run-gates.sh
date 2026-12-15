@@ -66,6 +66,34 @@ fi
 echo $$ > "$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT
 
+# A branch cut from main tests old code: a worktree session opens on main,
+# and a branch cut there lacks every develop commit since the last release
+# (2026-12-15). When the branch's merge-base with develop is the point where
+# main and develop meet, and develop has moved past it, the branch came from
+# main. hotfix/ branches come from main on purpose.
+BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
+case "$BRANCH" in
+  hotfix/*|main|develop) ;;
+  *)
+    git fetch -q origin develop main 2>/dev/null
+    mb_head="$(git merge-base HEAD origin/develop 2>/dev/null)"
+    mb_main="$(git merge-base origin/main origin/develop 2>/dev/null)"
+    dev_tip="$(git rev-parse origin/develop 2>/dev/null)"
+    if [ -n "$mb_head" ] && [ "$mb_head" = "$mb_main" ] && [ "$mb_head" != "$dev_tip" ]; then
+      echo "run-gates: branch $BRANCH was cut from main, not develop." >&2
+      echo "Rebase it: git rebase --onto origin/develop $mb_head $BRANCH" >&2
+      exit 2
+    fi
+    ;;
+esac
+
+# One heavy R job per machine, across sessions and worktrees: this run
+# waits while another session's gates or fast loop run.
+# shellcheck source=r-job-lock.sh
+source "$(dirname "$0")/r-job-lock.sh"
+trap 'rm -rf "$LOCK"; r_job_lock_release' EXIT
+r_job_lock_take "run-gates $BRANCH"
+
 SUMMARY=""
 OVERALL=0
 

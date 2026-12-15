@@ -25,6 +25,12 @@ do not restate it.
   for example `analysis`, `constructors`, `variance`, `conversion`,
   `metadata`, `utils`, `plans`, `ci`, `release`.
 - Feature into `develop`: squash merge. The squash commit is the PR title.
+  Branch protection requires every check except `codecov/patch` and
+  `ubuntu-latest (devel)`, so `gh pr merge <n> --auto --squash` is safe.
+  Read those two after the merge; a red `codecov/patch` gets a follow-up
+  PR with the missing tests.
+- Put `Closes #n` in the PR body. `close-issues.yaml` closes the issue
+  when the PR merges into `develop`; GitHub alone acts only on `main`.
 - `develop` into `main`: a regular merge commit, through `/merge-main`.
 - Versions: `X.Y.Z.9000` on `develop`, `X.Y.Z` on `main` after a release.
 
