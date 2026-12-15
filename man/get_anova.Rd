@@ -85,6 +85,30 @@ Supports the four method x test combinations shared with
 \code{survey::anova.svyglm()}: Rao-Scott working-LRT with F or Chisq reference,
 and design-based Wald with F or Chisq reference.
 }
+\section{Weights in the working LRT}{
+
+Before the working (Rao-Scott) likelihood-ratio test, \code{get_anova()}
+divides the weights by the mean weight of the domain rows. The domain rows
+are the rows that \code{surveytidy::filter()} kept, or every row when the
+design has no domain. On a two-phase design they are the phase 2 rows in
+the domain. A domain row with a missing value in a model variable counts
+too. The rule is the same on every design class, and it is the rule that
+\code{survey::svyglm()} uses on a design that \code{subset()} reduced to the domain
+rows.
+
+The divisor sets \code{statistic} and \code{deff}. It does not change \code{p_value},
+because the statistic and the design effects change by the same factor.
+It does not change the coefficients or their standard errors.
+
+On two kinds of design, \code{subset()} in \code{survey} keeps the rows outside the
+domain at weight 0, and \code{survey} counts them in its mean: a calibrated
+design (from \code{survey::calibrate()}, \code{survey::postStratify()} or
+\code{survey::rake()}) and a two-phase design with \code{method = "full"}. On a
+domain of such a design, \code{statistic} and \code{deff} from \code{get_anova()} equal
+the \code{survey} values multiplied by (domain rows / all rows), or by
+(domain rows / phase 2 rows) on the two-phase design. The p-value agrees.
+}
+
 \examples{
 gss_cc <- gss_2024[stats::complete.cases(gss_2024[, c("age", "sex", "educ")]), ]
 gss_design <- as_survey(

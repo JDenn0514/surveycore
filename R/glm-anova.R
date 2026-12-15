@@ -88,6 +88,31 @@
 }
 
 
+# -- .lrt_weight_divisor() -----------------------------------------------------
+
+# The number the working LRT divides the weights by (#462): the mean weight
+# of the domain rows of the design, on every design class. With no domain,
+# every row is a domain row. A domain row with an NA in a model variable
+# still counts, because survey::svyglm() rescales before glm() drops the
+# row. Zero, negative and non-finite weights do not count.
+#
+# A two-phase design has no single weight column, so the rule is explicit
+# here: its domain rows are the phase-2 rows in the domain, and their
+# weight is the one survey_glm() fits with, from .get_glm_weights().
+#
+# The p-value does not depend on this number: the statistic and the
+# eigenvalues both scale by 1 / divisor. The statistic and `deff` do.
+.lrt_weight_divisor <- function(design) {
+  in_domain <- .apply_domain(design)
+  if (S7::S7_inherits(design, survey_twophase)) {
+    in_domain <- in_domain & design@data[[design@variables$subset]]
+  }
+  w <- .get_glm_weights(design)[in_domain]
+  w <- w[is.finite(w) & w > 0]
+  if (length(w) == 0L) 1 else mean(w)
+}
+
+
 # Moore-Penrose pseudoinverse via SVD. Pure base-R substitute for MASS::ginv()
 # so we can avoid taking a MASS dependency for a single singular-V0 code path.
 .ginv_svd <- function(X, tol = sqrt(.Machine$double.eps)) {
@@ -240,30 +265,13 @@
       }
     }
 
-    # Rao-Scott working-LRT: the Rao-Scott chi-square is constructed on
-    # the rescaled-weight scale (weights normalized so the mean weight is
-    # 1 across the *full design*, i.e. before NA filtering -- matching
-    # survey::svyglm()'s rescale=TRUE behavior). Recompute both deviances on
-    # that scale via stats::glm.fit(). The normalization divisor is the mean
-    # reciprocal probability over the entire design (including rows
-    # dropped to NA), not the per-fit mean weight. survey_glm() fits on its
-    # own scale, the weights divided by the in-domain mean (#456), so
-    # fit_scale below converts the inner fit back to raw weights. Whether
-    # the divisor should be the domain mean is issue #462.
-    design_weights_var <- model@design@variables$weights
-    if (
-      !is.null(design_weights_var) &&
-        design_weights_var %in% names(model@design@data)
-    ) {
-      full_w <- model@design@data[[design_weights_var]]
-      full_w <- full_w[is.finite(full_w) & full_w > 0]
-      w_mean <- if (length(full_w) > 0) mean(full_w) else 1
-    } else {
-      w_mean <- mean(model@weights)
-    }
-    if (!is.finite(w_mean) || w_mean <= 0) {
-      w_mean <- 1
-    }
+    # Rao-Scott working-LRT: the chi-square is built on rescaled weights,
+    # as survey::svyglm(rescale = TRUE) does. Recompute both deviances on
+    # that scale via stats::glm.fit(). The divisor is the mean weight of the
+    # domain rows (#462); see .lrt_weight_divisor(). survey_glm() fits on
+    # its own scale (#456), so fit_scale below converts the inner fit back
+    # to raw weights.
+    w_mean <- .lrt_weight_divisor(model@design)
 
     w_full <- model@weights
     w_red <- reduced@weights
@@ -316,7 +324,7 @@
     )
     # survey::regTermTest rescale factor: mean(model$prior.weights) /
     # mean(model0$prior.weights). Since both w_full and w_red are divided
-    # by the same w_mean (full-design scale), the rescale factor is
+    # by the same w_mean (the domain-row scale), the rescale factor is
     # mean(w_full) / mean(w_red).
     w_mean_full <- mean(w_full / w_mean)
     w_mean_red <- mean(w_red / w_mean)
@@ -338,8 +346,8 @@
 
     # V0 block (q x q) from naive model-based covariance. cov.unscaled is on
     # the scale of the weights the inner glm used; divide by fit_scale for
-    # the raw-weight scale, then multiply by mean(w) to put it on the
-    # normalized (mean-weight = 1) scale that matches
+    # the raw-weight scale, then multiply by w_mean to put it on the same
+    # rescaled weights as the deviances above, which matches
     # survey::regTermTest()'s V0.
     cov_unsc <- summary(model@fit_)$cov.unscaled / fit_scale * w_mean
     V0 <- cov_unsc[idx, idx, drop = FALSE]
