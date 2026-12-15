@@ -39,9 +39,14 @@ cat(sprintf(
 ))
 
 # A warning that no expect_warning() catches ends the run with an error
-# (#374): the suite raises none.
-testthat::test_local(
-  filter = filter,
-  reporter = reporter,
-  stop_on_warning = TRUE
+# (#374): the suite raises none. The run waits for the machine-wide R job
+# lock, so two sessions do not run their test workers at once.
+source(".claude/scripts/r-job-lock.R")
+with_r_job_lock(
+  "test-fast",
+  testthat::test_local(
+    filter = filter,
+    reporter = reporter,
+    stop_on_warning = TRUE
+  )
 )

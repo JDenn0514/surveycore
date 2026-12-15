@@ -14,7 +14,13 @@ variance 1e-8, CI bounds 1e-6. A spec may fix another value with a reason.
   `NOT_CRAN=false testthat::test_local()`: it deletes the snapshot files
   of 4 of those files. `devtools::test()` runs all files, because it
   forces `NOT_CRAN = "true"`.
-- Full run before a push or PR: `Rscript -e "devtools::test()"`.
+- Full run before a push or PR: `.claude/scripts/run-gates.sh <log-dir>
+  --tests`, or
+  `bash .claude/scripts/r-job-lock.sh Rscript -e "devtools::test()"`.
+- `test-fast.R` and `run-gates.sh` wait for one R job lock per machine,
+  so sessions in other worktrees do not run test workers at the same
+  time. A bare `devtools::test()` or `R CMD check` skips the lock; run it
+  through `r-job-lock.sh`.
 - `devtools::test()` runs the test files in parallel
   (`Config/testthat/parallel` in `DESCRIPTION`). testthat starts
   `TESTTHAT_CPUS` workers, or 2 when it is unset. 8 workers run the suite
