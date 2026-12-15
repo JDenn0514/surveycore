@@ -8,11 +8,16 @@
 # "resolves" or "resolved" followed by #n (or JDenn0514/surveycore#n), and
 # closes each open issue with a comment that names the PR.
 #
-# pull_request_target gives the job a token that can write issues. The job
-# checks out no code and reads the PR text only inside the script, so the
-# text cannot run as code.
+# The trigger is pull_request, not pull_request_target: GitHub reads a
+# pull_request_target workflow from the default branch (main), so the first
+# version of this file never ran on develop (#502, #505). A pull_request run
+# uses the file in the PR's branch, so it runs on every PR cut from develop
+# after this file landed there. Its token can write issues for PRs from
+# this repository; a fork PR gets a read-only token and the job fails
+# without effect. The job checks out no code and reads the PR text only
+# inside the script, so the text cannot run as code.
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
     branches: [develop]
 
