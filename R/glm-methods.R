@@ -185,8 +185,11 @@ summary.survey_glm_fit <- function(object, ...) {
   )
   names(dev_res_5) <- c("Min", "1Q", "Median", "3Q", "Max")
 
-  # AIC from the underlying glm fit
-  aic_val <- stats::AIC(object@fit_)
+  # The design-based AIC (#457); NA when it is not defined for the model.
+  aic_val <- tryCatch(
+    AIC.survey_glm_fit(object)[["AIC"]],
+    surveycore_error_glm_aic_no_intercept = function(e) NA_real_
+  )
 
   structure(
     list(
@@ -607,16 +610,135 @@ logLik.survey_glm_fit <- function(object, ...) {
 # 5.18  AIC.survey_glm_fit / BIC.survey_glm_fit
 # ===========================================================================
 
+# The design-based AIC of Lumley and Scott (2015), as survey:::AIC.svyglm()
+# computes it (#457). Returns c(eff.p, AIC, deltabar); with more than one
+# fit, one row per fit.
 #' @exportS3Method
-AIC.survey_glm_fit <- function(object, ..., k = 2) {
-  .glm_check_fit_(object, "AIC")
-  stats::AIC(object@fit_, ..., k = k)
+AIC.survey_glm_fit <- function(object, ..., k = 2, null_has_intercept = TRUE) {
+  fits <- list(object, ...)
+  rows <- lapply(
+    fits,
+    .glm_design_aic,
+    k = k,
+    null_has_intercept = null_has_intercept,
+    call = rlang::current_env()
+  )
+  if (length(rows) == 1L) {
+    return(rows[[1L]])
+  }
+  do.call(rbind, rows)
 }
 
+# The design-based AIC of one fit.
+#   - gaussian(identity): survey:::extractAIC_svylm(). -2 log L at the
+#     weighted ML sigma^2, plus k times eff.p, where eff.p sums the design
+#     effects of the coefficients, diag(solve(V0 * sigma2) %*% V), and of
+#     sigma^2.
+#   - Other families: survey:::extractAIC.svyglm(). The deviance plus k times
+#     eff.p, where eff.p sums the eigenvalues of solve(V0) %*% V over the
+#     coefficients the null model leaves out (the Rao-Scott design effects
+#     of survey::regTermTest(method = "LRT")).
+# V0 is summary(glm)$cov.unscaled on the normalised weights (svyglm()'s
+# naive.cov); V is the design-based vcov(). deltabar is the mean design
+# effect.
+# @param object A survey_glm_fit.
+# @param k Numeric(1): the penalty per effective parameter.
+# @param null_has_intercept Logical(1): whether the null model keeps the
+#   intercept.
+# @param call The environment the errors name.
+# @return Named numeric(3): eff.p, AIC, deltabar.
+#' @noRd
+.glm_design_aic <- function(
+  object,
+  k,
+  null_has_intercept,
+  call = rlang::caller_env()
+) {
+  if (!S7::S7_inherits(object, survey_glm_fit)) {
+    cli::cli_abort(
+      c(
+        "x" = "Each model passed to {.fn AIC} must be a {.cls survey_glm_fit}.",
+        "i" = "One model is a {.cls {class(object)[[1L]]}}.",
+        "v" = "Pass only {.fn survey_glm} fits."
+      ),
+      class = "surveycore_error_glm_aic_not_glm_fit",
+      call = call
+    )
+  }
+  .glm_check_fit_(object, "AIC")
+  fit_ <- object@fit_
+  has_intercept <- attr(stats::terms(fit_), "intercept") > 0L
+  if (null_has_intercept && !has_intercept) {
+    cli::cli_abort(
+      c(
+        "x" = "The model has no intercept, so the null model cannot have one.",
+        "i" = "The design-based AIC compares the model with a null model.",
+        "v" = paste(
+          "Set {.code null_has_intercept = FALSE}, or add an intercept to",
+          "the model."
+        )
+      ),
+      class = "surveycore_error_glm_aic_no_intercept",
+      call = call
+    )
+  }
+  v0 <- summary(fit_)$cov.unscaled
+  v <- object@vcov
+  keep <- if (null_has_intercept) -1L else seq_len(ncol(v0))
+  v0 <- v0[keep, keep, drop = FALSE]
+  v <- v[keep, keep, drop = FALSE]
+  fam <- fit_$family
+  if (identical(fam$family, "gaussian") && identical(fam$link, "identity")) {
+    w <- fit_$prior.weights
+    res2 <- (fit_$y - fit_$linear.predictors)^2
+    n_hat <- sum(w)
+    sigma2 <- sum(res2 * w) / n_hat
+    minus2ll <- n_hat * log(sigma2) + n_hat + n_hat * log(2 * pi)
+    delta_mu <- if (ncol(v0) == 0L) {
+      numeric(0)
+    } else {
+      diag(solve(v0 * sigma2, v))
+    }
+    u_sigma2 <- -1 / (2 * sigma2) + res2 / (2 * sigma2^2)
+    delta_sigma2 <- (n_hat / (2 * sigma2^2)) / sum(w * u_sigma2^2)
+    eff_p <- sum(delta_mu) + delta_sigma2
+    return(c(
+      eff.p = eff_p,
+      AIC = minus2ll + k * eff_p,
+      deltabar = mean(c(delta_mu, delta_sigma2))
+    ))
+  }
+  lambda <- if (ncol(v0) == 0L) {
+    numeric(0)
+  } else {
+    Re(eigen(solve(v0, v), only.values = TRUE)$values)
+  }
+  eff_p <- sum(lambda)
+  c(
+    eff.p = eff_p,
+    AIC = object@deviance + k * eff_p,
+    deltabar = if (length(lambda) == 0L) NaN else mean(lambda)
+  )
+}
+
+# The design-based BIC of Lumley and Scott (2015) needs a maximal model that
+# contains every model compared, so BIC() refuses (#457).
 #' @exportS3Method stats::BIC
 BIC.survey_glm_fit <- function(object, ...) {
-  .glm_check_fit_(object, "BIC")
-  stats::BIC(object@fit_, ...)
+  cli::cli_abort(
+    c(
+      "x" = "{.fn BIC} has no design-based value for a {.cls survey_glm_fit}.",
+      "i" = paste(
+        "The design-based BIC of Lumley and Scott (2015) compares each model",
+        "with a maximal model that contains it."
+      ),
+      "v" = paste(
+        "Use {.fn AIC} to compare the models, or fit them with",
+        "{.fn survey::svyglm} and call {.code BIC(fit, maximal = big_fit)}."
+      )
+    ),
+    class = "surveycore_error_glm_bic_needs_maximal"
+  )
 }
 
 

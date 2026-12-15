@@ -1392,3 +1392,108 @@ test_that("survey_glm() quasibinomial converges with large weights", {
     tolerance = 1e-8
   )
 })
+
+# Issue #457: AIC() is the design-based AIC of Lumley and Scott (2015), as
+# survey:::AIC.svyglm() computes it. AIC.svyglm() refits the null model with
+# update(), which calls svyglm() unqualified and evaluates the family by
+# name: each block attaches survey for its own run, and the svyglm() calls
+# carry the family by value (do.call()).
+.expect_glm_aic <- function(fit_sc, fit_sv, lbl) {
+  for (nhi in c(TRUE, FALSE)) {
+    expect_equal(
+      AIC(fit_sc, null_has_intercept = nhi),
+      AIC(fit_sv, null_has_intercept = nhi),
+      tolerance = 1e-8,
+      label = paste("AIC,", lbl, "null_has_intercept =", nhi)
+    )
+  }
+}
+
+test_that("AIC() matches AIC.svyglm() on a Taylor design and a domain", {
+  skip_if_not_installed("survey")
+  withr::local_package("survey")
+  df <- make_survey_data(n = 400L, n_psu = 40L, n_strata = 4L, seed = 457L)
+  df$g <- factor(c("a", "b", "c"))[(seq_len(nrow(df)) %% 3L) + 1L]
+  df$dom <- df$y2 > -0.5
+  d_sc <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+  d_sv <- survey::svydesign(
+    ids = ~psu,
+    strata = ~strata,
+    weights = ~wt,
+    data = df,
+    nest = TRUE
+  )
+  d_dom <- d_sc
+  d_dom@data[[SURVEYCORE_DOMAIN_COL]] <- df$dom
+  for (fam in list(stats::gaussian(), stats::quasibinomial())) {
+    fml <- if (fam$family == "gaussian") y1 ~ g + y2 else y3 ~ g + y2
+    .expect_glm_aic(
+      survey_glm(d_sc, fml, family = fam),
+      do.call(survey::svyglm, list(fml, design = d_sv, family = fam)),
+      paste(fam$family, "whole sample")
+    )
+    .expect_glm_aic(
+      survey_glm(d_dom, fml, family = fam),
+      do.call(
+        survey::svyglm,
+        list(fml, design = subset(d_sv, dom), family = fam)
+      ),
+      paste(fam$family, "domain")
+    )
+  }
+  fits_sc <- AIC(
+    survey_glm(d_sc, y1 ~ g + y2),
+    survey_glm(d_sc, y1 ~ y2)
+  )
+  fits_sv <- AIC(
+    survey::svyglm(y1 ~ g + y2, design = d_sv),
+    survey::svyglm(y1 ~ y2, design = d_sv)
+  )
+  expect_equal(fits_sc, fits_sv, tolerance = 1e-8)
+})
+
+test_that("AIC() matches AIC.svyglm() on a calibrated design", {
+  skip_if_not_installed("survey")
+  withr::local_package("survey")
+  pair <- .glm_cal_pair("linear")
+  .expect_glm_aic(
+    survey_glm(pair$sc, y1 ~ g + y2),
+    survey::svyglm(y1 ~ g + y2, design = pair$sv),
+    "calibrated gaussian"
+  )
+  fam <- stats::quasibinomial()
+  .expect_glm_aic(
+    survey_glm(pair$sc, y3 ~ g + y2, family = fam),
+    do.call(survey::svyglm, list(y3 ~ g + y2, design = pair$sv, family = fam)),
+    "calibrated quasibinomial"
+  )
+})
+
+test_that("AIC() matches AIC.svyglm() on a BRR design", {
+  skip_if_not_installed("survey")
+  withr::local_package("survey")
+  df_rep <- make_survey_data(design = "replicate", type = "BRR", seed = 457L)
+  repwt_cols <- grep("^repwt_", names(df_rep), value = TRUE)
+  r_sc <- as_survey_replicate(
+    df_rep,
+    weights = wt,
+    repweights = tidyselect::all_of(repwt_cols),
+    type = "BRR",
+    mse = FALSE
+  )
+  r_sv <- survey::svrepdesign(
+    data = df_rep,
+    weights = ~wt,
+    repweights = df_rep[, repwt_cols],
+    type = "BRR",
+    mse = FALSE
+  )
+  for (fam in list(stats::gaussian(), stats::quasibinomial())) {
+    fml <- if (fam$family == "gaussian") y1 ~ y2 + y3 else y3 ~ y1 + y2
+    .expect_glm_aic(
+      survey_glm(r_sc, fml, family = fam),
+      do.call(survey::svyglm, list(fml, design = r_sv, family = fam)),
+      paste("BRR", fam$family)
+    )
+  }
+})

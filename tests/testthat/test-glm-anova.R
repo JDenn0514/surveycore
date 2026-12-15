@@ -1080,3 +1080,17 @@ test_that("an error from a refit keeps its message under get_anova()", {
   attr(fit, "design") <- pair$bad
   expect_snapshot(error = TRUE, get_anova(fit))
 })
+
+test_that("get_anova() LRT falls back to the fit deviances on the same scale", {
+  # When the refit on the full-design scale fails, get_anova() uses the
+  # deviances of the fits, put back on that scale (#456). On a whole sample
+  # with no NA the two routes give the same statistic.
+  fit <- survey_glm(.anova_taylor(), y1 ~ y2 + grp)
+  expected <- get_anova(fit, method = "LRT", test = "F")
+  local_mocked_bindings(
+    .glm_fit_weighted = function(...) stop("refit failed")
+  )
+  result <- get_anova(fit, method = "LRT", test = "F")
+  expect_equal(result$statistic, expected$statistic, tolerance = 1e-8)
+  expect_equal(result$p_value, expected$p_value, tolerance = 1e-8)
+})

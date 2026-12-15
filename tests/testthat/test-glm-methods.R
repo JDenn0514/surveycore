@@ -749,22 +749,126 @@ test_that("summary() dispersion is the svyvar() of the Pearson residuals", {
   )
 })
 
-# ---------------------------------------------------------------------------
-# Item 34: AIC() / BIC() happy path
-# ---------------------------------------------------------------------------
-
-test_that("AIC() returns same value as AIC(fit@fit_)", {
-  fit <- .fit_gaussian()
-  expect_equal(AIC(fit), stats::AIC(fit@fit_))
-})
-
-test_that("BIC() returns same value as BIC(fit@fit_)", {
-  fit <- .fit_gaussian()
-  expect_equal(BIC(fit), stats::BIC(fit@fit_))
+test_that("summary() dispersion is NA on a one-row domain", {
+  d <- .glm_taylor()
+  d@data[[SURVEYCORE_DOMAIN_COL]] <- seq_len(nrow(d@data)) == 1L
+  fit <- survey_glm(d, y1 ~ 1)
+  expect_identical(summary(fit)$dispersion, NA_real_)
 })
 
 # ---------------------------------------------------------------------------
-# Item 35: AIC() / BIC() with fit_ = NULL
+# Item 34: AIC() is the design-based AIC; BIC() refuses (#457)
+# ---------------------------------------------------------------------------
+
+test_that("AIC() on a gaussian fit is the Lumley-Scott formula", {
+  fit <- .fit_gaussian()
+  fit_ <- fit@fit_
+  w <- fit_$prior.weights
+  res2 <- (fit_$y - fit_$linear.predictors)^2
+  n_hat <- sum(w)
+  s2 <- sum(w * res2) / n_hat
+  v0 <- summary(fit_)$cov.unscaled[-1L, -1L]
+  v <- vcov(fit)[-1L, -1L]
+  d_mu <- diag(solve(v0 * s2) %*% v)
+  u <- -1 / (2 * s2) + res2 / (2 * s2^2)
+  d_s2 <- (n_hat / (2 * s2^2)) / sum(w * u^2)
+  eff_p <- sum(d_mu) + d_s2
+  m2ll <- n_hat * log(s2) + n_hat + n_hat * log(2 * pi)
+  expect_equal(
+    AIC(fit),
+    c(eff.p = eff_p, AIC = m2ll + 2 * eff_p, deltabar = mean(c(d_mu, d_s2))),
+    tolerance = 1e-10
+  )
+  expect_equal(
+    AIC(fit, k = 3)[["AIC"]],
+    m2ll + 3 * eff_p,
+    tolerance = 1e-10
+  )
+})
+
+test_that("AIC() on a binomial fit adds k times the design effects", {
+  fit <- .fit_binomial()
+  v0 <- summary(fit@fit_)$cov.unscaled[-1L, -1L]
+  v <- vcov(fit)[-1L, -1L]
+  lambda <- eigen(solve(v0) %*% v, only.values = TRUE)$values
+  expect_equal(
+    AIC(fit),
+    c(
+      eff.p = sum(lambda),
+      AIC = deviance(fit) + 2 * sum(lambda),
+      deltabar = mean(lambda)
+    ),
+    tolerance = 1e-10
+  )
+})
+
+test_that("AIC() with null_has_intercept = FALSE counts the intercept", {
+  fit <- .fit_binomial()
+  lambda <- eigen(
+    solve(summary(fit@fit_)$cov.unscaled) %*% vcov(fit),
+    only.values = TRUE
+  )$values
+  expect_equal(
+    AIC(fit, null_has_intercept = FALSE)[["eff.p"]],
+    sum(lambda),
+    tolerance = 1e-10
+  )
+})
+
+test_that("AIC() on several fits returns one row per fit", {
+  fit_g <- .fit_gaussian()
+  fit_b <- .fit_binomial()
+  res <- AIC(fit_g, fit_b)
+  expect_identical(dim(res), c(2L, 3L))
+  expect_identical(colnames(res), c("eff.p", "AIC", "deltabar"))
+  expect_equal(res[2L, ], AIC(fit_b), tolerance = 1e-10)
+})
+
+test_that("AIC() on an intercept-only fit has eff.p 0 or the sigma^2 term", {
+  d <- .glm_taylor()
+  fit_b <- survey_glm(d, y3 ~ 1, family = stats::quasibinomial())
+  expect_equal(
+    AIC(fit_b),
+    c(eff.p = 0, AIC = deviance(fit_b), deltabar = NaN),
+    tolerance = 1e-10
+  )
+  res_g <- AIC(survey_glm(d, y1 ~ 1))
+  expect_equal(res_g[["eff.p"]], res_g[["deltabar"]], tolerance = 1e-10)
+  expect_true(is.finite(res_g[["AIC"]]))
+})
+
+test_that("AIC() refuses a model with no intercept when the null keeps one", {
+  fit <- survey_glm(.glm_taylor(), y1 ~ 0 + y2 + y3)
+  expect_error(AIC(fit), class = "surveycore_error_glm_aic_no_intercept")
+  expect_snapshot(error = TRUE, AIC(fit))
+  expect_identical(
+    names(AIC(fit, null_has_intercept = FALSE)),
+    c("eff.p", "AIC", "deltabar")
+  )
+  expect_identical(summary(fit)$aic, NA_real_)
+})
+
+test_that("AIC() refuses a model that is not a survey_glm_fit", {
+  fit <- .fit_gaussian()
+  expect_error(
+    AIC(fit, stats::lm(y1 ~ y2, data = make_survey_data())),
+    class = "surveycore_error_glm_aic_not_glm_fit"
+  )
+})
+
+test_that("summary() reports the design-based AIC", {
+  fit <- .fit_binomial()
+  expect_equal(summary(fit)$aic, AIC(fit)[["AIC"]], tolerance = 1e-10)
+})
+
+test_that("BIC() refuses with surveycore_error_glm_bic_needs_maximal", {
+  fit <- .fit_gaussian()
+  expect_error(BIC(fit), class = "surveycore_error_glm_bic_needs_maximal")
+  expect_snapshot(error = TRUE, BIC(fit))
+})
+
+# ---------------------------------------------------------------------------
+# Item 35: AIC() with fit_ = NULL
 # ---------------------------------------------------------------------------
 
 test_that("AIC() with fit_ = NULL errors surveycore_error_predict_no_fit", {
@@ -774,15 +878,6 @@ test_that("AIC() with fit_ = NULL errors surveycore_error_predict_no_fit", {
     class = "surveycore_error_predict_no_fit"
   )
   expect_snapshot(error = TRUE, AIC(fit_null))
-})
-
-test_that("BIC() with fit_ = NULL errors surveycore_error_predict_no_fit", {
-  fit_null <- .strip_fit(.fit_gaussian())
-  expect_error(
-    BIC(fit_null),
-    class = "surveycore_error_predict_no_fit"
-  )
-  expect_snapshot(error = TRUE, BIC(fit_null))
 })
 
 # ---------------------------------------------------------------------------

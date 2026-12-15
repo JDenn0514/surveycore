@@ -965,3 +965,15 @@ returns `-deviance / 2` with a warning, as `survey:::logLik.svyglm()` does.
 | # | Function | Condition | Level | Error Class | cli Message Template |
 |---|---|---|---|---|---|
 | GW-1 | `logLik()` on a `survey_glm_fit` | Always: the fit is not maximum likelihood | WARN | `surveycore_warning_glm_loglik_not_ml` | `"!" = "A {.cls survey_glm_fit} is not fitted by maximum likelihood.", "i" = "{.fn logLik} returns {.code -deviance / 2}, as {.fn survey::svyglm} does."` |
+
+### survey_glm() AIC and BIC (issue #457, 2026-12-14)
+
+`AIC()` on a `survey_glm_fit` returns the design-based AIC of Lumley and
+Scott (2015), as `survey:::AIC.svyglm()` does. `BIC()` refuses: the
+design-based BIC compares each model with a maximal model.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| GW-2 | `AIC()` on a `survey_glm_fit` | `null_has_intercept = TRUE` and the model has no intercept | ERROR | `surveycore_error_glm_aic_no_intercept` | `"x" = "The model has no intercept, so the null model cannot have one.", "i" = "The design-based AIC compares the model with a null model.", "v" = "Set {.code null_has_intercept = FALSE}, or add an intercept to the model."` |
+| GW-3 | `BIC()` on a `survey_glm_fit` | Always | ERROR | `surveycore_error_glm_bic_needs_maximal` | `"x" = "{.fn BIC} has no design-based value for a {.cls survey_glm_fit}.", "i" = "The design-based BIC of Lumley and Scott (2015) compares each model with a maximal model that contains it.", "v" = "Use {.fn AIC} to compare the models, or fit them with {.fn survey::svyglm} and call {.code BIC(fit, maximal = big_fit)}."` |
+| GW-4 | `AIC()` on a `survey_glm_fit` | A model in `...` is not a `survey_glm_fit` | ERROR | `surveycore_error_glm_aic_not_glm_fit` | `"x" = "Each model passed to {.fn AIC} must be a {.cls survey_glm_fit}.", "i" = "One model is a {.cls {class(object)[[1L]]}}.", "v" = "Pass only {.fn survey_glm} fits."` |

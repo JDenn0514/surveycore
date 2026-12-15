@@ -41,7 +41,7 @@
       
           Null deviance: 19304 on 199 degrees of freedom
       Residual deviance: 19009 on 197 degrees of freedom
-      AIC: 1492
+      AIC: 1486
       
       Design df: 16 (taylor)
 
@@ -143,19 +143,30 @@
       x The internal fit_ slot is NULL. This can happen after serialization.
       v Refit the model to restore prediction support.
 
+# AIC() refuses a model with no intercept when the null keeps one
+
+    Code
+      AIC(fit)
+    Condition
+      Error in `AIC()`:
+      x The model has no intercept, so the null model cannot have one.
+      i The design-based AIC compares the model with a null model.
+      v Set `null_has_intercept = FALSE`, or add an intercept to the model.
+
+# BIC() refuses with surveycore_error_glm_bic_needs_maximal
+
+    Code
+      BIC(fit)
+    Condition
+      Error in `BIC()`:
+      x `BIC()` has no design-based value for a <survey_glm_fit>.
+      i The design-based BIC of Lumley and Scott (2015) compares each model with a maximal model that contains it.
+      v Use `AIC()` to compare the models, or fit them with `survey::svyglm()` and call `BIC(fit, maximal = big_fit)`.
+
 # AIC() with fit_ = NULL errors surveycore_error_predict_no_fit
 
     Code
       AIC(fit_null)
-    Condition
-      Error in `.glm_check_fit_()`:
-      x The internal fit_ slot is NULL. This can happen after serialization.
-      v Refit the model to restore prediction support.
-
-# BIC() with fit_ = NULL errors surveycore_error_predict_no_fit
-
-    Code
-      BIC(fit_null)
     Condition
       Error in `.glm_check_fit_()`:
       x The internal fit_ slot is NULL. This can happen after serialization.
