@@ -289,8 +289,19 @@ cell_golden_fixture <- function() {
 
 # Removes the stored call from a result's .meta. The call holds the caller's
 # text, not a computed value, and differs between the generator and the
-# tests. Nothing else is removed.
+# tests. Also removes the `ci` and `conf_level` fields that get_quantiles()
+# has stored in .survey_result since #458, which the fixture predates. They
+# hold the Woodruff interval that confint() returns; the fixture checks the
+# same interval through the ci_low and ci_high columns, and
+# test-analysis-methods-coef-vcov.R checks the fields. Nothing else is
+# removed.
 cell_golden_strip <- function(x) {
+  sr <- attr(x, ".survey_result", exact = TRUE)
+  if (!is.null(sr) && identical(sr$statistic, "quantile")) {
+    sr$ci <- NULL
+    sr$conf_level <- NULL
+    attr(x, ".survey_result") <- sr
+  }
   meta <- attr(x, ".meta", exact = TRUE)
   if (is.null(meta) || !("call" %in% names(meta))) {
     return(x)

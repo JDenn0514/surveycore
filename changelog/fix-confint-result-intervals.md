@@ -63,7 +63,7 @@ again here, and three are fixed in the second commit:
 
 1. `confint()` on a filtered or reordered `get_quantiles()` result gave
    another row's interval: the stored bounds were read by position. They are
-   now a matrix keyed by coefficient name. Test: "keeps each row's interval".
+   now a matrix keyed by coefficient name. Test: "keeps each row's CI".
 2. A `get_quantiles()` result saved before this change made `confint()`
    raise an error. It now returns the symmetric t interval on the SE it gave
    before, with the new warning
@@ -109,6 +109,10 @@ and `confint()` returns `NA` for it, as it did before. `get_corr()` and
 - `R/utils.R`: `.corr_fisher_interval()`
 - `plans/error-messages.md`: SCR-5 and SCR-W5
 - `man/confint.survey_result.Rd`
+- `tests/testthat/helper-cell-golden.R`: `cell_golden_strip()` drops the two
+  new quantile fields, `ci` and `conf_level`, which the golden fixture
+  predates. The fixture still checks the same interval through the
+  `ci_low` and `ci_high` columns.
 - `tests/testthat/test-analysis-methods-coef-vcov.R`: section 14, sixteen
   blocks; one snapshot
 

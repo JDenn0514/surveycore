@@ -2127,7 +2127,7 @@ test_that("confint() on get_diffs() matches confint() on svyglm() (#458)", {
   )
 })
 
-test_that("confint() on get_diffs() matches the columns at conf_level 0.9 (#458)", {
+test_that("confint() on get_diffs() matches the columns at level 0.9 (#458)", {
   fx <- make_confint_diffs_design()
   r <- get_diffs(
     fx$design,
@@ -2140,7 +2140,7 @@ test_that("confint() on get_diffs() matches the columns at conf_level 0.9 (#458)
   expect_confint_matches_columns(r, level = 0.9)
 })
 
-test_that("confint() on get_diffs() matches the columns on the marginaleffects path (#458)", {
+test_that("confint() on get_diffs() via marginaleffects matches (#458)", {
   skip_if_not_installed("marginaleffects")
   fx <- make_confint_diffs_design()
   r_cov <- get_diffs(
@@ -2226,7 +2226,7 @@ test_that("confint() on a polychoric get_corr() matches the columns (#458)", {
   expect_confint_matches_columns(r)
 })
 
-test_that("confint() on get_quantiles() returns the stored Woodruff interval (#458)", {
+test_that("confint() on get_quantiles() returns the Woodruff CI (#458)", {
   r <- get_quantiles(
     d_taylor,
     y1,
@@ -2250,7 +2250,7 @@ test_that("confint() on get_quantiles() returns the stored Woodruff interval (#4
   expect_identical(confint(r, parm = c(2L, 3L)), confint(r)[2:3, ])
 })
 
-test_that("confint() on get_quantiles() matches confint() on svyquantile() (#458)", {
+test_that("confint() on get_quantiles() matches svyquantile() (#458)", {
   skip_if_not_installed("survey")
   d <- as_survey(df_base, ids = psu, weights = wt, strata = strata)
   r <- get_quantiles(d, y1, probs = c(0.25, 0.5, 0.75), variance = "se")
@@ -2271,7 +2271,7 @@ test_that("confint() on get_quantiles() matches confint() on svyquantile() (#458
   expect_equal(unname(confint(r)), unname(confint(sv)), tolerance = 1e-6)
 })
 
-test_that("confint() on get_quantiles() defaults to the stored conf_level (#458)", {
+test_that("confint() on get_quantiles() uses the stored level (#458)", {
   r <- get_quantiles(
     d_taylor,
     y1,
@@ -2293,7 +2293,7 @@ test_that("confint() on get_quantiles() refuses another level (#458)", {
   expect_snapshot(error = TRUE, confint(r, level = 0.9))
 })
 
-test_that("confint() falls back to the SE on an old get_quantiles() result (#458)", {
+test_that("confint() on an old get_quantiles() result uses the SE (#458)", {
   r <- get_quantiles(d_taylor, y1, probs = 0.5, variance = c("se", "ci"))
   sr <- attr(r, ".survey_result")
   sr$ci <- NULL
@@ -2311,7 +2311,7 @@ test_that("confint() falls back to the SE on an old get_quantiles() result (#458
   )
 })
 
-test_that("confint() on a reordered get_quantiles() result keeps each row's interval (#458)", {
+test_that("confint() on reordered quantiles keeps each row's CI (#458)", {
   r <- get_quantiles(
     d_taylor,
     y1,
@@ -2324,7 +2324,7 @@ test_that("confint() on a reordered get_quantiles() result keeps each row's inte
   expect_confint_matches_columns(r2)
 })
 
-test_that("confint() on get_corr() at the default variance matches the columns (#458)", {
+test_that("confint() on get_corr() at default variance matches (#458)", {
   r <- get_corr(d_taylor, c(y1, y2, y3))
   expect_false("se" %in% names(r))
   expect_confint_matches_columns(r)
