@@ -1448,6 +1448,56 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 }
 
 
+# ── Weights from fpc (issue #447) ───────────────────────────────────────────
+#
+# With no weights or probs, as_survey() derives the weights from fpc when
+# fpc covers every ids stage with finite numeric values. The weight is the
+# product over stages of population size / sample size, where the sample
+# size counts the distinct units of a stage within their stratum (stage 1)
+# or parent cluster (later stages). A fraction fpc gives population size =
+# sample size / fraction, so its stage weight is 1 / fraction. This is the
+# weight survey::svydesign() derives from fpc (survey:::as.fpc() and
+# weights.survey_fpc()). survey refuses fpc on fewer stages and an infinite
+# population size; surveycore keeps weight 1 there, as before #447.
+# Used by as_survey() and update_design().
+
+# TRUE when fpc gives the weights: one finite numeric column per stage.
+#' @noRd
+.fpc_gives_weights <- function(data, ids_vars, fpc_vars) {
+  if (length(fpc_vars) < max(1L, length(ids_vars))) {
+    return(FALSE)
+  }
+  all(vapply(
+    fpc_vars,
+    function(v) is.numeric(data[[v]]) && all(is.finite(data[[v]])),
+    logical(1L)
+  ))
+}
+
+# The weights fpc gives; the caller has checked .fpc_gives_weights().
+#' @noRd
+.weights_from_fpc <- function(data, vars) {
+  fpcs <- .build_cluster_matrices(data, vars)$fpcs
+  stage_weights <- fpcs$popsize / fpcs$sampsize
+  apply(stage_weights, 1L, prod)
+}
+
+#' @noRd
+.warn_weights_from_fpc <- function() {
+  cli::cli_warn(
+    c(
+      "!" = "No weights provided.",
+      "i" = paste0(
+        "Weights derived from {.arg fpc} as population size / sample ",
+        "size at each stage, as {.fn survey::svydesign} does."
+      ),
+      "v" = "Supply {.arg weights} or {.arg probs} to set the weights."
+    ),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+}
+
+
 # ── .build_cluster_matrices() ───────────────────────────────────────────────
 #
 # Build the clusters, strata, and FPC matrices needed by the multi-stage

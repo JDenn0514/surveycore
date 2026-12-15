@@ -46,6 +46,15 @@
 #'   population size (integer, all > 1) or sampling fraction (numeric,
 #'   all in (0, 1]). Cannot contain `NA`. Cannot have more columns than
 #'   `ids` stages; fewer is allowed (later stages assume infinite population).
+#'
+#'   With no `weights` and no `probs`, and an `fpc` column for every `ids`
+#'   stage, the weights come from `fpc`: the product over stages of
+#'   population size / sample size, where the sample size is the number of
+#'   units sampled at that stage within the stratum or parent cluster. A
+#'   fraction `f` gives a stage weight of `1 / f`. This is the weight
+#'   [survey::svydesign()] derives, and the constructor warns with class
+#'   `surveycore_warning_weights_from_fpc`. With `fpc` on fewer stages than
+#'   `ids`, every weight is 1.
 #' @param nest Logical. If `TRUE`, PSU IDs are treated as nested within
 #'   strata — i.e., the same ID value in two different strata refers to two
 #'   distinct PSUs. Set `nest = TRUE` when PSU IDs are not globally unique
@@ -108,8 +117,10 @@
 #' When no `ids` or `strata` are specified, the result is a `survey_taylor`
 #' object with `NULL` ids and strata — i.e., a simple random sample (SRS).
 #' The Taylor variance machinery produces the same estimates as the classical
-#' SRS formula `(1 - f) * s^2 / n`. If `weights` and `probs` are also both
-#' omitted, uniform weights are assigned and a warning is issued.
+#' SRS formula `(1 - f) * s^2 / n`. If `weights` and `probs` are both
+#' omitted, the weights come from `fpc` (`N / n`, or `1 / f` for a fraction)
+#' when it is given, and are uniform otherwise. Either way the constructor
+#' warns.
 #'
 #' @section Known limitations:
 #' `as_survey()` does not support probability-proportional-to-size (PPS)
@@ -278,8 +289,16 @@ as_survey <- function(
   # ── Probs / weights reconciliation ─────────────────────────────────────────
 
   probs_provided <- FALSE
+  # TRUE when the weights come from fpc (issue #447). They are written after
+  # the fpc checks below, because the derivation reads the checked columns.
+  weights_from_fpc <- is.null(probs_var) &&
+    is.null(weights_var) &&
+    .fpc_gives_weights(data, ids_vars, fpc_vars)
 
-  if (!is.null(probs_var) && !is.null(weights_var)) {
+  if (weights_from_fpc) {
+    weights_var <- .SURVEYCORE_WT_COL
+    data[[weights_var]] <- rep(1, nrow(data))
+  } else if (!is.null(probs_var) && !is.null(weights_var)) {
     # Both specified. Rows with a missing weight go first (issue #413), so
     # na_weights decides them and the consistency check sees the rest.
     data <- .apply_na_weights(data, weights_var, na_weights)
@@ -423,6 +442,14 @@ as_survey <- function(
       )
     }
 
+    # The parent of each stage: the stratum at stage 1, and the stage j - 1
+    # cluster at stage j, nested in the stratum when nest = TRUE. These are
+    # the groups the variance and the fpc-derived weights read.
+    fpc_parents <- .build_cluster_matrices(
+      data,
+      list(ids = ids_vars, strata = strata_var, fpc = NULL, nest = isTRUE(nest))
+    )$strata_mat
+
     # Per-column FPC validation loop
     for (j in seq_along(fpc_vars)) {
       fpc_var_j <- fpc_vars[[j]]
@@ -475,17 +502,7 @@ as_survey <- function(
       # Stage-j-aware checks: parent cluster grouping
       if (has_above_one) {
         # Population size type: check within parent clusters
-        # For stage 1: group by strata (if present) or treat as one group
-        # For stage j>1: group by the (j-1)th ID column
-        if (j == 1L) {
-          parent_col <- if (!is.null(strata_var)) {
-            data[[strata_var]]
-          } else {
-            rep(1L, nrow(data))
-          }
-        } else {
-          parent_col <- data[[ids_vars[[j - 1L]]]]
-        }
+        parent_col <- fpc_parents[, j]
 
         # Error 90: FPC pop size < cluster count within parent
         parent_groups <- split(
@@ -527,15 +544,7 @@ as_survey <- function(
         }
       } else {
         # Fraction type: check constancy within parent clusters
-        if (j == 1L) {
-          parent_col <- if (!is.null(strata_var)) {
-            data[[strata_var]]
-          } else {
-            rep(1L, nrow(data))
-          }
-        } else {
-          parent_col <- data[[ids_vars[[j - 1L]]]]
-        }
+        parent_col <- fpc_parents[, j]
 
         parent_groups <- split(
           seq_len(nrow(data)),
@@ -567,6 +576,26 @@ as_survey <- function(
         }
       }
     }
+  }
+
+  # ── Weights from fpc (issue #447) ───────────────────────────────────────────
+  # With fpc on every stage and no weights or probs, the design is a
+  # without-replacement sample at each stage. The weight is the product over
+  # stages of population size / sample size, as survey::svydesign() derives
+  # it. A design with fpc on fewer stages, or an infinite fpc, keeps the SRS
+  # fallback above.
+
+  if (weights_from_fpc) {
+    data[[weights_var]] <- .weights_from_fpc(
+      data,
+      list(
+        ids = ids_vars,
+        strata = strata_var,
+        fpc = fpc_vars,
+        nest = isTRUE(nest)
+      )
+    )
+    .warn_weights_from_fpc()
   }
 
   # Warning 12: strata has only one unique value

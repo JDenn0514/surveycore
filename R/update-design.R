@@ -52,7 +52,10 @@
 #'   for `survey_taylor` objects.
 #' @param fpc <[`tidy-select`][tidyselect::language]> New finite population
 #'   correction column (a single column). `NULL` (default) means no change.
-#'   Only used for `survey_taylor` objects.
+#'   Only used for `survey_taylor` objects. When the design was built with no
+#'   `weights` or `probs`, a change to `ids`, `strata` or `fpc` rebuilds its
+#'   weights as [as_survey()] does: from `fpc` when `fpc` covers every stage,
+#'   and 1 otherwise. A warning says when the weights change.
 #' @param repweights <[`tidy-select`][tidyselect::language]> New replicate
 #'   weight columns (one or more). `NULL` (default) means no change. Only
 #'   used for `survey_replicate` objects. Must select the same number of
@@ -141,6 +144,46 @@ update_design <- function(
     if (!is.null(new_fpc)) {
       new_variables$fpc <- new_fpc
       changed_vars <- c(changed_vars, "fpc")
+    }
+
+    # The internal weight column holds the weights as_survey() built from the
+    # design variables: from fpc when fpc gives them, 1 otherwise (#447).
+    # A change to ids, strata or fpc rebuilds it the same way, with a warning
+    # when the values change.
+    auto_weights <- identical(new_variables$weights, .SURVEYCORE_WT_COL) &&
+      !isTRUE(new_variables$probs_provided) &&
+      any(c("ids", "strata", "fpc") %in% changed_vars)
+    if (auto_weights) {
+      fpc_gives <- .fpc_gives_weights(
+        x@data,
+        new_variables$ids,
+        new_variables$fpc
+      )
+      new_wt <- if (fpc_gives) {
+        .weights_from_fpc(x@data, new_variables)
+      } else {
+        rep(1, nrow(x@data))
+      }
+      if (!isTRUE(all.equal(new_wt, x@data[[.SURVEYCORE_WT_COL]]))) {
+        if (fpc_gives) {
+          .warn_weights_from_fpc()
+        } else {
+          cli::cli_warn(
+            c(
+              "!" = "No weights provided.",
+              "i" = paste0(
+                "{.arg fpc} no longer gives the weights, so every weight ",
+                "is 1."
+              ),
+              "v" = "Supply {.arg weights} to set the weights."
+            ),
+            class = "surveycore_warning_srs_no_weights"
+          )
+        }
+        new_data <- x@data
+        new_data[[.SURVEYCORE_WT_COL]] <- new_wt
+        x@data <- new_data
+      }
     }
 
     # Warn when weights change on a calibrated design (CAL-13)

@@ -42,7 +42,16 @@ For multi-stage designs, supply one column per stage:
 \code{fpc = c(fpc_stage1, fpc_stage2)}. Each column accepts either total
 population size (integer, all > 1) or sampling fraction (numeric,
 all in (0, 1]). Cannot contain \code{NA}. Cannot have more columns than
-\code{ids} stages; fewer is allowed (later stages assume infinite population).}
+\code{ids} stages; fewer is allowed (later stages assume infinite population).
+
+With no \code{weights} and no \code{probs}, and an \code{fpc} column for every \code{ids}
+stage, the weights come from \code{fpc}: the product over stages of
+population size / sample size, where the sample size is the number of
+units sampled at that stage within the stratum or parent cluster. A
+fraction \code{f} gives a stage weight of \code{1 / f}. This is the weight
+\code{\link[survey:svydesign]{survey::svydesign()}} derives, and the constructor warns with class
+\code{surveycore_warning_weights_from_fpc}. With \code{fpc} on fewer stages than
+\code{ids}, every weight is 1.}
 
 \item{nest}{Logical. If \code{TRUE}, PSU IDs are treated as nested within
 strata — i.e., the same ID value in two different strata refers to two
@@ -122,8 +131,10 @@ below for runnable demonstrations.
 When no \code{ids} or \code{strata} are specified, the result is a \code{survey_taylor}
 object with \code{NULL} ids and strata — i.e., a simple random sample (SRS).
 The Taylor variance machinery produces the same estimates as the classical
-SRS formula \code{(1 - f) * s^2 / n}. If \code{weights} and \code{probs} are also both
-omitted, uniform weights are assigned and a warning is issued.
+SRS formula \code{(1 - f) * s^2 / n}. If \code{weights} and \code{probs} are both
+omitted, the weights come from \code{fpc} (\code{N / n}, or \code{1 / f} for a fraction)
+when it is given, and are uniform otherwise. Either way the constructor
+warns.
 }
 
 \section{Known limitations}{

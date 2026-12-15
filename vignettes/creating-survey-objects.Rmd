@@ -120,6 +120,10 @@ FPC has a meaningful effect when the sampling rate exceeds roughly 5%
 [@cochran1977]. For large national surveys like NHANES and ANES, the sampling
 fraction is tiny and FPC can be safely omitted (`fpc = NULL`).
 
+With `fpc` and no `weights` or `probs`, `as_survey()` derives the weights from
+`fpc`: population size / sample size at each stage, as
+`survey::svydesign()` does. It warns when it does so.
+
 ### 2.4 Multi-level clustering
 
 For two-stage designs — counties then households, schools then students —

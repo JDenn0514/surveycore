@@ -1915,3 +1915,156 @@ test_that("na_weights = 'warn' matches svydesign(na_weights = 'warn')", {
   expect_equal(sc_total$ci_low, confint(sv_total)[1], tolerance = 1e-6)
   expect_equal(sc_total$ci_high, confint(sv_total)[2], tolerance = 1e-6)
 })
+
+# ---------------------------------------------------------------------------
+# Weights derived from fpc (issue #447)
+# ---------------------------------------------------------------------------
+# With fpc and no weights, survey::svydesign() derives the weight from fpc.
+# Neither side here is handed a weight: each derives its own from fpc.
+
+# A two-stage stratified frame: 3 strata of 12-30 PSUs with 4-6 sampled, and
+# 3-5 SSUs sampled out of 8-20 in each PSU, so the weights vary by PSU.
+.fpc_two_stage_frame <- function(seed) {
+  set.seed(seed)
+  n_psu <- c(4L, 5L, 6L)
+  pop_psu <- c(12L, 20L, 30L)
+  rows <- lapply(seq_along(n_psu), function(h) {
+    psu_rows <- lapply(seq_len(n_psu[[h]]), function(i) {
+      n_ssu <- sample(3:5, 1L)
+      data.frame(
+        strata = h,
+        psu = i,
+        ssu = seq_len(n_ssu),
+        fpc1 = pop_psu[[h]],
+        fpc2 = sample(8:20, 1L),
+        y = rnorm(n_ssu, mean = 10 * h),
+        g = sample(c("a", "b"), n_ssu, replace = TRUE)
+      )
+    })
+    do.call(rbind, psu_rows)
+  })
+  do.call(rbind, rows)
+}
+
+.expect_fpc_oracle <- function(sc, sv) {
+  sc_mean <- get_means(sc, y, variance = c("se", "ci"), min_cell_n = 0L)
+  sv_mean <- survey::svymean(~y, sv)
+  expect_equal(sc_mean$mean, coef(sv_mean)[["y"]], tolerance = 1e-10)
+  expect_equal(sc_mean$se, as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
+  expect_equal(sc_mean$ci_low, confint(sv_mean)[1], tolerance = 1e-6)
+  expect_equal(sc_mean$ci_high, confint(sv_mean)[2], tolerance = 1e-6)
+
+  sc_total <- get_totals(sc, y, variance = c("se", "ci"), min_cell_n = 0L)
+  sv_total <- survey::svytotal(~y, sv)
+  expect_equal(sc_total$total, coef(sv_total)[["y"]], tolerance = 1e-10)
+  expect_equal(sc_total$se, as.numeric(survey::SE(sv_total)), tolerance = 1e-8)
+  expect_equal(sc_total$ci_low, confint(sv_total)[1], tolerance = 1e-6)
+  expect_equal(sc_total$ci_high, confint(sv_total)[2], tolerance = 1e-6)
+}
+
+test_that("fpc-only SRS, population size, matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  df <- data.frame(y = c(1, 4, 2, 8, 5, 7), pop = 60L)
+  expect_warning(
+    sc <- as_survey(df, fpc = pop),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+  sv <- survey::svydesign(ids = ~1, fpc = ~pop, data = df)
+  .expect_fpc_oracle(sc, sv)
+  # The issue's figure: the total is 270, not the sample total 27
+  expect_equal(get_totals(sc, y, min_cell_n = 0L)$total, 270)
+})
+
+test_that("fpc-only SRS, fraction, matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  set.seed(447)
+  df <- data.frame(y = rnorm(40), frac = 0.2)
+  expect_warning(
+    sc <- as_survey(df, fpc = frac),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+  sv <- survey::svydesign(ids = ~1, fpc = ~frac, data = df)
+  .expect_fpc_oracle(sc, sv)
+})
+
+test_that("fpc-only stratified design matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  df <- data.frame(
+    y = c(1, 4, 2, 8, 5, 7),
+    st = rep(c("a", "b"), each = 3),
+    popst = rep(c(30L, 90L), each = 3)
+  )
+  expect_warning(
+    sc <- as_survey(df, strata = st, fpc = popst),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+  sv <- survey::svydesign(ids = ~1, strata = ~st, fpc = ~popst, data = df)
+  .expect_fpc_oracle(sc, sv)
+  # The issue's figures: mean 5.583 and total 670, not 4.5 and 27
+  expect_equal(get_means(sc, y, min_cell_n = 0L)$mean, 67 / 12)
+  expect_equal(get_totals(sc, y, min_cell_n = 0L)$total, 670)
+})
+
+test_that("fpc-only two-stage design matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  df <- .fpc_two_stage_frame(seed = 4471L)
+  expect_warning(
+    sc <- as_survey(
+      df,
+      ids = c(psu, ssu),
+      strata = strata,
+      fpc = c(fpc1, fpc2),
+      nest = TRUE
+    ),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+  sv <- survey::svydesign(
+    ids = ~ psu + ssu,
+    strata = ~strata,
+    fpc = ~ fpc1 + fpc2,
+    data = df,
+    nest = TRUE
+  )
+  expect_equal(
+    sc@data[["..surveycore_wt.."]],
+    as.numeric(weights(sv)),
+    tolerance = 1e-10
+  )
+  .expect_fpc_oracle(sc, sv)
+})
+
+test_that("fpc-only two-stage design matches svyby() by group [oracle]", {
+  skip_if_not_installed("survey")
+  df <- .fpc_two_stage_frame(seed = 4472L)
+  expect_warning(
+    sc <- as_survey(
+      df,
+      ids = c(psu, ssu),
+      strata = strata,
+      fpc = c(fpc1, fpc2),
+      nest = TRUE
+    ),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+  sv <- survey::svydesign(
+    ids = ~ psu + ssu,
+    strata = ~strata,
+    fpc = ~ fpc1 + fpc2,
+    data = df,
+    nest = TRUE
+  )
+  sc_mean <- get_means(
+    sc,
+    y,
+    group = g,
+    variance = c("se", "ci"),
+    min_cell_n = 0L
+  )
+  sv_mean <- survey::svyby(~y, ~g, sv, survey::svymean)
+  sc_mean <- sc_mean[order(sc_mean$g), ]
+  expect_identical(as.character(sc_mean$g), c("a", "b"))
+  expect_equal(sc_mean$mean, unname(coef(sv_mean)), tolerance = 1e-10)
+  expect_equal(sc_mean$se, unname(survey::SE(sv_mean)), tolerance = 1e-8)
+  expect_equal(sc_mean$ci_low, unname(confint(sv_mean)[, 1]), tolerance = 1e-6)
+  expect_equal(sc_mean$ci_high, unname(confint(sv_mean)[, 2]), tolerance = 1e-6)
+})
