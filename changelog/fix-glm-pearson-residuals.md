@@ -34,6 +34,24 @@ every design row, with 0 at the dropped rows. surveycore copies neither, so
 `residuals()` and the `summary()` dispersion use the same residual. The
 oracle tests compute the constant from the design weights and assert it.
 
+## Review pass
+
+One opus review agent compared every type with `residuals(svyglm(...))` on
+Taylor (gaussian, binomial, quasibinomial, Gamma, quasipoisson), JK1, BRR,
+two-phase (`approx`, `full`) and non-probability designs, with domains, `NA`
+rows, a 3-row domain, complete separation and a fit read back from
+`saveRDS()`. It found no defect in the change. It reported three older
+differences, not fixed here:
+
+- On a domain of a calibrated or `method = "full"` two-phase design,
+  `survey` returns every row of the subset for every type (a `NaN` Pearson
+  residual outside the domain); surveycore returns the domain rows. Measured
+  here: 204 rows against 400, equal to 0 on the 204. The roxygen now says so.
+- `survey_glm(na.action = na.exclude)` fails to build when the model has
+  `NA` rows (`.glm_score()` gets the padded working residuals).
+- `residuals(fit, type = "response")` with a factor response returns `NA`
+  with a warning. Before, it was the default.
+
 ## Changes
 
 - `residuals()` on a `survey_glm_fit`: `type` is

@@ -104,7 +104,11 @@ normalised weight. The deviance residual uses the normalised weights, as in \cod
 With \code{NA} rows in the model, \code{survey}'s Pearson residual is larger or
 smaller by one constant factor, the square root of the ratio of the mean
 weight after and before it drops those rows. surveycore does not copy that
-factor, and returns one value per row used in the fit.
+factor. surveycore returns one value per row used in the fit, for every
+type. On a domain of a calibrated design or of a \code{method = "full"}
+two-phase design, \code{survey} also returns the zero-weight rows outside the
+domain (a \code{NaN} Pearson residual), and on a calibrated design the rows
+dropped for \code{NA} (a Pearson residual of 0).
 
 \strong{Model comparison:} \link[stats:AIC]{AIC()} returns the design-based AIC of
 Lumley and Scott (2015), as \code{survey::svyglm()} does: a named vector of

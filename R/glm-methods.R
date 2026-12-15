@@ -122,6 +122,10 @@ print.survey_glm_fit <- function(x, digits = 4, ...) {
 # sqrt(mean after / mean before); on a calibrated design it also returns
 # every design row, with 0 at the dropped rows. Both come from the order of
 # two steps, and neither is reproduced here (as in .glm_dispersion()).
+# On a domain of a calibrated or a method = "full" two-phase design, survey
+# keeps the rows outside the domain at weight 0 and returns them too, with a
+# NaN Pearson residual (0 / 0). Here, as for every type, only the rows used
+# in the fit are returned.
 #
 # @param fit_ The inner stats::glm() fit.
 # @return Numeric, one value per row used in the fit, named as fit_$y.

@@ -391,6 +391,8 @@ test_that("residuals() with no type returns the deviance residuals", {
 })
 
 test_that("residuals(type = 'pearson') pads NA rows under na.exclude", {
+  # survey_glm() with na.exclude and NA rows does not build today, so the
+  # fit's na.action is set by hand to reach the stats::naresid() step.
   fit <- .fit_gaussian()
   fit@fit_$na.action <- structure(c("2" = 2L), class = "exclude")
   r <- residuals(fit, type = "pearson")

@@ -730,7 +730,11 @@ survey_glm_fit <- S7::new_class(
 #' With `NA` rows in the model, `survey`'s Pearson residual is larger or
 #' smaller by one constant factor, the square root of the ratio of the mean
 #' weight after and before it drops those rows. surveycore does not copy that
-#' factor, and returns one value per row used in the fit.
+#' factor. surveycore returns one value per row used in the fit, for every
+#' type. On a domain of a calibrated design or of a `method = "full"`
+#' two-phase design, `survey` also returns the zero-weight rows outside the
+#' domain (a `NaN` Pearson residual), and on a calibrated design the rows
+#' dropped for `NA` (a Pearson residual of 0).
 #'
 #' **Model comparison:** [AIC()][stats::AIC] returns the design-based AIC of
 #' Lumley and Scott (2015), as `survey::svyglm()` does: a named vector of
