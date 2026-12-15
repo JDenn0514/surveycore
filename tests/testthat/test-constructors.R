@@ -4332,17 +4332,17 @@ test_that("as_survey_twophase() warns when a phase-2 design column is all NA in 
   df <- data.frame(
     wt = rep(1, 10),
     ph2 = c(rep(TRUE, 5), rep(FALSE, 5)),
-    ph2_str = rep(NA_character_, 10), # all NA within phase 2 rows
+    ph2_id = rep(NA_character_, 10), # all NA within phase 2 rows
     y = 1:10,
     stringsAsFactors = FALSE
   )
   phase1 <- suppressWarnings(as_survey(df, weights = wt))
   expect_warning(
-    d2 <- as_survey_twophase(phase1, strata2 = ph2_str, subset = ph2),
+    d2 <- as_survey_twophase(phase1, ids2 = ph2_id, subset = ph2),
     class = "surveycore_warning_phase2_all_na"
   )
   expect_true(S7::S7_inherits(d2, survey_twophase))
-  expect_identical(d2@variables$phase2$strata, "ph2_str")
+  expect_identical(d2@variables$phase2$ids, "ph2_id")
 })
 
 
@@ -4707,6 +4707,139 @@ test_that("get_means() is finite with probs2 = 0 in a phase 1-only row", {
   )
   result <- get_means(d2, y1)
   expect_true(all(is.finite(c(result$mean, result$ci_low, result$ci_high))))
+})
+
+# Issue #486 (rows TP-6 to TP-8): a phase 1 design with a strata2 column `s2`
+# (a copy of `strata`) and two fpc2 columns, `N2` (population sizes) and `f2`
+# (sampling fractions). `column` is set to `value` in the first phase 2 row,
+# or in the first phase 1-only row when `in_phase2 = FALSE`.
+phase2_cols_phase1 <- function(column, value, in_phase2 = TRUE) {
+  df <- make_survey_data(
+    n = 100L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "twophase",
+    seed = 41L
+  )
+  df$s2 <- df$strata
+  df$N2 <- as.numeric(stats::ave(df$subset, df$strata, FUN = length))
+  df$f2 <- as.numeric(stats::ave(df$subset, df$strata, FUN = mean))
+  df[[column]][[which(df$subset == in_phase2)[[1L]]]] <- value
+  as_survey(df, weights = wt, strata = strata)
+}
+
+test_that("as_survey_twophase() refuses NA strata2 in phase 2 [row TP-6]", {
+  phase1 <- phase2_cols_phase1("s2", NA)
+  expect_error(
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      subset = subset,
+      method = "approx"
+    ),
+    class = "surveycore_error_strata_na"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(phase1, strata2 = s2, subset = subset, method = "approx")
+  )
+})
+
+test_that("as_survey_twophase() refuses an all-NA strata2 in phase 2", {
+  df <- make_survey_data(
+    n = 100L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "twophase",
+    seed = 41L
+  )
+  df$s2 <- NA_character_
+  phase1 <- as_survey(df, weights = wt, strata = strata)
+  expect_error(
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      subset = subset,
+      method = "approx"
+    ),
+    class = "surveycore_error_strata_na"
+  )
+})
+
+test_that("as_survey_twophase() refuses NA fpc2 in phase 2 [row TP-7]", {
+  phase1 <- phase2_cols_phase1("N2", NA)
+  expect_error(
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = N2,
+      subset = subset,
+      method = "approx"
+    ),
+    class = "surveycore_error_fpc_na"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = N2,
+      subset = subset,
+      method = "approx"
+    )
+  )
+})
+
+test_that("as_survey_twophase() refuses mixed-form fpc2 [row TP-8]", {
+  phase1 <- phase2_cols_phase1("N2", 0.5)
+  expect_error(
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = N2,
+      subset = subset,
+      method = "approx"
+    ),
+    class = "surveycore_error_fpc_ambiguous"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = N2,
+      subset = subset,
+      method = "approx"
+    )
+  )
+})
+
+test_that("as_survey_twophase() refuses one population size among fractions", {
+  phase1 <- phase2_cols_phase1("f2", 50)
+  expect_error(
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = f2,
+      subset = subset,
+      method = "approx"
+    ),
+    class = "surveycore_error_fpc_ambiguous"
+  )
+})
+
+test_that("as_survey_twophase() does not check fpc2 in phase 1-only rows", {
+  for (value in list(NA, 0.5)) {
+    phase1 <- phase2_cols_phase1("N2", value, in_phase2 = FALSE)
+    d2 <- as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = N2,
+      subset = subset,
+      method = "approx"
+    )
+    expect_identical(d2@variables$phase2$fpc, "N2")
+  }
 })
 
 

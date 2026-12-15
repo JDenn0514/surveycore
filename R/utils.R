@@ -1933,6 +1933,91 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   invisible(TRUE)
 }
 
+# ── .validate_phase2_fpc_strata() ─────────────────────────────────────────────
+#
+# Refuses the strata2 and fpc2 values that survey::twophase() refuses when it
+# builds the phase 2 design from the phase 2 rows (issue #486): NA in strata2,
+# NA in fpc2, and an fpc2 that mixes sampling fractions (< 1) and population
+# sizes (> 1), as survey::as.fpc() does. Rows outside phase 2 are not checked;
+# survey does not read them there. as_survey_twophase() and the
+# survey_twophase validator both call it.
+#' @noRd
+.validate_phase2_fpc_strata <- function(
+  phase2_vars,
+  subset_var,
+  data,
+  call = rlang::caller_env()
+) {
+  if (is.null(subset_var) || !subset_var %in% names(data)) {
+    return(invisible(TRUE))
+  }
+  in_ph2 <- data[[subset_var]] %in% TRUE
+
+  strata2_var <- phase2_vars$strata
+  if (!is.null(strata2_var) && strata2_var %in% names(data)) {
+    n_na <- sum(is.na(data[[strata2_var]][in_ph2]))
+    if (n_na > 0L) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "{.arg strata2} column {.field {strata2_var}} has {n_na} ",
+            "{.code NA} value{?s} in phase 2 rows."
+          ),
+          "i" = "Every phase 2 row needs a phase 2 stratum.",
+          "v" = paste0(
+            "Remove or replace the phase 2 rows where ",
+            "{.field {strata2_var}} is {.code NA}."
+          )
+        ),
+        class = "surveycore_error_strata_na",
+        call = call
+      )
+    }
+  }
+
+  fpc2_var <- phase2_vars$fpc
+  if (!is.null(fpc2_var) && fpc2_var %in% names(data)) {
+    fpc2 <- data[[fpc2_var]][in_ph2]
+    n_na <- sum(is.na(fpc2))
+    if (n_na > 0L) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "{.arg fpc2} column {.field {fpc2_var}} has {n_na} ",
+            "{.code NA} value{?s} in phase 2 rows."
+          ),
+          "i" = "Every phase 2 row needs a population size or a fraction.",
+          "v" = paste0(
+            "Remove or replace the phase 2 rows where ",
+            "{.field {fpc2_var}} is {.code NA}."
+          )
+        ),
+        class = "surveycore_error_fpc_na",
+        call = call
+      )
+    }
+    if (any(fpc2 > 1) && any(fpc2 < 1)) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "{.arg fpc2} column {.field {fpc2_var}} mixes values above 1 ",
+            "(population sizes) and below 1 (sampling fractions) in phase 2 ",
+            "rows."
+          ),
+          "i" = "A column holds population sizes or fractions, not both.",
+          "v" = paste0(
+            "Use population sizes in every phase 2 row, or sampling ",
+            "fractions in every phase 2 row."
+          )
+        ),
+        class = "surveycore_error_fpc_ambiguous",
+        call = call
+      )
+    }
+  }
+  invisible(TRUE)
+}
+
 # ── .with_error_call() ────────────────────────────────────────────────────────
 #
 # Evaluates `expr` and gives any error it raises the call `call`, then raises
