@@ -1284,7 +1284,7 @@ test_that("approx SE is the same for phase 1 fpc sizes or fractions", {
 # disagree, and its fraction form can give a negative phase 1 variance.
 # surveycore reads both forms as the same population, so the oracle is
 # survey's population-size form.
-test_that("unclustered phase 1 fpc fractions match survey's size form [oracle]", {
+test_that("unclustered phase 1 fpc fractions match survey sizes [oracle]", {
   skip_if_not_installed("survey")
   df <- full_oracle_data()
   n_h <- as.numeric(stats::ave(seq_len(nrow(df)), df$strata, FUN = length))
