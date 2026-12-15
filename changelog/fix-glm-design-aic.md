@@ -21,7 +21,8 @@ error that explains the design-based BIC needs a maximal model.
 
 - The result is a named vector `c(eff.p, AIC, deltabar)`, or a matrix with
   one row per model when several are passed, as `AIC.svyglm()` returns.
-- `k` and `null_has_intercept` work as in `AIC.svyglm()`.
+- `k` and `null_has_intercept` work as in `AIC.svyglm()`, with the two
+  exceptions listed below.
 - A gaussian identity fit uses `survey:::extractAIC_svylm()`: -2 log L at
   the weighted ML variance, plus `k` times the design effects of the
   coefficients and of the variance.
@@ -35,7 +36,7 @@ error that explains the design-based BIC needs a maximal model.
 - `BIC()` raises `surveycore_error_glm_bic_needs_maximal`. Its message
   names `AIC()` and `survey::svyglm()` with `BIC(fit, maximal = )`.
 
-Three differences from `AIC.svyglm()`, all on input where `survey` gives an
+Five differences from `AIC.svyglm()`, all on input where `survey` gives an
 error or a wrong value:
 
 - A model with no intercept and `null_has_intercept = TRUE` raises
@@ -46,6 +47,24 @@ error or a wrong value:
   (`eff.p = deltabar`). `survey` fails with `'a' is 0-diml`.
 - A model in `...` that is not a `survey_glm_fit` raises
   `surveycore_error_glm_aic_not_glm_fit`.
+- On a gaussian identity fit, `k` is used. `survey:::extractAIC.svyglm()`
+  does not pass `k` to `extractAIC_svylm()`, so `survey` always uses
+  `k = 2` there.
+- On an intercept-only fit of another family with
+  `null_has_intercept = FALSE`, `eff.p` counts the design effect of the
+  intercept. `survey` sets `eff.p` to 0 whenever the model has no terms.
+
+## Review pass
+
+One opus review agent compared `AIC()` with `AIC.svyglm()` for seven
+families (with an interaction and an offset), with both
+`null_has_intercept` values, on Taylor, replicate (`mse = TRUE`),
+calibrated (linear and raking) and non-probability designs, whole sample
+and a domain, with `NA` rows, an empty factor level and weights times 1000.
+All matched to 1e-13. It found no defects. It found the last two
+differences above, which are now listed. A one-row gaussian domain gives
+`NaN`, or an error from `solve()` with `null_has_intercept = FALSE`; the AIC
+has no meaning there.
 
 ## Changes
 
