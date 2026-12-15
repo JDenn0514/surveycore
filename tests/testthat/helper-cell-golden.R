@@ -293,13 +293,20 @@ cell_golden_fixture <- function() {
 # has stored in .survey_result since #458, which the fixture predates. They
 # hold the Woodruff interval that confint() returns; the fixture checks the
 # same interval through the ci_low and ci_high columns, and
-# test-analysis-methods-coef-vcov.R checks the fields. Nothing else is
-# removed.
+# test-analysis-methods-coef-vcov.R checks the fields. Also removes the
+# `estimate` and `se` fields that every result has stored since #499, for
+# the same reason: they are the estimate and se the fixture already checks,
+# unrounded and named by coefficient. Nothing else is removed.
 cell_golden_strip <- function(x) {
   sr <- attr(x, ".survey_result", exact = TRUE)
   if (!is.null(sr) && identical(sr$statistic, "quantile")) {
     sr$ci <- NULL
     sr$conf_level <- NULL
+    attr(x, ".survey_result") <- sr
+  }
+  if (!is.null(sr)) {
+    sr$estimate <- NULL
+    sr$se <- NULL
     attr(x, ".survey_result") <- sr
   }
   meta <- attr(x, ".meta", exact = TRUE)

@@ -548,6 +548,8 @@ get_freqs <- function(
   # Taylor: attach the matrix of the SE step. Replicate: v_all is NULL, so
   # .svy_rep_vcov() computes it here, as before.
   result <- .attach_joint_vcov(result, design, acc_joint, v = v_all)
+  # confint() reads the unrounded estimate and SE by name (#499).
+  result <- .store_confint_inputs(result, acc_pct, acc_se)
 
   # The .survey_result df is left at its Inf default (from
   # .make_result_tibble()), the same df the ci_low/ci_high columns use, so

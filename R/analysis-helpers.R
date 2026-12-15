@@ -1368,6 +1368,28 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 }
 
 
+# ── .store_confint_inputs() ───────────────────────────────────────────────────
+#
+# Store the unrounded estimate and SE in the result's .survey_result
+# attribute, named by names(coef(result)), for confint.survey_result() to
+# read. Call before .apply_decimals(). confint() then does not depend on
+# `decimals`, on which `variance` columns show, or on the row order of a
+# filtered result (#458, #499).
+#
+# @param result    A survey_result tibble with its .survey_result attribute.
+# @param estimate  Numeric vector of point estimates, in row order.
+# @param se        Numeric vector of standard errors, in row order.
+# @return result, with `estimate` and `se` added to its .survey_result.
+.store_confint_inputs <- function(result, estimate, se) {
+  sr <- attr(result, ".survey_result")
+  nms <- if (nrow(result) == 0L) character(0) else .build_coef_names(result, sr)
+  sr$estimate <- stats::setNames(as.numeric(estimate), nms)
+  sr$se <- stats::setNames(as.numeric(se), nms)
+  attr(result, ".survey_result") <- sr
+  result
+}
+
+
 # ── Call context and stacked Taylor SEs ──────────────────────────────────────
 #
 # TAYLOR_SE_BLOCK is the largest number of influence columns that one

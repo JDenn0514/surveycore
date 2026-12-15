@@ -566,9 +566,12 @@ SE.survey_result <- function(object, ...) {
 #'   stored no interval gets the symmetric t interval on the SE, with
 #'   `surveycore_warning_confint_no_stored_interval`.
 #'
-#' `get_corr()` and `get_quantiles()` store the values `confint()` reads by
-#' coefficient name, unrounded, so `decimals`, the `variance` columns shown,
-#' and filtering or reordering the rows do not change the interval.
+#' Each result stores the values `confint()` reads, unrounded and named by
+#' coefficient: the estimate and SE, or for `get_quantiles()` the interval.
+#' So `decimals`, the `variance` columns shown, and filtering or reordering
+#' the rows do not change the interval. A `get_covariance()` or `get_diffs()`
+#' result has no `se` column by default, and `confint()` still returns its
+#' interval.
 #'
 #' When `SE(object)[i]` is `NA`, the corresponding CI row is `c(NA, NA)`.
 #'
@@ -777,18 +780,27 @@ confint.survey_result <- function(object, parm, level = 0.95, ...) {
       dimnames = list(names(cf)[parm_idx], col_nms)
     ))
   }
+  # The unrounded estimate and SE, stored when the result was built and read
+  # by coefficient name (#458, #499), so `decimals`, the `variance` columns
+  # shown and the row order do not change the interval. A result built
+  # before they were stored, or whose names do not identify its rows, uses
+  # the estimate column and SE().
+  sel_nms <- names(cf)[parm_idx]
+  use_stored <- !is.null(sr$estimate) &&
+    !is.null(sr$se) &&
+    !anyDuplicated(names(cf)) &&
+    !anyDuplicated(names(sr$estimate)) &&
+    all(sel_nms %in% names(sr$estimate))
+  if (use_stored) {
+    est_vals <- unname(sr$estimate[sel_nms])
+    se_vals <- unname(sr$se[sel_nms])
+  } else {
+    est_vals <- unname(cf[parm_idx])
+    se_vals <- unname(suppressWarnings(SE(object))[parm_idx])
+  }
+
   if (identical(sr$statistic, "corr")) {
-    # get_corr() stores the unrounded r and SE. A result built before #458
-    # does not: use the estimate and se columns.
-    if (!is.null(sr$r) && !is.null(sr$se)) {
-      m <- match(names(cf)[parm_idx], names(sr$r))
-      r_vals <- unname(sr$r[m])
-      se_vals <- unname(sr$se[m])
-    } else {
-      r_vals <- unname(cf[parm_idx])
-      se_vals <- unname(suppressWarnings(SE(object))[parm_idx])
-    }
-    ci <- .corr_fisher_interval(r_vals, se_vals, level)
+    ci <- .corr_fisher_interval(est_vals, se_vals, level)
     return(matrix(
       c(ci$ci_low, ci$ci_high),
       nrow = length(parm_idx),
@@ -816,26 +828,11 @@ confint.survey_result <- function(object, parm, level = 0.95, ...) {
   }
 
   # ── 6. Compute CI bounds ─────────────────────────────────────────────────
-  se_vals <- suppressWarnings(SE(object))
-
-  lower <- numeric(length(parm_idx))
-  upper <- numeric(length(parm_idx))
-  row_nms <- character(length(parm_idx))
-
-  for (j in seq_along(parm_idx)) {
-    i <- parm_idx[[j]]
-    dfi <- df_vec[i]
-    t_crit <- stats::qt(1 - a, df = dfi)
-    lower[j] <- cf[i] - t_crit * se_vals[i]
-    upper[j] <- cf[i] + t_crit * se_vals[i]
-    row_nms[j] <- names(cf)[i]
-  }
-
-  mat <- matrix(
-    c(lower, upper),
+  t_crit <- stats::qt(1 - a, df = df_vec[parm_idx])
+  matrix(
+    c(est_vals - t_crit * se_vals, est_vals + t_crit * se_vals),
     nrow = length(parm_idx),
     ncol = 2L,
-    dimnames = list(row_nms, col_nms)
+    dimnames = list(sel_nms, col_nms)
   )
-  mat
 }

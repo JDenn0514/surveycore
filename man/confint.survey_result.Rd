@@ -56,9 +56,12 @@ stored no interval gets the symmetric t interval on the SE, with
 \code{surveycore_warning_confint_no_stored_interval}.
 }
 
-\code{get_corr()} and \code{get_quantiles()} store the values \code{confint()} reads by
-coefficient name, unrounded, so \code{decimals}, the \code{variance} columns shown,
-and filtering or reordering the rows do not change the interval.
+Each result stores the values \code{confint()} reads, unrounded and named by
+coefficient: the estimate and SE, or for \code{get_quantiles()} the interval.
+So \code{decimals}, the \code{variance} columns shown, and filtering or reordering
+the rows do not change the interval. A \code{get_covariance()} or \code{get_diffs()}
+result has no \code{se} column by default, and \code{confint()} still returns its
+interval.
 
 When \code{SE(object)[i]} is \code{NA}, the corresponding CI row is \code{c(NA, NA)}.
 }

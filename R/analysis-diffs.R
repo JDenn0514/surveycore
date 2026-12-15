@@ -480,6 +480,8 @@ get_diffs <- function(
 
   # ── Step 18: Apply decimals ───────────────────────────────────────────────
   result <- tibble::as_tibble(c(as.list(groups_df), col_vecs))
+  # Unrounded, for confint() (#499); Step 23 stores them.
+  estimate_raw <- col_vecs[["estimate"]]
 
   if (!is.null(decimals)) {
     has_pct <- "pct_change" %in% names(result)
@@ -620,6 +622,8 @@ get_diffs <- function(
     statistic = "diffs",
     cell_df = rep(df_val, p_diffs)
   )
+  # confint() reads the unrounded estimate and SE by name (#499).
+  result <- .store_confint_inputs(result, estimate_raw, out$se)
 
   result
 }

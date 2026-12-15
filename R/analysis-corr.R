@@ -849,11 +849,7 @@ get_corr <- function(
   # confint() builds the Fisher-z interval from these, read by name: it then
   # does not depend on which `variance` columns show, on `decimals`, or on
   # the row order of a filtered result (#458).
-  sr <- attr(result, ".survey_result")
-  nms <- names(stats::coef(result))
-  sr$r <- stats::setNames(r_vec, nms)
-  sr$se <- stats::setNames(se_vec, nms)
-  attr(result, ".survey_result") <- sr
+  result <- .store_confint_inputs(result, r_vec, se_vec)
 
   # ── Step 22: Convert var1/var2 to factors (levels in variable supply order) ─
   # Display strings determine the factor level values; supply order is

@@ -486,6 +486,8 @@ get_totals <- function(
   # Taylor: attach the matrix of the SE step. Replicate: v_all is NULL, so
   # .svy_rep_vcov() computes it here, as before.
   result <- .attach_joint_vcov(result, design, acc_joint, v = v_all)
+  # confint() reads the unrounded estimate and SE by name (#499).
+  result <- .store_confint_inputs(result, acc_total, acc_se)
 
   # ── Step 12: Apply decimals and name style ──────────────────────────────────
   if (!is.null(decimals)) {

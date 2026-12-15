@@ -326,7 +326,9 @@
 # @param variance character or NULL. Which uncertainty columns to include.
 # @param n_weighted logical(1). Include n_weighted column.
 #
-# @return Named list: list(col_vecs = list, groups_df = data.frame)
+# @return Named list: list(col_vecs = list, groups_df = data.frame,
+#   se = numeric). `se` holds every row's SE, whatever `variance` shows,
+#   for confint() (#499).
 .build_diffs_output <- function(
   result,
   design,
@@ -762,5 +764,9 @@
     groups_df <- data.frame()
   }
 
-  list(col_vecs = col_vecs, groups_df = groups_df)
+  list(
+    col_vecs = col_vecs,
+    groups_df = groups_df,
+    se = vapply(all_rows, function(r) r$se, double(1L))
+  )
 }

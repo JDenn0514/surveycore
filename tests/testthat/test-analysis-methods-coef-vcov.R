@@ -2340,8 +2340,167 @@ test_that("confint() on get_corr() ignores decimals rounding (#458)", {
 test_that("confint() on an old get_corr() result uses the se column (#458)", {
   r <- get_corr(d_taylor, c(y1, y2), variance = c("se", "ci"))
   sr <- attr(r, ".survey_result")
-  sr$r <- NULL
+  sr$estimate <- NULL
   sr$se <- NULL
   attr(r, ".survey_result") <- sr
   expect_confint_matches_columns(r)
+})
+
+# ── 15. confint() reads the unrounded estimate and SE (issue #499) ───────────
+
+# The six result types whose confint() builds an interval from the estimate
+# and the SE. Each call takes the extra arguments under test.
+confint_unrounded_calls <- function() {
+  arm_design <- make_confint_diffs_design()$design
+  list(
+    means = function(...) {
+      get_means(d_taylor, y1, group = group, min_cell_n = 0L, ...)
+    },
+    totals = function(...) {
+      get_totals(d_taylor, y1, group = group, min_cell_n = 0L, ...)
+    },
+    freqs = function(...) get_freqs(d_taylor, group, min_cell_n = 0L, ...),
+    ratios = function(...) {
+      get_ratios(d_taylor, y1, y2, group = group, min_cell_n = 0L, ...)
+    },
+    covariance = function(...) {
+      get_covariance(d_taylor, c(y1, y2, y3), min_cell_n = 0L, ...)
+    },
+    diffs = function(...) get_diffs(arm_design, y1, arm, min_cell_n = 0L, ...)
+  )
+}
+
+test_that("confint() gives the interval of the issue #499 example (#499)", {
+  df <- make_survey_data(n = 200L, n_psu = 20L, n_strata = 2L, seed = 1L)
+  d <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+  r <- get_means(d, y1)
+  r1 <- get_means(d, y1, decimals = 1)
+  expect_equal(confint(r1), confint(r), tolerance = 1e-10)
+  expect_equal(
+    unname(confint(r1)[1L, ]),
+    c(r$ci_low, r$ci_high),
+    tolerance = 1e-10
+  )
+})
+
+test_that("confint() does not change with decimals, for each type (#499)", {
+  for (nm in names(confint_unrounded_calls())) {
+    f <- confint_unrounded_calls()[[nm]]
+    plain <- f(variance = c("se", "ci"))
+    rounded <- f(variance = c("se", "ci"), decimals = 1L)
+    expect_false(isTRUE(all.equal(rounded$se, plain$se)), label = nm)
+    expect_equal(
+      confint(rounded),
+      confint(plain),
+      tolerance = 1e-10,
+      label = nm
+    )
+  }
+})
+
+test_that("confint() matches the ci columns with no se column (#499)", {
+  for (nm in names(confint_unrounded_calls())) {
+    f <- confint_unrounded_calls()[[nm]]
+    r <- f(variance = "ci")
+    expect_false("se" %in% names(r), label = nm)
+    ci <- confint(r)
+    expect_equal(
+      unname(ci[, 1L]),
+      as.vector(r$ci_low),
+      tolerance = 1e-10,
+      label = nm
+    )
+    expect_equal(
+      unname(ci[, 2L]),
+      as.vector(r$ci_high),
+      tolerance = 1e-10,
+      label = nm
+    )
+  }
+})
+
+test_that("confint() with no se column ignores decimals (#499)", {
+  for (nm in names(confint_unrounded_calls())) {
+    f <- confint_unrounded_calls()[[nm]]
+    expect_equal(
+      confint(f(variance = "ci", decimals = 0L)),
+      confint(f(variance = "ci")),
+      tolerance = 1e-10,
+      label = nm
+    )
+  }
+})
+
+test_that("confint() on get_covariance() at default variance matches (#499)", {
+  r <- get_covariance(d_taylor, c(y1, y2, y3), min_cell_n = 0L)
+  expect_false("se" %in% names(r))
+  expect_confint_matches_columns(r)
+})
+
+test_that("confint() on get_diffs() at default variance matches (#499)", {
+  fx <- make_confint_diffs_design()
+  r <- get_diffs(fx$design, y1, arm, min_cell_n = 0L)
+  expect_false("se" %in% names(r))
+  expect_confint_matches_columns(r)
+})
+
+test_that("confint() on a replicate get_means() ignores decimals (#499)", {
+  df <- make_survey_data(n = 200L, design = "replicate", seed = 1L)
+  d <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::starts_with("repwt_"),
+    type = "BRR"
+  )
+  plain <- get_means(d, y1, group = group, min_cell_n = 0L)
+  rounded <- get_means(d, y1, group = group, min_cell_n = 0L, decimals = 0L)
+  expect_equal(confint(rounded), confint(plain), tolerance = 1e-10)
+})
+
+test_that("confint() on reordered rounded rows keeps each row's CI (#499)", {
+  r <- get_means(d_taylor, y1, group = group, min_cell_n = 0L)
+  rounded <- get_means(
+    d_taylor,
+    y1,
+    group = group,
+    min_cell_n = 0L,
+    decimals = 0L
+  )
+  expect_equal(
+    confint(rounded[c(3L, 1L), ]),
+    confint(r)[c(3L, 1L), ],
+    tolerance = 1e-10
+  )
+})
+
+test_that("confint() on an old result uses the estimate and se (#499)", {
+  r <- get_means(
+    d_taylor,
+    y1,
+    group = group,
+    variance = c("se", "ci"),
+    min_cell_n = 0L
+  )
+  sr <- attr(r, ".survey_result")
+  sr$estimate <- NULL
+  sr$se <- NULL
+  attr(r, ".survey_result") <- sr
+  attr(r, ".vcov") <- NULL
+  expect_confint_matches_columns(r)
+})
+
+test_that("each t-interval result stores its estimate and se by name (#499)", {
+  for (nm in names(confint_unrounded_calls())) {
+    r <- confint_unrounded_calls()[[nm]](variance = c("se", "ci"))
+    sr <- attr(r, ".survey_result")
+    expect_identical(names(sr$estimate), names(coef(r)), label = nm)
+    expect_identical(names(sr$se), names(coef(r)), label = nm)
+    expect_equal(unname(sr$estimate), unname(coef(r)), label = nm)
+    expect_equal(
+      unname(sr$se),
+      as.vector(r$se),
+      tolerance = 1e-12,
+      label = nm
+    )
+  }
 })

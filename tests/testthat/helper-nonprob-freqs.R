@@ -85,8 +85,17 @@ nonprob_freqs_warnings <- list(
 )
 
 # Removes the stored call from a result's .meta: it holds the caller's text,
-# not a computed value.
+# not a computed value. Also removes the `estimate` and `se` fields that
+# .survey_result has held since #499, which the fixture predates: they are
+# the pct and se columns the test already checks, unrounded and named by
+# coefficient.
 nonprob_freqs_strip <- function(x) {
+  sr <- attr(x, ".survey_result", exact = TRUE)
+  if (!is.null(sr)) {
+    sr$estimate <- NULL
+    sr$se <- NULL
+    attr(x, ".survey_result") <- sr
+  }
   meta <- attr(x, ".meta", exact = TRUE)
   if (!is.null(meta)) {
     meta$call <- NULL
