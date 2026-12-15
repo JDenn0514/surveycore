@@ -1339,3 +1339,53 @@
       x 1 replicate weight column(s) are not numeric: r1.
       i Classes: <character>.
 
+# as_survey() refuses NA in ids [row CR-1]
+
+    Code
+      as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+    Condition
+      Error in `as_survey()`:
+      x `ids` column psu has 1 `NA` value.
+      i Every row needs a cluster at every sampling stage.
+      v Remove or replace the rows where psu is `NA`.
+
+# as_survey() refuses NA in strata [row CR-2]
+
+    Code
+      as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+    Condition
+      Error in `as_survey()`:
+      x `strata` column strata has 1 `NA` value.
+      i Every row needs a stratum.
+      v Remove or replace the rows where strata is `NA`.
+
+# as_survey() refuses one PSU with no strata [row CR-3]
+
+    Code
+      as_survey(df, ids = one, weights = wt)
+    Condition
+      Error in `as_survey()`:
+      x `ids` column one holds one value on every row, so the design has one primary sampling unit.
+      i A variance estimate needs at least two primary sampling units.
+      v Supply the column that names each row's cluster, or set `ids = NULL` when each row is its own unit.
+
+# as_survey() refuses a character probs column [row CR-4]
+
+    Code
+      as_survey(df, ids = psu, probs = p)
+    Condition
+      Error in `as_survey()`:
+      x `probs` column p must be numeric.
+      i Got <character>.
+      v Convert p to a numeric column.
+
+# as_survey() refuses a character fpc column [row CR-5]
+
+    Code
+      as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc)
+    Condition
+      Error in `as_survey()`:
+      x `fpc` column fpc must be numeric.
+      i Got <character>.
+      v Convert fpc to a numeric column.
+

@@ -393,6 +393,101 @@ NULL
 }
 
 
+# ── .validate_ids_strata_not_na ───────────────────────────────────────────────
+
+# Refuses a missing value in any `ids` stage column or in the `strata` column,
+# as survey::svydesign() does ("missing values in `id'", "missing values in
+# `strata'"). Issues #514 and #516. as_survey() (Layer 3) and the
+# survey_taylor validator (Layer 1) call it. A column not in `data` is left to
+# the existence checks that own that case.
+#' @noRd
+.validate_ids_strata_not_na <- function(
+  ids_vars,
+  strata_var,
+  data,
+  call = rlang::caller_env()
+) {
+  for (ids_var in ids_vars) {
+    if (!ids_var %in% names(data)) {
+      next
+    }
+    n_na <- sum(is.na(data[[ids_var]]))
+    if (n_na > 0L) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "{.arg ids} column {.field {ids_var}} has {n_na} {.code NA} ",
+            "value{?s}."
+          ),
+          "i" = "Every row needs a cluster at every sampling stage.",
+          "v" = paste0(
+            "Remove or replace the rows where {.field {ids_var}} is ",
+            "{.code NA}."
+          )
+        ),
+        class = "surveycore_error_ids_na",
+        call = call
+      )
+    }
+  }
+
+  if (!is.null(strata_var) && strata_var %in% names(data)) {
+    n_na <- sum(is.na(data[[strata_var]]))
+    if (n_na > 0L) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "{.arg strata} column {.field {strata_var}} has {n_na} ",
+            "{.code NA} value{?s}."
+          ),
+          "i" = "Every row needs a stratum.",
+          "v" = paste0(
+            "Remove or replace the rows where {.field {strata_var}} is ",
+            "{.code NA}."
+          )
+        ),
+        class = "surveycore_error_strata_na",
+        call = call
+      )
+    }
+  }
+
+  invisible(TRUE)
+}
+
+
+# ── .validate_design_col_numeric ──────────────────────────────────────────────
+
+# Refuses a design column that is not numeric, before any arithmetic reads it
+# (issue #522). `arg` is the argument that named the column, for the message.
+# as_survey() calls it for `probs` and `fpc`, with the classes
+# surveycore_error_probs_not_numeric and surveycore_error_fpc_not_numeric.
+#' @noRd
+.validate_design_col_numeric <- function(
+  vars,
+  arg,
+  class,
+  data,
+  call = rlang::caller_env()
+) {
+  for (v in vars) {
+    col <- data[[v]]
+    if (!is.numeric(col)) {
+      cli::cli_abort(
+        c(
+          "x" = "{.arg {arg}} column {.field {v}} must be numeric.",
+          "i" = "Got {.cls {class(col)}}.",
+          "v" = "Convert {.field {v}} to a numeric column."
+        ),
+        class = class,
+        call = call
+      )
+    }
+  }
+  invisible(TRUE)
+}
+
+
 # ── .validate_repweights ──────────────────────────────────────────────────────
 
 # Validates that all columns in `repweights_vars` exist in `data` and are
