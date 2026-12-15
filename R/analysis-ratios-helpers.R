@@ -137,6 +137,12 @@
   # Linearized variable: z_i = y_i - ratio * x_i  (0 outside domain)
   z_lin <- domain * (y_safe - ratio_est * x_safe)
 
+  # On a two-phase design a row with an NA in y or x leaves the design, as in
+  # survey's na.rm = TRUE; .twophase_total_cell() reads the NA (issue #485)
+  if (S7::S7_inherits(design, survey_twophase)) {
+    z_lin[is.na(y_vec) | is.na(x_vec)] <- NA
+  }
+
   design@data[[tmp_col]] <- z_lin
   cell_z <- .total_cell(
     design,

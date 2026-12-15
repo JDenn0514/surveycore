@@ -194,9 +194,11 @@
 # @param num     Numeric vector (0/1): cell membership (full length, Phase 2
 #   rows only have non-zero values).
 # @param denom   Numeric vector (0/1): group/domain membership (full length).
+# @param dropped Logical vector (full length): rows dropped as NA outcomes,
+#   or NULL for none (issue #485).
 #
 # @return Named list: pct, se, se_srs, n, n_weighted.
-.twophase_freq_cell <- function(design, num, denom) {
+.twophase_freq_cell <- function(design, num, denom, dropped = NULL) {
   data <- design@data
   ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]] # logical, full length
@@ -234,7 +236,7 @@
   influence[ph2_idx] <- cal_ph2 * (num_ph2 - p * denom_ph2) / N_d
 
   lonely.psu <- getOption("survey.lonely.psu", "remove")
-  v_raw <- .twophasevar(influence, design, lonely.psu)
+  v_raw <- .twophasevar(influence, design, lonely.psu, dropped)
   v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L, 1L] else as.numeric(v_raw)
 
   se <- sqrt(max(0, v_scalar))
@@ -361,7 +363,15 @@
 # survey_nonprob design with replicate weights.
 #
 # @return Named list: pct, se, se_srs, n, n_weighted.
-.freq_cell <- function(design, num, denom, ctx, rep_n_d, np_grp = NULL) {
+.freq_cell <- function(
+  design,
+  num,
+  denom,
+  ctx,
+  rep_n_d,
+  np_grp = NULL,
+  dropped = NULL
+) {
   if (isTRUE(ctx$taylor)) {
     .taylor_freq_cell(design, num, denom, ctx$mats)
   } else if (isTRUE(ctx$replicate)) {
@@ -370,7 +380,7 @@
     .warn_nonprob_srs_fallback()
     .calibrated_freq_cell(np_grp, num)
   } else if (S7::S7_inherits(design, survey_twophase)) {
-    .twophase_freq_cell(design, num, denom)
+    .twophase_freq_cell(design, num, denom, dropped)
   } else {
     cli::cli_abort(
       c(

@@ -21,11 +21,19 @@
 # General two-phase variance engine. Dispatches to phase 1 and optionally
 # phase 2 variance components based on method stored in design@variables$method.
 # Returns a numeric scalar.
+#
+# `dropped` marks the phase 2 rows that the analysis drops as NA outcomes
+# (full length, or NULL for none). Under "approx" and "simple" a phase 1 unit
+# or a stratum whose phase 2 rows are all dropped leaves the design, as
+# survey's na.rm = TRUE does: survey subsets the design and pads the unit with
+# a zero row and a phase 2 fraction of 1 (issue #485). Other zero-influence
+# rows, such as rows outside a domain, keep the unit in the design.
 #' @noRd
 .twophasevar <- function(
   influence,
   design,
-  lonely.psu = getOption("survey.lonely.psu", "remove")
+  lonely.psu = getOption("survey.lonely.psu", "remove"),
+  dropped = NULL
 ) {
   vars <- design@variables
   method <- vars$method
@@ -43,8 +51,11 @@
     .twophase_full_var(influence, design)
   } else {
     # Phase 1 and Phase 2 variance contributions
-    .twophase_phase1_var(influence, design, lonely.psu) +
-      .twophase_phase2_var(influence, design, subset, lonely.psu)
+    if (is.null(dropped)) {
+      dropped <- rep(FALSE, length(subset))
+    }
+    .twophase_phase1_var(influence, design, lonely.psu, dropped) +
+      .twophase_phase2_var(influence, design, subset, lonely.psu, dropped)
   }
 
   .twophase_negative_to_na(v, influence)
@@ -102,9 +113,13 @@
 #
 # A stratum with one phase 2 unit follows options(survey.lonely.psu) as
 # survey:::onestrat.phase1() does; see .twophase_lonely_phase1().
+#
+# A unit whose phase 2 rows are all `dropped` keeps its zero total and takes
+# a phase 2 fraction of 1; a stratum whose phase 2 rows are all `dropped`
+# leaves the sum (issue #485).
 # Returns a numeric scalar.
 #' @noRd
-.twophase_phase1_var <- function(influence, design, lonely.psu) {
+.twophase_phase1_var <- function(influence, design, lonely.psu, dropped) {
   data <- design@data
   ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]]
@@ -127,6 +142,11 @@
   labels <- labels[, seq_len(ncol(mats$clusters_mat)), drop = FALSE]
 
   ph2 <- which(subset)
+  usu <- .twophase_usu_dropped(
+    usu,
+    mats$clusters_mat[ph2, , drop = FALSE],
+    dropped[ph2]
+  )
   popsize <- mats$fpcs$popsize
   .twophase_phase1_stages(
     x = influence[ph2],
@@ -136,9 +156,30 @@
     popsize = if (is.null(popsize)) NULL else popsize[ph2, , drop = FALSE],
     usu = usu,
     labels = labels[ph2, , drop = FALSE],
+    dropped = dropped[ph2],
     lonely_psu = lonely.psu,
     stage = 1L
   )
+}
+
+
+# survey's usu after na.rm = TRUE: 1 for every phase 2 row of a stage j unit
+# whose phase 2 rows are all dropped. A unit is keyed by its stage 1 to j
+# labels, since lower-stage labels may repeat across parents.
+#' @noRd
+.twophase_usu_dropped <- function(usu, clusters, dropped) {
+  if (!any(dropped)) {
+    return(usu)
+  }
+  for (j in seq_len(ncol(clusters))) {
+    key <- interaction(
+      as.data.frame(clusters[, seq_len(j), drop = FALSE]),
+      drop = TRUE
+    )
+    emptied <- as.logical(stats::ave(dropped, key, FUN = all))
+    usu[emptied, j] <- 1
+  }
+  usu
 }
 
 
@@ -154,6 +195,7 @@
   popsize,
   usu,
   labels,
+  dropped,
   lonely_psu,
   stage
 ) {
@@ -165,6 +207,7 @@
     popsize = if (is.null(popsize)) NULL else popsize[, 1L],
     usu = usu[, 1L],
     labels = labels[, 1L],
+    dropped = dropped,
     lonely_psu = lonely_psu,
     stage = stage
   )
@@ -182,6 +225,7 @@
           popsize = popsize[idx, rest, drop = FALSE],
           usu = usu[idx, rest, drop = FALSE],
           labels = labels[idx, rest, drop = FALSE],
+          dropped = dropped[idx],
           lonely_psu = lonely_psu,
           stage = stage + 1L
         ) *
@@ -206,11 +250,17 @@
   popsize,
   usu,
   labels,
+  dropped,
   lonely_psu,
   stage
 ) {
+  by_stratum <- split(seq_along(x), strata)
+  kept <- vapply(by_stratum, function(idx) !all(dropped[idx]), logical(1L))
+  if (!any(kept)) {
+    return(0)
+  }
   v <- vapply(
-    split(seq_along(x), strata),
+    by_stratum[kept],
     function(idx) {
       first <- idx[[1L]]
 
@@ -329,7 +379,13 @@
 # times sqrt(1 / w1) otherwise.
 # Returns a numeric scalar (extracts [1L, 1L] from the .svy_recvar() matrix).
 #' @noRd
-.twophase_phase2_var <- function(influence, design, subset, lonely.psu) {
+.twophase_phase2_var <- function(
+  influence,
+  design,
+  subset,
+  lonely.psu,
+  dropped = rep(FALSE, length(subset))
+) {
   ph1_vars <- design@variables$phase1
   ph2_vars <- design@variables$phase2
   ph2_data <- design@data[subset, , drop = FALSE]
@@ -409,6 +465,28 @@
   }
 
   fpcs2 <- list(sampsize = sampsize2_mat, popsize = popsize2_mat)
+
+  # A phase 2 stratum whose rows are all dropped as NA outcomes leaves the
+  # design, as in survey's na.rm = TRUE (issue #485). Its rows have zero
+  # influence, so only the lonely-stratum rules see the difference.
+  emptied <- as.logical(stats::ave(
+    dropped[subset],
+    strata2_mat[, 1L],
+    FUN = all
+  ))
+  if (any(emptied)) {
+    if (all(emptied)) {
+      return(0)
+    }
+    keep <- !emptied
+    score_mat <- score_mat[keep, , drop = FALSE]
+    clusters2_mat <- clusters2_mat[keep, , drop = FALSE]
+    strata2_mat <- strata2_mat[keep, , drop = FALSE]
+    fpcs2 <- list(
+      sampsize = fpcs2$sampsize[keep, , drop = FALSE],
+      popsize = fpcs2$popsize[keep, , drop = FALSE]
+    )
+  }
 
   v <- .svy_recvar(
     score_mat,
@@ -693,6 +771,10 @@
   x_ph2 <- x_all_full[subset]
   y_ph2 <- y_all_full[subset]
 
+  # Rows with an NA in x or y leave the design as in survey's na.rm = TRUE
+  # (issue #485)
+  dropped <- if (na.rm) is.na(x_all_full) | is.na(y_all_full)
+
   # Pair mask over Phase 2 rows
   if (na.rm) {
     pair_ph2 <- dom_ph2 * as.numeric(!is.na(x_ph2) & !is.na(y_ph2))
@@ -739,15 +821,15 @@
   lonely.psu <- getOption("survey.lonely.psu", "remove")
 
   # Diagonal variances
-  var_a <- .twophasevar(infl_a, design, lonely.psu)
-  var_b <- .twophasevar(infl_b, design, lonely.psu)
-  var_c <- .twophasevar(infl_c, design, lonely.psu)
+  var_a <- .twophasevar(infl_a, design, lonely.psu, dropped)
+  var_b <- .twophasevar(infl_b, design, lonely.psu, dropped)
+  var_c <- .twophasevar(infl_c, design, lonely.psu, dropped)
 
   # Off-diagonal covariances via polarization identity:
   # Cov(T_a, T_b) = (Var(T_a + T_b) - Var(T_a) - Var(T_b)) / 2
-  var_ab <- .twophasevar(infl_a + infl_b, design, lonely.psu)
-  var_ac <- .twophasevar(infl_a + infl_c, design, lonely.psu)
-  var_bc <- .twophasevar(infl_b + infl_c, design, lonely.psu)
+  var_ab <- .twophasevar(infl_a + infl_b, design, lonely.psu, dropped)
+  var_ac <- .twophasevar(infl_a + infl_c, design, lonely.psu, dropped)
+  var_bc <- .twophasevar(infl_b + infl_c, design, lonely.psu, dropped)
 
   cov_ab <- (var_ab - var_a - var_b) / 2
   cov_ac <- (var_ac - var_a - var_c) / 2
