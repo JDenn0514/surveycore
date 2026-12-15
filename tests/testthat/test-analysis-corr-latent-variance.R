@@ -207,9 +207,10 @@ test_that(".corr_taylor_variance_latent() returns positive var_z and var_z_srs",
   expect_true(out$var_z_srs > 0)
 })
 
-test_that(".corr_taylor_variance_latent() var_z reuses HT/Hájek machinery (crosscheck)", {
-  # Construct a synthetic IF vector, feed to helper, crosscheck with a direct
-  # call to .svy_recvar() using the same cluster/strata structure.
+test_that(".corr_taylor_variance_latent() does not reweight the influence", {
+  # The numerical influence already carries w_i (#463), so var_z is the
+  # .svy_recvar() variance of the influence itself. var_z_srs takes the
+  # weight out and puts the mean weight in.
   d <- make_polychoric_taylor(n = 80L, seed = 29L)
   active <- rep(TRUE, nrow(d@data))
   w <- d@data$wt
@@ -217,19 +218,134 @@ test_that(".corr_taylor_variance_latent() var_z reuses HT/Hájek machinery (cros
   ifs <- stats::rnorm(nrow(d@data))
   out <- .corr_taylor_variance_latent(d, ifs, w, active)
 
-  # Direct crosscheck: treat IF as an influence function for a total. The
-  # HT variance of (sum w_i * IF_i) equals the HT variance of the total
-  # estimator using IF as the score.
   mats <- .build_cluster_matrices(d@data, d@variables)
-  infl_mat <- matrix(w * ifs, ncol = 1L)
-  v <- .svy_recvar(
-    infl_mat,
-    mats$clusters_mat,
-    mats$strata_mat,
-    mats$fpcs,
-    lonely.psu = "remove"
+  recvar <- function(x) {
+    .svy_recvar(
+      matrix(x, ncol = 1L),
+      mats$clusters_mat,
+      mats$strata_mat,
+      mats$fpcs,
+      lonely.psu = "remove"
+    )[[1L, 1L]]
+  }
+  expect_equal(out$var_z, recvar(ifs), tolerance = 1e-10)
+  expect_equal(out$var_z_srs, recvar(ifs * mean(w) / w), tolerance = 1e-10)
+})
+
+test_that(".corr_taylor_variance_latent() gives the Pearson Fisher-z SE", {
+  # The closed-form check of the variance step: the same relative
+  # perturbation applied to Pearson's atanh(r) must give the delta-method
+  # SE of atanh(r), se / (1 - r^2), that get_corr() computes in closed form.
+  d <- make_polychoric_taylor(n = 120L, seed = 31L)
+  w <- d@data$wt
+  y1 <- d@data$y1
+  y2 <- d@data$y2
+  zeta <- function(wv) {
+    atanh(stats::cov.wt(cbind(y1, y2), wt = wv, cor = TRUE)$cor[1L, 2L])
+  }
+  eps <- 1e-6
+  ifs <- vapply(
+    seq_along(w),
+    function(i) {
+      wp <- w
+      wp[[i]] <- wp[[i]] * (1 + eps)
+      (zeta(wp) - zeta(w)) / eps
+    },
+    numeric(1L)
   )
-  expect_equal(out$var_z, v[[1L, 1L]], tolerance = 1e-10)
+  out <- .corr_taylor_variance_latent(d, ifs, w, rep(TRUE, length(w)))
+  pearson <- get_corr(d, c(y1, y2), variance = "se")
+  expect_equal(
+    sqrt(out$var_z),
+    pearson$se[[1L]] / (1 - pearson$r[[1L]]^2),
+    tolerance = 1e-5
+  )
+})
+
+.weight_scale_frame <- function() {
+  df <- make_survey_data(n = 400L, n_psu = 40L, n_strata = 4L, seed = 1L)
+  cut3 <- function(x, p) {
+    breaks <- c(-Inf, stats::quantile(x, p), Inf)
+    factor(cut(x, breaks, labels = FALSE), ordered = TRUE)
+  }
+  df$o1 <- cut3(df$y1, c(0.3, 0.6))
+  df$o2 <- cut3(df$y2, c(0.4, 0.7))
+  df$wa <- df$wt / mean(df$wt)
+  df$wb <- df$wa * 1000
+  df
+}
+
+# sub: "whole", "domain" (y3 == 1) or "group" (group = group).
+.weight_scale_corr <- function(df, wcol, method, sub = "whole") {
+  d <- as_survey(
+    df,
+    ids = psu,
+    strata = strata,
+    weights = tidyselect::all_of(wcol),
+    nest = TRUE
+  )
+  if (sub == "domain") {
+    d <- set_domain_marker(d, "logical", df$y3 == 1L)
+  }
+  v <- c("se", "ci", "deff")
+  if (method == "polychoric" && sub == "group") {
+    get_corr(d, c(o1, o2), group = group, method = method, variance = v)
+  } else if (method == "polychoric") {
+    get_corr(d, c(o1, o2), method = method, variance = v)
+  } else if (sub == "group") {
+    get_corr(d, c(o1, y2), group = group, method = method, variance = v)
+  } else {
+    get_corr(d, c(o1, y2), method = method, variance = v)
+  }
+}
+
+test_that("get_corr() latent Taylor SE ignores a weight rescale", {
+  # survey has no polychoric function, so the check is invariance: the
+  # weights times a constant describe the same design (#463). Before the fix
+  # the SE at weights times 1000 was 1000 times larger. The residual is the
+  # finite-difference noise of the perturbation, about 1e-6 relative.
+  df <- .weight_scale_frame()
+  for (method in c("polychoric", "polyserial")) {
+    for (sub in c("whole", "domain", "group")) {
+      ra <- .weight_scale_corr(df, "wa", method, sub)
+      rb <- .weight_scale_corr(df, "wb", method, sub)
+      expect_true(all(is.finite(ra$se)))
+      for (col in c("r", "se", "ci_low", "ci_high", "deff")) {
+        expect_equal(
+          rb[[col]],
+          ra[[col]],
+          tolerance = 1e-5,
+          label = paste(method, sub, col)
+        )
+      }
+    }
+  }
+})
+
+test_that("get_corr() latent Taylor SE agrees with JKn replicates", {
+  # The cross-check (#463): JKn replicates built by survey from the same
+  # PSUs and strata estimate the same variance by another route. Measured
+  # agreement is 0.5% for polychoric and polyserial; before the fix the
+  # Taylor SE was 12 times the replicate SE on these weights (mean 11).
+  skip_if_not_installed("survey")
+  df <- .weight_scale_frame()
+  sv <- survey::svydesign(
+    ids = ~psu,
+    strata = ~strata,
+    weights = ~wt,
+    data = df,
+    nest = TRUE
+  )
+  rep <- from_svydesign(survey::as.svrepdesign(sv, type = "JKn"))
+  for (method in c("polychoric", "polyserial")) {
+    tay <- .weight_scale_corr(df, "wt", method)
+    rr <- if (method == "polychoric") {
+      get_corr(rep, c(o1, o2), method = method, variance = "se")
+    } else {
+      get_corr(rep, c(o1, y2), method = method, variance = "se")
+    }
+    expect_equal(tay$se, rr$se, tolerance = 0.02, label = method)
+  }
 })
 
 
@@ -499,7 +615,9 @@ test_that(".corr_latent_pair() respects na.rm = FALSE for pair mask", {
   d <- make_polychoric_taylor(n = 80L, seed = 12L)
   out <- suppressWarnings(
     .corr_latent_pair(
-      d, "o1", "o2",
+      d,
+      "o1",
+      "o2",
       method = "polychoric",
       na.rm = FALSE
     )
@@ -700,8 +818,16 @@ test_that(".corr_latent_pair() returns list with ten documented fields (polychor
     .corr_latent_pair(d, "o1", "o2", method = "polychoric")
   )
   expected <- c(
-    "r", "se_r", "se_srs", "n", "n_weighted",
-    "ci_low", "ci_high", "rho_z", "se_z", "method"
+    "r",
+    "se_r",
+    "se_srs",
+    "n",
+    "n_weighted",
+    "ci_low",
+    "ci_high",
+    "rho_z",
+    "se_z",
+    "method"
   )
   expect_named(out, expected)
   expect_type(out$r, "double")
