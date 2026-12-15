@@ -316,7 +316,9 @@
 # @param used_rows logical. The rows the fit used, from .glm_used_rows(fit):
 #   in-domain, phase 2 of a two-phase design, and no NA in the model. The
 #   `n` and `n_weighted` columns count these rows (#459).
-# @param wt_var character(1) or NULL. Weight column name.
+# @param wt_all numeric. The fit's weight for every row of design@data,
+#   from .get_glm_weights(). `n_weighted` sums it over the rows `n`
+#   counts (#500).
 # @param show_means logical(1). Include reference row and mean column.
 # @param use_marginaleffects logical(1). Which estimation path was used.
 # @param pval_adj character(1) or NULL. P-value adjustment method.
@@ -336,7 +338,7 @@
   group_names,
   ref_level,
   used_rows,
-  wt_var,
+  wt_all,
   show_means,
   use_marginaleffects,
   pval_adj,
@@ -384,14 +386,7 @@
         }
       }
       ref_n <- sum(ref_mask)
-      if (!is.null(wt_var)) {
-        ref_nw <- sum(
-          design@data[[wt_var]][ref_mask],
-          na.rm = TRUE
-        )
-      } else {
-        ref_nw <- as.numeric(ref_n)
-      }
+      ref_nw <- sum(wt_all[ref_mask], na.rm = TRUE)
 
       # Reference group mean
       if (suppress_mean) {
@@ -462,14 +457,7 @@
         }
       }
       lvl_n <- sum(lvl_mask)
-      if (!is.null(wt_var)) {
-        lvl_nw <- sum(
-          design@data[[wt_var]][lvl_mask],
-          na.rm = TRUE
-        )
-      } else {
-        lvl_nw <- as.numeric(lvl_n)
-      }
+      lvl_nw <- sum(wt_all[lvl_mask], na.rm = TRUE)
 
       treat_row <- list(
         level = lvl,
