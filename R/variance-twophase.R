@@ -115,12 +115,16 @@
   mats <- .build_cluster_matrices(data, ph1_vars)
   usu <- .twophase_usu(design, mats$clusters_mat, mats$strata_mat, subset)
 
-  # The stage 1 labels name a lonely stratum in the "fail" error
+  # The labels that name a lonely stratum in the "fail" error, one column per
+  # stage: the stage 1 strata, then the parent unit of each lower stage
   strata_lab <- if (!is.null(ph1_vars$strata)) {
-    data[[ph1_vars$strata]]
+    as.character(data[[ph1_vars$strata]])
   } else {
-    rep(1L, nrow(data))
+    rep("1", nrow(data))
   }
+  parent_lab <- lapply(ph1_vars$ids, function(v) as.character(data[[v]]))
+  labels <- do.call(cbind, c(list(strata_lab), parent_lab))
+  labels <- labels[, seq_len(ncol(mats$clusters_mat)), drop = FALSE]
 
   ph2 <- which(subset)
   popsize <- mats$fpcs$popsize
@@ -131,7 +135,7 @@
     n_full = mats$fpcs$sampsize[ph2, , drop = FALSE],
     popsize = if (is.null(popsize)) NULL else popsize[ph2, , drop = FALSE],
     usu = usu,
-    labels = strata_lab[ph2],
+    labels = labels[ph2, , drop = FALSE],
     lonely_psu = lonely.psu,
     stage = 1L
   )
@@ -160,7 +164,7 @@
     n_full = n_full[, 1L],
     popsize = if (is.null(popsize)) NULL else popsize[, 1L],
     usu = usu[, 1L],
-    labels = labels,
+    labels = labels[, 1L],
     lonely_psu = lonely_psu,
     stage = stage
   )
@@ -177,7 +181,7 @@
           n_full = n_full[idx, rest, drop = FALSE],
           popsize = popsize[idx, rest, drop = FALSE],
           usu = usu[idx, rest, drop = FALSE],
-          labels = strata[idx, 2L],
+          labels = labels[idx, rest, drop = FALSE],
           lonely_psu = lonely_psu,
           stage = stage + 1L
         ) *
@@ -260,8 +264,11 @@
 # Deliberately not survey's rule at stage 1. survey::twophase() takes every
 # stage's fraction from the last-stage units (issue #526). With no phase 1
 # fpc a two-stage phase 1 is the same design as its one-stage form, and
-# survey's SE then changes with the stage declaration alone; the PSU fraction
-# keeps it the same. Where phase 2 takes whole PSUs, the two fractions agree.
+# survey's phase 1 term then changes with the stage declaration alone; the
+# PSU fraction keeps it the same. The two fractions agree only where phase 2
+# takes whole PSUs, strata2 is the phase 1 strata and every PSU has the same
+# number of SSUs. Without strata2, survey counts SSUs within each PSU, so its
+# fraction is 1 for a PSU that phase 2 takes whole.
 #' @noRd
 .twophase_usu <- function(design, clusters, strata, subset) {
   strata2_var <- design@variables$phase2$strata

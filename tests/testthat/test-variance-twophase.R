@@ -1845,3 +1845,29 @@ test_that("two-stage stage 2 lonely SSUs follow survey under each option", {
     )
   }
 })
+
+test_that("a lonely SSU under fail names its PSU label at stage 2", {
+  withr::local_options(survey.lonely.psu = "fail")
+  df <- two_stage_oracle_data()
+  ph1 <- as_survey(
+    df,
+    ids = c(psu, ssu),
+    strata = strata,
+    weights = wt,
+    fpc = c(fpc, fpc2)
+  )
+  sc <- as_survey_twophase(ph1, subset = subset, method = "approx")
+  n_ssu <- tapply(df$ssu[df$subset], df$psu[df$subset], function(s) {
+    length(unique(s))
+  })
+  lonely_psu <- names(n_ssu)[n_ssu == 1L]
+  expect_length(lonely_psu, 1L)
+  err <- expect_error(
+    get_means(sc, y1, variance = "se"),
+    class = "surveycore_error_lonely_psu"
+  )
+  expect_match(
+    conditionMessage(err),
+    paste0(lonely_psu, "\".*at stage 2")
+  )
+})

@@ -30,7 +30,9 @@ by #341 (`TP341`).
 decision on #526 it is a `survey` defect: surveycore keeps the PSU phase 2
 fraction at stage 1. Its 188 first-run cells have no phase 1 fpc, and their
 surveycore SEs did not move. A two-stage phase 1 under approx now matches
-`survey` where phase 2 takes whole PSUs (`c1S`), on padded labels.
+`survey` where phase 2 takes whole PSUs within `strata2` (`c1S`), on padded
+labels. The sweep frame has 3 SSUs in every PSU; with unequal SSU counts, or
+with no `strata2`, `survey`'s fraction differs there too.
 
 **Issues filed:** #526 (`TPUSU2`, closed as not planned) and #527
 (`TPFULLREQ`, fixed). Comments on #489 (explained by #341, can close) and
@@ -135,7 +137,7 @@ A differing cell on an approx or simple shape gets two more comparisons:
 |---|---|---|---|---|---|---|
 | `TPFULLNH` | `survey` defect | recorded in PR #332 | 293 | 46 | -41% to +6% | `method = "full"`, stratified phase 1 with an fpc, unequal unit counts per stratum. `Dcheck_multi_subset()` passes a row-length `sampsize` that `Dcheck_subset()` indexes by unit, so `survey` reads the stratum count from the wrong rows. |
 | `TPSUBSET` | `survey` defect | none | 249 | 85 | -1% to +6% | Domain and group cells on approx. `survey`'s `[.twophase` marks out-of-domain rows as outside phase 2 (`x$subset[x$subset] <- i`) and cuts `prob` and `usu`, so the phase 1 term changes. surveycore equals `survey`'s whole-design form in every one of these cells. |
-| `TPUSU2` | `survey` defect | #526 | 236 | 36 | -30% to +29% | Two-stage phase 1 under approx, where phase 2 keeps some SSUs of a PSU (every `p2` but `c1S`). `survey` takes the stage 1 phase 2 fraction from the last-stage units (`cluster[, m]`), so with no fpc its SE changes with the stage declaration alone. surveycore takes the PSU fraction at stage 1 and the SSU fraction at stage 2. |
+| `TPUSU2` | `survey` defect | #526 | 236 | 36 | -30% to +29% | Two-stage phase 1 under approx, where phase 2 keeps some SSUs of a PSU (every `p2` but `c1S`). `survey` takes the stage 1 phase 2 fraction from the last-stage units (`cluster[, m]`), so with no fpc its phase 1 term changes with the stage declaration alone. surveycore takes the PSU fraction at stage 1 and the SSU fraction at stage 2. |
 | `TP341` | `survey` defect | #341 | 110 | 31 | -4% to +8% | Approx phase 1 term: `survey` pairs sorted PSU totals with row-order fractions, and takes the first row's fraction for a PSU whose fraction varies (one that spans `strata2`). |
 | `TPFRAC` | `survey` defect | #484 | 72 | 12 | -10% to +9% | Approx with a phase 1 fpc as fractions, at either stage, where phase 2 leaves out units of that stage: `survey` builds the population size from the phase 2 count. |
 | `SV2STAGE` | no reference | none | 288 | 48 | | `survey::twophase2()` stops on every two-stage phase 1 (`replacement has length zero`, `replacement diagonal has wrong length`). |
@@ -229,8 +231,11 @@ both:
 | `~psu` | 0.2743743 | 0.2757077 |
 | `~psu + ssu` | 0.2743743 | 0.2727513 |
 
-The same holds on a phase 1 of three or more stages. The sweep has no
-three-stage shape.
+The two declarations still differ, on both sides, when each SSU is one row:
+`survey`'s `samescale` rule then changes the phase 2 term. On a phase 1 of
+three or more stages with an fpc, surveycore's stage 2 term uses the SSU
+fraction where `survey` uses the last-stage fraction (0.246917 against
+0.248385 in the review of PR #532). The sweep has no three-stage shape.
 
 **`TPFULLNH`.** With equal unit counts per stratum the two agree:
 

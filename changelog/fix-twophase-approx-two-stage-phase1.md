@@ -27,8 +27,9 @@ phase 1 unit count over the fraction, at each stage.
 Each stage weights its units by their own phase 2 fraction: the stage 1 term
 uses the fraction of PSUs with a phase 2 row, and the stage 2 term the
 fraction of SSUs. `survey::twophase()` uses the SSU fraction at both stages.
-That is recorded as a `survey` defect (#526, below), so surveycore does not
-match `survey` where phase 2 keeps some SSUs of a PSU. The per-PSU fraction
+That is recorded as a `survey` defect (#526, below). surveycore matches
+`survey` directly only where phase 2 takes whole PSUs within `strata2` equal
+to the phase 1 strata, and every PSU has the same number of SSUs. The per-PSU fraction
 is still the mean over the PSU's rows (#341), not `survey`'s first row.
 
 ## Changes
@@ -105,17 +106,27 @@ Two behaviours follow `survey` and are new here:
 
 ## Where survey differs
 
-- Phase 2 keeps some SSUs of a PSU (#526, a `survey` defect): `survey` counts
-  the stage 1 phase 2 fraction in SSUs. With no phase 1 `fpc` its SE then
-  changes with the stage declaration alone. On the #526 reproduction,
+- The stage 1 phase 2 fraction (#526, a `survey` defect): `survey` counts it
+  in last-stage units. It differs from the PSU fraction wherever phase 2
+  keeps some SSUs of a PSU, wherever PSUs have different SSU counts, and
+  where phase 2 has no `strata2`: `survey` then counts SSUs within each PSU,
+  so a PSU that phase 2 takes whole gets a fraction of 1 (SE 0.130363
+  against `survey`'s 0.202890 on the review's example). With no phase 1
+  `fpc` its phase 1 term changes with the
+  stage declaration alone. On the #526 reproduction,
   `svydesign()` gives 0.2743743 for both `ids = ~psu` and `~psu + ssu`, and
   `twophase()` gives 0.2757077 and 0.2727513. surveycore gives 0.2757077 for
   both. Given the PSU fraction at stage 1, `survey`'s own stage terms give
   surveycore's SE to 10 digits on seven sweep shapes (`sweep-twophase.R
-  evidence`).
+  evidence`). The two declarations still differ, on both sides, when each
+  SSU is one row: `survey`'s `samescale` rule then changes the phase 2 term
+  (0.2902376 against 0.2757077 on the review's example, as on `develop`).
 - Fractions at either stage, where phase 2 leaves out units of that stage
   (#484). surveycore's two forms give one SE.
-- A phase 1 of three or more stages differs for the #526 reason.
+- A phase 1 of three or more stages with an `fpc`: the stage 2 term uses the
+  SSU fraction, where `survey` uses the last-stage fraction (0.246917
+  against 0.248385 on the review's example). This follows #526; no test
+  covers it.
 
 ## Two-phase shape sweep
 
@@ -133,7 +144,17 @@ unexplained; `TPUSU2` is now a `survey`-defect rule, with its evidence in
 
 ## Review
 
-REVIEW
+One review pass (opus, fresh context) found no numerical defect. On every
+two-stage shape it tried, the SE equals `survey`'s own stage terms with the
+PSU fraction at stage 1. It checked `nest = TRUE` with repeated PSU and SSU
+labels, rows, SSUs and PSUs in phase 2, `strata2` given or not, `fpc` on one
+or both stages as sizes or fractions, approx and simple, each
+`survey.lonely.psu` option at both stages, `NA` in y, domains, groups, a
+single-level group, an empty domain and `probs`. It found two claims that
+were too broad (whole PSUs, and the one-stage equality), now narrowed
+above, and a three-stage case the decision does not cover. It also found
+that a lonely SSU under `"fail"` named the PSU by an internal code; the
+error now gives the PSU's label, with a test.
 
 ## Decision
 
