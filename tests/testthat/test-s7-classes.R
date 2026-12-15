@@ -1640,6 +1640,138 @@ test_that("survey_replicate S7 validator passes when @calibration is a non-empty
 })
 
 
+# ── @calibration checks on every write (issue #491) ───────────────────────────
+# The survey_taylor and survey_replicate validators run the constructors'
+# shape check on @calibration. They skip the row-count check, because
+# surveytidy's row-removing verbs keep @calibration.
+
+# A 12-field named list shaped like the surveywts calibration provenance
+# object (JDenn0514/surveywts#156). Fields 9 and 12 are NULL, as in the
+# report.
+.provenance_like <- function() {
+  list(
+    method = "raking",
+    variables = c("sex", "region"),
+    targets = list(sex = c(a = 0.5, b = 0.5)),
+    control = list(maxit = 50L),
+    converged = TRUE,
+    iterations = 4L,
+    max_error = 1e-8,
+    trim = c(0, Inf),
+    bounds = NULL,
+    weights_before = "wt",
+    weights_after = "wt_cal",
+    call = NULL
+  )
+}
+
+test_that("survey_taylor @calibration write refuses a provenance list", {
+  d <- make_all_designs()$taylor
+  expect_error(
+    d@calibration <- .provenance_like(),
+    class = "surveycore_error_caldata_invalid_element"
+  )
+})
+
+test_that("survey_taylor @calibration write refuses a bare as_caldata()", {
+  d <- make_all_designs()$taylor
+  n <- nrow(d@data)
+  cd <- as_caldata(rep(1, n), rep(1.05, n), matrix(1, n, 1))
+  expect_error(
+    d@calibration <- cd,
+    class = "surveycore_error_calibration_not_list"
+  )
+})
+
+test_that("survey_taylor rejects a non-list written to @calibration", {
+  d <- make_all_designs()$taylor
+  expect_error(
+    d@calibration <- "caldata",
+    class = "surveycore_error_calibration_not_list"
+  )
+})
+
+test_that("survey_taylor @calibration write refuses a NULL element", {
+  d <- make_all_designs()$taylor
+  n <- nrow(d@data)
+  cd <- as_caldata(rep(1, n), rep(1.05, n), matrix(1, n, 1))
+  expect_error(
+    d@calibration <- list(cd, NULL),
+    class = "surveycore_error_caldata_invalid_element"
+  )
+})
+
+test_that("survey_taylor accepts NULL and list() written to @calibration", {
+  d <- make_all_designs()$taylor
+  n <- nrow(d@data)
+  d@calibration <- list(as_caldata(rep(1, n), rep(1.05, n), matrix(1, n, 1)))
+  d@calibration <- NULL
+  expect_null(d@calibration)
+  d@calibration <- list()
+  expect_identical(d@calibration, list())
+})
+
+test_that("a refused @calibration write leaves the stored value unchanged", {
+  d <- make_all_designs()$taylor
+  n <- nrow(d@data)
+  cd <- as_caldata(rep(1, n), rep(1.05, n), matrix(1, n, 1))
+  d@calibration <- list(cd)
+  expect_error(
+    d@calibration <- .provenance_like(),
+    class = "surveycore_error_caldata_invalid_element"
+  )
+  expect_identical(d@calibration, list(cd))
+})
+
+test_that("survey_taylor accepts a write that leaves w longer than @data", {
+  # surveytidy's subset(), distinct() and slice_*() remove rows and keep
+  # @calibration; the variance code reports the mismatch, not the write.
+  d <- make_all_designs()$taylor
+  n <- nrow(d@data)
+  cd <- as_caldata(rep(1, n), rep(1.05, n), matrix(1, n, 1))
+  d@calibration <- list(cd)
+  d@data <- d@data[seq_len(n - 10L), ]
+  expect_identical(nrow(d@data), n - 10L)
+  expect_identical(length(d@calibration[[1L]]$w), n)
+})
+
+test_that("survey_replicate @calibration write refuses a provenance list", {
+  d <- make_all_designs()$replicate
+  expect_error(
+    d@calibration <- .provenance_like(),
+    class = "surveycore_error_caldata_invalid_element"
+  )
+})
+
+test_that("survey_replicate @calibration write refuses a bare as_caldata()", {
+  d <- make_all_designs()$replicate
+  n <- nrow(d@data)
+  cd <- as_caldata(rep(1, n), rep(1.05, n), matrix(1, n, 1))
+  expect_error(
+    d@calibration <- cd,
+    class = "surveycore_error_calibration_not_list"
+  )
+})
+
+test_that("survey_replicate @calibration write accepts list(cd) and NULL", {
+  d <- make_all_designs()$replicate
+  n <- nrow(d@data)
+  cd <- as_caldata(rep(1, n), rep(1.05, n), matrix(1, n, 1))
+  d@calibration <- list(cd)
+  expect_identical(d@calibration, list(cd))
+  d@calibration <- NULL
+  expect_null(d@calibration)
+})
+
+test_that("survey_nonprob @calibration still accepts a provenance list", {
+  # Out of scope for #491: survey_nonprob stores the surveywts provenance
+  # object in @calibration by design.
+  d <- make_all_designs()$calibrated
+  d@calibration <- .provenance_like()
+  expect_identical(d@calibration, .provenance_like())
+})
+
+
 # ── survey_metadata @dataset_metadata property ────────────────────────────────
 
 test_that("survey_metadata() defaults @dataset_metadata to an empty list", {

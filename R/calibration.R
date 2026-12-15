@@ -278,17 +278,31 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
 
 # ── .validate_calibration_arg ─────────────────────────────────────────────────
 #
-# Validate the `calibration` constructor argument before the survey object is
-# built. Called from as_survey() and as_survey_replicate() immediately before
-# the S7 constructor call.
+# Validate a `calibration` value. Two callers:
+#
+# - as_survey() and as_survey_replicate() call it before the S7 constructor,
+#   with `nrow_data`, so the length of each `w` is checked too.
+# - The survey_taylor and survey_replicate class validators call it on every
+#   write, with `nrow_data = NULL` (issue #491). The length check is skipped
+#   there: surveytidy's subset(), distinct(), slice_*() and physical joins
+#   remove rows and keep @calibration, and those calls must not fail at the
+#   write. The variance code reports that mismatch with
+#   surveycore_error_caldata_projection_dimension_mismatch.
 #
 # @param calibration  The value supplied to the `calibration =` argument.
 #   Must be NULL, an empty list, or a list of valid caldata objects.
 # @param nrow_data    Integer. The number of rows in the design's data frame.
-#   Each caldata element's `w` vector must have this length.
+#   Each caldata element's `w` vector must have this length. `NULL` skips
+#   the length check.
+# @param call         The call shown in the error. The default is this
+#   function's own frame; the class validators pass `NULL`.
 # @return Invisibly TRUE on success; aborts on failure.
 # @noRd
-.validate_calibration_arg <- function(calibration, nrow_data) {
+.validate_calibration_arg <- function(
+  calibration,
+  nrow_data = NULL,
+  call = rlang::current_env()
+) {
   # Case 1: NULL is always valid (no calibration)
   if (is.null(calibration)) {
     return(invisible(TRUE))
@@ -319,7 +333,8 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
           "{.code list()}: {.code calibration = list(cd)}."
         )
       ),
-      class = "surveycore_error_calibration_not_list"
+      class = "surveycore_error_calibration_not_list",
+      call = call
     )
   }
 
@@ -333,7 +348,8 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
         ),
         "i" = "Got {.cls {class(calibration)[[1L]]}}."
       ),
-      class = "surveycore_error_calibration_not_list"
+      class = "surveycore_error_calibration_not_list",
+      call = call
     )
   }
 
@@ -343,7 +359,7 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
     is_valid <- (!is.null(cd) &&
       is.list(cd) &&
       all(c("qr", "w", "stage", "index") %in% names(cd)) &&
-      length(cd$w) == nrow_data)
+      (is.null(nrow_data) || length(cd$w) == nrow_data))
     if (!is_valid) {
       cli::cli_abort(
         c(
@@ -357,7 +373,8 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
             "{.fn as_caldata}."
           )
         ),
-        class = "surveycore_error_caldata_invalid_element"
+        class = "surveycore_error_caldata_invalid_element",
+        call = call
       )
     }
   }
