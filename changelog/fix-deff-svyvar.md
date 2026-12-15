@@ -31,7 +31,8 @@ cluster design, 400 rows):
 The new `deff` agrees with `survey` to about 1e-14 on Taylor, replicate (BRR)
 and calibrated designs, on the whole sample, a domain and groups, for means,
 totals, proportions, Taylor and calibrated ratios, and effective n. It also
-agrees on two-phase `method = "full"` means.
+agrees on two-phase `method = "full"` means and proportions on the whole
+sample, when the variable has no `NA` in phase 2.
 
 ## Decision
 
@@ -73,6 +74,11 @@ the two differ by less than n / N (NHANES: 3e-5).
   `data-raw/nonprob-freqs-golden.R` — comments record the re-recordings.
 - `plans/survey-parity.md` — the `DEFF` and `DEFFN` rows say what changed
   and what still differs.
+- `tests/testthat/_snaps/effective-n.md` — the two `method = "deff"` print
+  snapshots, re-recorded; only the `n_eff` and `deff` values moved.
+- `vignettes/surveycore-vs-survey.Rmd` — the `survey` and `srvyr` calls in
+  the uncertainty section use `deff = "replace"`, so they compare like with
+  like.
 
 ## Changes
 
@@ -103,6 +109,23 @@ not change (#448).
 - **Two-phase other than `"full"` means.** `survey`'s two-phase totals give
   0.0116 and its `approx` `deff` gives 0 on `pbc`, so neither is a usable
   reference. These cells have golden values.
+- **Two-phase domains, groups and `NA`.** `svymean()` on a two-phase design
+  takes n as every phase-2 row, also for a domain, a group, or a variable
+  with `NA` in phase 2. surveycore takes the cell's rows, as `survey` does on
+  a one-phase design. The SEs agree; `survey`'s `deff` is surveycore's times
+  n_phase2 / n_cell (2.01 against 0.99 on a `pbc` domain of 140 of 284 rows).
+  A test pins that ratio and the golden values.
 - **`survey_nonprob`.** `survey` has no such class. These cells have golden
   values. The SRS path gives the same `deff` as
   `svydesign(ids = ~1, weights = ~wt)`.
+
+## Review
+
+One review pass ran on the first two commits. It confirmed the match with
+`survey` on Taylor, BRR, JK1 (`mse = TRUE`), linear, post-stratified and
+raked calibration, the nonprob SRS path, `NA` values with `na.rm = TRUE` and
+`FALSE`, an empty domain, a one-row cell and a single-level group. It found
+two defects, both confirmed and fixed: the two `get_effective_n()` print
+snapshots were not re-recorded, and the two-phase domain, group and `NA`
+difference above was not documented. It also found the vignette comparison
+with `deff = TRUE`.

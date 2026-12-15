@@ -102,6 +102,11 @@
 #'
 #' A cell with one row has no sample variance, so its `deff` is `NA`.
 #'
+#' On a two-phase design, `survey` counts every phase-2 row in n for a
+#' domain, a group, or a variable with `NA` values. surveycore counts the
+#' cell's rows, as `survey` does on every other design. The two `deff`
+#' values then differ; the SEs agree.
+#'
 #' For a proportion, the variable is the 0/1 indicator of the level within
 #' its group, as in `survey::svymean()` on a factor.
 #'

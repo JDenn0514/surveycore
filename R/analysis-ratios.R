@@ -88,6 +88,11 @@
 #'
 #' A cell with one row has no sample variance, so its `deff` is `NA`.
 #'
+#' On a two-phase design, `survey` counts every phase-2 row in n for a
+#' domain, a group, or a variable with `NA` values. surveycore counts the
+#' cell's rows, as `survey` does on every other design. The two `deff`
+#' values then differ; the SEs agree.
+#'
 #' A ratio's SRS variance is the SRS variance of the total of the linearized
 #' variable `numerator - ratio * denominator`, divided by the squared
 #' denominator total, as in `survey::svyratio()`. On a replicate design the

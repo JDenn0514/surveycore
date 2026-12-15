@@ -556,6 +556,83 @@ test_that("two-phase full get_means() deff matches survey on pbc [oracle]", {
   expect_equal(res$deff, as.numeric(survey::deff(sv_est)), tolerance = 1e-8)
 })
 
+test_that("two-phase full deff on a domain, a group and NA counts the cell's rows", {
+  skip_if_not_installed("survival")
+  skip_if_not_installed("survey")
+  # survey's svymean.twophase2() takes n as every phase 2 row, also on a
+  # domain, a group or a variable with NA values; surveycore takes the cell's
+  # rows, as survey does on a one-phase design. The SE agrees, and survey's
+  # deff is surveycore's times n_phase2 / n_cell. Golden values recorded on
+  # the #448 commit.
+  data("pbc", package = "survival", envir = environment())
+  pbc_ph1 <- subset(pbc, !is.na(trt))
+  pbc_ph1$in_ph2 <- !is.na(pbc_ph1$chol)
+  pbc_ph1$row_id <- seq_len(nrow(pbc_ph1))
+  pbc_ph1$pi2 <- mean(pbc_ph1$in_ph2)
+  pbc_ph1$dom <- pbc_ph1$age > 50
+  n_ph2 <- sum(pbc_ph1$in_ph2)
+
+  expect_warning(
+    ph1 <- as_survey(pbc_ph1, ids = row_id),
+    class = "surveycore_warning_srs_no_weights"
+  )
+  sc <- as_survey_twophase(
+    ph1,
+    probs2 = pi2,
+    subset = in_ph2,
+    method = "full"
+  )
+  sv <- survey::twophase(
+    id = list(~row_id, ~row_id),
+    probs = list(NULL, ~pi2),
+    data = pbc_ph1,
+    subset = ~in_ph2,
+    method = "full"
+  )
+
+  dom <- get_means(
+    set_domain_marker(sc, "logical", pbc_ph1$dom),
+    chol,
+    variance = c("se", "deff")
+  )
+  sv_dom <- survey::svymean(
+    ~chol,
+    subset(sv, dom),
+    na.rm = TRUE,
+    deff = "replace"
+  )
+  expect_equal(dom$se, as.numeric(survey::SE(sv_dom)), tolerance = 1e-8)
+  expect_equal(dom$deff, 0.993171992906975, tolerance = 1e-8)
+  expect_equal(
+    dom$deff * n_ph2 / dom$n,
+    as.numeric(survey::deff(sv_dom)),
+    tolerance = 1e-8
+  )
+
+  grp <- get_means(sc, chol, group = sex, variance = c("se", "deff"))
+  expect_identical(as.character(grp$sex), c("m", "f"))
+  expect_equal(
+    grp$se,
+    c(29.8247688227363, 15.1006655490897),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    grp$deff,
+    c(0.971736626153587, 0.996299777346224),
+    tolerance = 1e-8
+  )
+
+  na <- get_means(sc, trig, variance = c("se", "deff"))
+  sv_na <- survey::svymean(~trig, sv, na.rm = TRUE, deff = "replace")
+  expect_equal(na$se, as.numeric(survey::SE(sv_na)), tolerance = 1e-8)
+  expect_equal(na$deff, 0.996769891345487, tolerance = 1e-8)
+  expect_equal(
+    na$deff * n_ph2 / na$n,
+    as.numeric(survey::deff(sv_na)),
+    tolerance = 1e-8
+  )
+})
+
 test_that("two-phase approx deff keeps its golden values", {
   # No survey reference (see the file header). Recorded on the #448 commit.
   df <- make_survey_data(

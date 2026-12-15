@@ -135,6 +135,11 @@ weights that sum to a large population the two differ by less than n / N.
 
 A cell with one row has no sample variance, so its \code{deff} is \code{NA}.
 
+On a two-phase design, \code{survey} counts every phase-2 row in n for a
+domain, a group, or a variable with \code{NA} values. surveycore counts the
+cell's rows, as \code{survey} does on every other design. The two \code{deff}
+values then differ; the SEs agree.
+
 A total's SRS variance is N^2 times the SRS variance of the mean, as in
 \code{survey::svytotal()}.
 }

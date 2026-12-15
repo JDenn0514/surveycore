@@ -155,6 +155,11 @@ weights that sum to a large population the two differ by less than n / N.
 
 A cell with one row has no sample variance, so its \code{deff} is \code{NA}.
 
+On a two-phase design, \code{survey} counts every phase-2 row in n for a
+domain, a group, or a variable with \code{NA} values. surveycore counts the
+cell's rows, as \code{survey} does on every other design. The two \code{deff}
+values then differ; the SEs agree.
+
 For a proportion, the variable is the 0/1 indicator of the level within
 its group, as in \code{survey::svymean()} on a factor.
 }
