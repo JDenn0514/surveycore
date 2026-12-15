@@ -15,7 +15,7 @@ tpo_fast_frames <- list(base = tpo_frame("base"), L2 = tpo_frame("L2"))
 # Whole sample
 # ---------------------------------------------------------------------------
 
-test_that("approx two-phase on a stratified cluster phase 1 with fpc and nested strata2 matches survey", {
+test_that("approx matches survey on a cluster phase 1 with fpc and strata2", {
   skip_if_not_installed("survey")
   sh <- tpo_shape("sclus1", fpc = "size", p2 = "rS2")
   pair <- tpo_build(sh, tpo_fast_frames)
@@ -30,7 +30,7 @@ test_that("approx two-phase on a stratified cluster phase 1 with fpc and nested 
   }
 })
 
-test_that("approx two-phase with phase 2 clusters inside phase 1 rows (ids2 = ssu) matches survey", {
+test_that("approx matches survey with phase 2 clusters in rows (ids2 = ssu)", {
   skip_if_not_installed("survey")
   sh <- tpo_shape("srs", p2 = "c2S")
   pair <- tpo_build(sh, tpo_fast_frames)
@@ -43,7 +43,7 @@ test_that("approx two-phase with phase 2 clusters inside phase 1 rows (ids2 = ss
   }
 })
 
-test_that("full two-phase with phase 2 PSUs (ids2 = psu) matches survey::twophase2()", {
+test_that("full matches survey::twophase2() with ids2 = psu", {
   skip_if_not_installed("survey")
   sh <- tpo_shape("sclus1", p2 = "c1S", method = "full")
   pair <- tpo_build(sh, tpo_fast_frames)
@@ -56,7 +56,7 @@ test_that("full two-phase with phase 2 PSUs (ids2 = psu) matches survey::twophas
   }
 })
 
-test_that("approx two-phase with one phase 2 PSU in a phase 1 stratum matches survey under lonely.psu = 'adjust'", {
+test_that("approx matches survey with a lone phase 2 PSU, lonely.psu adjust", {
   skip_if_not_installed("survey")
   withr::local_options(survey.lonely.psu = "adjust")
   sh <- tpo_shape(
@@ -79,7 +79,7 @@ test_that("approx two-phase with one phase 2 PSU in a phase 1 stratum matches su
 # Domain and group
 # ---------------------------------------------------------------------------
 
-test_that("approx two-phase group cells match survey's whole-design total of y times the group indicator", {
+test_that("approx group cells match survey's whole-design total of y * group", {
   skip_if_not_installed("survey")
   sh <- tpo_shape("sclus1", fpc = "size", p2 = "rS2")
   pair <- tpo_build(sh, tpo_fast_frames)
@@ -92,7 +92,7 @@ test_that("approx two-phase group cells match survey's whole-design total of y t
   }
 })
 
-test_that("approx two-phase domain cells match survey's whole-design total of y times the domain indicator", {
+test_that("approx domain cells match survey's whole-design total of y * dom", {
   skip_if_not_installed("survey")
   skip_if_not_installed("surveytidy")
   # srs with rows in phase 2: survey's subset() gives another SE for the

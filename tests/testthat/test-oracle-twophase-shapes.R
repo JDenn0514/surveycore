@@ -43,7 +43,7 @@ tpo_grid <- function(...) {
 # Phase 1 shapes
 # ---------------------------------------------------------------------------
 
-test_that("approx two-phase matches survey on every one-stage phase 1 with fpc none or sizes", {
+test_that("approx matches survey on one-stage phase 1, fpc none or sizes", {
   skip_if_not_installed("survey")
   shapes <- tpo_grid(
     p1 = c("srs", "strat", "clus1", "sclus1"),
@@ -53,19 +53,19 @@ test_that("approx two-phase matches survey on every one-stage phase 1 with fpc n
   expect_tpo_shapes(shapes, tpo_frames)
 })
 
-test_that("approx two-phase matches survey with a phase 1 fpc as fractions when phase 2 holds every phase 1 PSU", {
+test_that("approx matches survey with phase 1 fpc fractions, all PSUs kept", {
   skip_if_not_installed("survey")
   shapes <- tpo_grid(p1 = c("clus1", "sclus1"), fpc = "frac", p2 = "rS2")
   expect_tpo_shapes(shapes, tpo_frames)
 })
 
-test_that("approx two-phase matches survey on a two-stage phase 1 when phase 2 takes whole PSUs", {
+test_that("approx matches survey on a two-stage phase 1 with whole PSUs", {
   skip_if_not_installed("survey")
   shapes <- tpo_grid(p1 = c("clus2", "sclus2"), p2 = "c1S")
   expect_tpo_shapes(shapes, tpo_frames)
 })
 
-test_that("approx two-phase matches survey with phase 1 probs in place of weights", {
+test_that("approx matches survey with phase 1 probs in place of weights", {
   skip_if_not_installed("survey")
   shapes <- tpo_grid(
     p1 = c("sclus1", "srs"),
@@ -76,7 +76,7 @@ test_that("approx two-phase matches survey with phase 1 probs in place of weight
   expect_tpo_shapes(shapes, tpo_frames)
 })
 
-test_that("two-phase matches survey with PSU labels that repeat across strata (nest = TRUE)", {
+test_that("two-phase matches survey with nest = TRUE PSU labels", {
   skip_if_not_installed("survey")
   shapes <- rbind(
     tpo_grid(
@@ -99,7 +99,7 @@ test_that("two-phase matches survey with PSU labels that repeat across strata (n
 # Phase 2 shapes
 # ---------------------------------------------------------------------------
 
-test_that("approx two-phase matches survey on every phase 2 shape and fpc2 form", {
+test_that("approx matches survey on every phase 2 shape and fpc2 form", {
   skip_if_not_installed("survey")
   shapes <- tpo_grid(
     p1 = "sclus1",
@@ -109,7 +109,7 @@ test_that("approx two-phase matches survey on every phase 2 shape and fpc2 form"
   expect_tpo_shapes(shapes, tpo_frames)
 })
 
-test_that("approx two-phase matches survey on phase 2 shapes over an SRS and an fpc phase 1", {
+test_that("approx matches survey on phase 2 shapes over SRS and fpc phase 1", {
   skip_if_not_installed("survey")
   shapes <- rbind(
     tpo_grid(
@@ -145,7 +145,7 @@ test_that("simple two-phase matches survey, which runs it as approx", {
 # Full method
 # ---------------------------------------------------------------------------
 
-test_that("full two-phase matches survey::twophase2() on one-stage phase 1 shapes", {
+test_that("full matches survey::twophase2() on one-stage phase 1 shapes", {
   skip_if_not_installed("survey")
   shapes <- rbind(
     tpo_grid(
@@ -170,7 +170,7 @@ test_that("full two-phase matches survey::twophase2() on one-stage phase 1 shape
   expect_tpo_shapes(shapes, tpo_frames)
 })
 
-test_that("full two-phase matches survey::twophase2() on every phase 2 shape and fpc2 form", {
+test_that("full matches survey::twophase2() on every phase 2 shape and fpc2", {
   skip_if_not_installed("survey")
   shapes <- rbind(
     tpo_grid(
@@ -193,7 +193,7 @@ test_that("full two-phase matches survey::twophase2() on every phase 2 shape and
 # Lonely PSUs
 # ---------------------------------------------------------------------------
 
-test_that("two-phase matches survey with a one-PSU phase 1 stratum under each lonely.psu option", {
+test_that("one-PSU phase 1 stratum matches survey under each lonely.psu", {
   skip_if_not_installed("survey")
   opts <- c("remove", "adjust", "average", "certainty")
   shapes <- rbind(
@@ -215,7 +215,7 @@ test_that("two-phase matches survey with a one-PSU phase 1 stratum under each lo
   expect_tpo_shapes(shapes, tpo_frames)
 })
 
-test_that("two-phase matches survey with one phase 2 PSU in a phase 1 stratum under each lonely.psu option", {
+test_that("lone phase 2 PSU in a stratum matches survey, each lonely.psu", {
   skip_if_not_installed("survey")
   shapes <- tpo_grid(
     p1 = "sclus1",
@@ -227,7 +227,7 @@ test_that("two-phase matches survey with one phase 2 PSU in a phase 1 stratum un
   expect_tpo_shapes(shapes, tpo_frames)
 })
 
-test_that("two-phase matches survey with a one-row phase 2 stratum under each lonely.psu option", {
+test_that("one-row phase 2 stratum matches survey under each lonely.psu", {
   skip_if_not_installed("survey")
   shapes <- tpo_grid(
     p1 = "sclus1",
@@ -266,7 +266,7 @@ tpo_subset_shapes <- rbind(
   )
 )
 
-test_that("two-phase domain cells match survey's whole-design total of y times the domain indicator", {
+test_that("domain cells match survey's whole-design total of y * domain", {
   skip_if_not_installed("survey")
   skip_if_not_installed("surveytidy")
   for (i in seq_len(nrow(tpo_subset_shapes))) {
@@ -283,7 +283,7 @@ test_that("two-phase domain cells match survey's whole-design total of y times t
   }
 })
 
-test_that("two-phase group cells match survey's whole-design total of y times the group indicator", {
+test_that("group cells match survey's whole-design total of y * group", {
   skip_if_not_installed("survey")
   for (i in seq_len(nrow(tpo_subset_shapes))) {
     sh <- tpo_subset_shapes[i, , drop = FALSE]
@@ -299,7 +299,7 @@ test_that("two-phase group cells match survey's whole-design total of y times th
   }
 })
 
-test_that("full two-phase domain cells match svymean() and svytotal() on survey's subset()", {
+test_that("full domain cells match svymean() and svytotal() on subset()", {
   skip_if_not_installed("survey")
   skip_if_not_installed("surveytidy")
   shapes <- tpo_grid(
@@ -446,7 +446,7 @@ test_that("get_variance() on two-phase designs matches svyvar()", {
   }
 })
 
-test_that("survey_glm() on two-phase designs matches svyglm() coefficients and SEs", {
+test_that("survey_glm() on two-phase matches svyglm() coefficients and SEs", {
   skip_if_not_installed("survey")
   for (i in seq_len(nrow(tpo_fn_shapes))) {
     sh <- tpo_fn_shapes[i, , drop = FALSE]

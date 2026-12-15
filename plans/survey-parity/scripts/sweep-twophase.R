@@ -69,29 +69,29 @@ sweep_derive <- function(df) {
   st <- df$strata
   nunique <- function(p) length(unique(p))
   n_h <- ave(as.numeric(factor(df$psu)), st, FUN = nunique)
-  N_h <- c(
+  n_pop_h <- c(
     stratum_1 = 60,
     stratum_2 = 50,
     stratum_3 = 70,
     stratum_4 = 45,
     stratum_5 = 12
   )[st]
-  df$fpc_sclus_size <- unname(N_h)
-  df$fpc_sclus_frac <- unname(n_h / N_h)
+  df$fpc_sclus_size <- unname(n_pop_h)
+  df$fpc_sclus_frac <- unname(n_h / n_pop_h)
   df$fpc_clus_size <- 300
   df$fpc_clus_frac <- length(unique(df$psu)) / 300
   df$fpc_srs_size <- 4000
   df$fpc_srs_frac <- n / 4000
   rows_h <- ave(rep(1, n), st, FUN = length)
-  N_rows <- c(
+  n_pop_rows <- c(
     stratum_1 = 900,
     stratum_2 = 800,
     stratum_3 = 1000,
     stratum_4 = 700,
     stratum_5 = 200
   )[st]
-  df$fpc_str_size <- unname(N_rows)
-  df$fpc_str_frac <- unname(rows_h / N_rows)
+  df$fpc_str_size <- unname(n_pop_rows)
+  df$fpc_str_frac <- unname(rows_h / n_pop_rows)
   num <- as.integer(sub("psu_", "", df$psu))
   m_i <- ave(as.numeric(factor(df$ssu)), df$psu, FUN = nunique)
   df$ssu_size <- 5 + num %% 4
@@ -202,7 +202,10 @@ shape_row <- function(
 
 sweep_shapes <- function() {
   out <- list()
-  add <- function(...) out[[length(out) + 1L]] <<- shape_row(...)
+  env <- environment()
+  add <- function(...) {
+    assign("out", c(out, list(shape_row(...))), envir = env)
+  }
   one_stage <- c("srs", "strat", "clus1", "sclus1")
   fpc1 <- c("none", "size", "frac")
   fpc12 <- c(fpc1, "s12size", "s12frac")
@@ -306,11 +309,11 @@ sweep_pair <- function(sh, frames) {
   unit2 <- if (is.null(k$ids2)) as.character(seq_len(n)) else df[[k$ids2]]
   st2 <- if (is.null(k$strata2)) rep("1", n) else as.character(df[[k$strata2]])
   nunique <- function(u) length(unique(u))
-  N2 <- tapply(unit2, st2, nunique)[st2]
+  n2_pop <- tapply(unit2, st2, nunique)[st2]
   n2 <- tapply(unit2[df$subset], st2[df$subset], nunique)[st2]
-  df$fpc2_size <- as.numeric(N2)
-  df$fpc2_frac <- as.numeric(n2 / N2)
-  df$probs2_ <- as.numeric(n2 / N2)
+  df$fpc2_size <- as.numeric(n2_pop)
+  df$fpc2_frac <- as.numeric(n2 / n2_pop)
+  df$probs2_ <- as.numeric(n2 / n2_pop)
 
   psu <- if (isTRUE(sh$nest)) "psu_rep" else "psu"
   two_stage <- sh$p1 %in% c("clus2", "sclus2")
@@ -995,7 +998,10 @@ sweep_evidence <- function() {
       nPSUfull = pr$sv$phase1$full$fpc$sampsize[pr$sv$subset, , drop = FALSE]
     )
     cat(sprintf(
-      "  %-52s phase 1: sc %.8g sv %.8g sv with PSU fractions %.8g | phase 2: sc %.8g sv %.8g\n",
+      paste0(
+        "  %-52s phase 1: sc %.8g sv %.8g sv with PSU fractions %.8g",
+        " | phase 2: sc %.8g sv %.8g\n"
+      ),
       id,
       v1,
       ph$phase1,

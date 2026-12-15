@@ -71,29 +71,29 @@ tpo_derive <- function(df) {
   st <- df$strata
   nunique <- function(p) length(unique(p))
   n_h <- stats::ave(as.numeric(factor(df$psu)), st, FUN = nunique)
-  N_h <- c(
+  n_pop_h <- c(
     stratum_1 = 60,
     stratum_2 = 50,
     stratum_3 = 70,
     stratum_4 = 45,
     stratum_5 = 12
   )[st]
-  df$fpc_sclus_size <- unname(N_h)
-  df$fpc_sclus_frac <- unname(n_h / N_h)
+  df$fpc_sclus_size <- unname(n_pop_h)
+  df$fpc_sclus_frac <- unname(n_h / n_pop_h)
   df$fpc_clus_size <- 300
   df$fpc_clus_frac <- length(unique(df$psu)) / 300
   df$fpc_srs_size <- 4000
   df$fpc_srs_frac <- n / 4000
   rows_h <- stats::ave(rep(1, n), st, FUN = length)
-  N_rows <- c(
+  n_pop_rows <- c(
     stratum_1 = 900,
     stratum_2 = 800,
     stratum_3 = 1000,
     stratum_4 = 700,
     stratum_5 = 200
   )[st]
-  df$fpc_str_size <- unname(N_rows)
-  df$fpc_str_frac <- unname(rows_h / N_rows)
+  df$fpc_str_size <- unname(n_pop_rows)
+  df$fpc_str_frac <- unname(rows_h / n_pop_rows)
   num <- as.integer(sub("psu_", "", df$psu))
   m_i <- stats::ave(as.numeric(factor(df$ssu)), df$psu, FUN = nunique)
   df$ssu_size <- 5 + num %% 4
@@ -132,7 +132,7 @@ tpo_frame <- function(kind = "base", base = tpo_base_frame()) {
   tpo_derive(df)
 }
 
-TPO_P2 <- list(
+tpo_p2 <- list(
   r0 = list(sub = "sub_rows", ids2 = NULL, strata2 = NULL),
   rS1 = list(sub = "sub_rows", ids2 = NULL, strata2 = "strata"),
   rS2 = list(sub = "sub_rows", ids2 = NULL, strata2 = "s2"),
@@ -144,7 +144,7 @@ TPO_P2 <- list(
   c1S1 = list(sub = "sub_psu", ids2 = "psu", strata2 = "strata")
 )
 
-TPO_FPC_BASE <- c(
+tpo_fpc_base <- c(
   srs = "fpc_srs",
   strat = "fpc_str",
   clus1 = "fpc_clus",
@@ -154,7 +154,7 @@ TPO_FPC_BASE <- c(
 )
 
 # One shape as a one-row data frame. p1: srs, strat, clus1, sclus1, clus2,
-# sclus2. fpc: none, size or frac (stage 1). p2: a TPO_P2 name. fpc2: none,
+# sclus2. fpc: none, size or frac (stage 1). p2: a tpo_p2 name. fpc2: none,
 # size, frac or probs2.
 tpo_shape <- function(
   p1,
@@ -208,17 +208,17 @@ tpo_warns_no_fpc <- function(sh) {
 # phase 1 takes probs = 1 / weight there. survey's twophase() has no `nest`,
 # so a nested shape gives survey the unique PSU column, the same design.
 tpo_pair <- function(sh, df) {
-  k <- TPO_P2[[sh$p2]]
+  k <- tpo_p2[[sh$p2]]
   df$subset <- df[[k$sub]]
   n <- nrow(df)
   unit2 <- if (is.null(k$ids2)) as.character(seq_len(n)) else df[[k$ids2]]
   st2 <- if (is.null(k$strata2)) rep("1", n) else as.character(df[[k$strata2]])
   nunique <- function(u) length(unique(u))
-  N2 <- tapply(unit2, st2, nunique)[st2]
+  n2_pop <- tapply(unit2, st2, nunique)[st2]
   n2 <- tapply(unit2[df$subset], st2[df$subset], nunique)[st2]
-  df$fpc2_size <- as.numeric(N2)
-  df$fpc2_frac <- as.numeric(n2 / N2)
-  df$probs2_ <- as.numeric(n2 / N2)
+  df$fpc2_size <- as.numeric(n2_pop)
+  df$fpc2_frac <- as.numeric(n2 / n2_pop)
+  df$probs2_ <- as.numeric(n2 / n2_pop)
 
   two_stage <- sh$p1 %in% c("clus2", "sclus2")
   clustered <- sh$p1 %in% c("clus1", "sclus1", "clus2", "sclus2")
@@ -226,7 +226,7 @@ tpo_pair <- function(sh, df) {
   fpc_col <- if (sh$fpc == "none") {
     NULL
   } else {
-    paste0(TPO_FPC_BASE[[sh$p1]], "_", sh$fpc)
+    paste0(tpo_fpc_base[[sh$p1]], "_", sh$fpc)
   }
   psu <- if (isTRUE(sh$nest)) "psu_rep" else "psu"
   ids1 <- if (!clustered) {
