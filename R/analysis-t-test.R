@@ -81,7 +81,9 @@
 #'   `estimate`, `mean_a`, `mean_b`, `n_a`, `n_b`, `se` (optional),
 #'   `ci_low` (optional), `ci_high` (optional), `t_stat`, `df`,
 #'   `p_value`, `stars`. Use [meta()] to access design type, conf_level,
-#'   and variable metadata.
+#'   and variable metadata. `n_a` and `n_b` count the rows the model
+#'   uses: rows in the domain, in phase 2 of a two-phase design, and with
+#'   `x` and `by` observed.
 #'
 #' @examples
 #' gss_sub <- gss_2024[gss_2024$sex %in% c(1L, 2L) & !is.na(gss_2024$age), ]
@@ -216,7 +218,9 @@ get_t_test <- function(
   group_vars <- .resolve_groups(design, group_quo)
 
   # Step 8: Build group strata
-  domain_mask_full <- .apply_domain(design)
+  # The rows survey_glm() can fit: the domain, and only the phase-2 rows of a
+  # two-phase design. The cell checks and n_a / n_b count these rows (#460).
+  domain_mask_full <- .glm_fit_domain(design)
   if (length(group_vars) == 0L) {
     combos <- data.frame(row.names = 1L)
   } else {
@@ -660,7 +664,8 @@ print.survey_t_test <- function(x, ...) {
 #'   `estimate`, `mean_a`, `mean_b`, `n_a`, `n_b`, `se` (optional),
 #'   `ci_low` (optional), `ci_high` (optional), `t_stat`, `df`,
 #'   `p_value` (adjusted), `stars`. Use [meta()] to access the
-#'   adjustment method and other metadata.
+#'   adjustment method and other metadata. `n_a` and `n_b` count the rows
+#'   the model uses, as in [get_t_test()].
 #'
 #' @examples
 #' gss_sub <- gss_2024[gss_2024$sex %in% c(1L, 2L) & !is.na(gss_2024$age), ]

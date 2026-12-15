@@ -92,7 +92,9 @@ Columns: group columns (when active), \code{level_a}, \code{level_b},
 \code{estimate}, \code{mean_a}, \code{mean_b}, \code{n_a}, \code{n_b}, \code{se} (optional),
 \code{ci_low} (optional), \code{ci_high} (optional), \code{t_stat}, \code{df},
 \code{p_value}, \code{stars}. Use \code{\link[=meta]{meta()}} to access design type, conf_level,
-and variable metadata.
+and variable metadata. \code{n_a} and \code{n_b} count the rows the model
+uses: rows in the domain, in phase 2 of a two-phase design, and with
+\code{x} and \code{by} observed.
 }
 \description{
 Compares the weighted means of two groups using a design-based t-test.
