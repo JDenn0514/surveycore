@@ -134,6 +134,7 @@
       Error in `surveycore:::.apply_caldata_projection()`:
       x Calibration projection dimension mismatch.
       i Linearization vector has 10 rows; caldata `w` has length 5.
+      v Use `surveytidy::filter()` for a domain, or set `design@calibration <- NULL` after removing rows.
 
 # .apply_caldata_projection() errors on NULL element in caldata list [direct, B-5]
 

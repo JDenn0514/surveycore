@@ -426,6 +426,10 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
           "i" = paste0(
             "Linearization vector has {nrow(u)} rows; ",
             "caldata {.code w} has length {length(cd$w)}."
+          ),
+          "v" = paste0(
+            "Use {.fn surveytidy::filter} for a domain, or set ",
+            "{.code design@calibration <- NULL} after removing rows."
           )
         ),
         class = "surveycore_error_caldata_projection_dimension_mismatch"
