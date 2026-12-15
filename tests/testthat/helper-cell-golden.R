@@ -480,6 +480,11 @@ expect_groups_match_domain <- function(
   "lonely_adjust",
   "lonely_average",
   "lonely_certainty",
+  # Issue #449 projected the variance and covariance influence on the
+  # calibration variables. The fixture entries variance/cal,
+  # variance/cal_dom, covariance/cal and covariance/cal_dom were re-recorded
+  # on that commit: se, var, cv, moe, deff and the interval columns moved,
+  # and the estimate, n and n_weighted columns did not.
   "cal",
   "rep",
   "np_rep",

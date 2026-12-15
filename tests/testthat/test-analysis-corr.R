@@ -1984,3 +1984,75 @@ test_that("get_corr() nonprob full-sample SE matches survey", {
   expect_equal(sc_est$se[[1L]], o$se, tolerance = 1e-8)
   expect_equal(sc_est$se[[1L]], 0.10683270762, tolerance = 1e-8)
 })
+
+# ---------------------------------------------------------------------------
+# Oracle — calibrated Taylor designs (issue #449)
+#
+# The oracle is .corr_oracle() on the calibrate() or postStratify() design:
+# svyvar() projects each element's influence on the calibration variables,
+# and so does get_corr().
+# ---------------------------------------------------------------------------
+
+# survey::calibrate(calfun = "raking") needs MASS, which CI may lack, so
+# raking runs in its own block; the other two run here.
+.cal_corr_oracle <- function(kinds) {
+  df <- make_calibrated_frame()
+  for (kind in kinds) {
+    subs <- calibrated_subsets(make_calibrated_pair(df, kind))
+    for (nm in names(subs)) {
+      s <- subs[[nm]]
+      sc_est <- calibrated_result(
+        s,
+        get_corr,
+        c(y1, y2),
+        variance = c("se", "ci")
+      )
+      o <- .corr_oracle(s$sv)
+      lbl <- paste0(kind, ", ", nm)
+      expect_equal(
+        sc_est$r[[1L]],
+        o$r,
+        tolerance = 1e-10,
+        label = paste("r,", lbl)
+      )
+      expect_equal(
+        sc_est$se[[1L]],
+        o$se,
+        tolerance = 1e-8,
+        label = paste("se,", lbl)
+      )
+      expect_equal(
+        sc_est$ci_low[[1L]],
+        o$ci_low,
+        tolerance = 1e-6,
+        label = paste("ci_low,", lbl)
+      )
+      expect_equal(
+        sc_est$ci_high[[1L]],
+        o$ci_high,
+        tolerance = 1e-6,
+        label = paste("ci_high,", lbl)
+      )
+    }
+  }
+}
+
+test_that("get_corr() calibrated Pearson SE matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  .cal_corr_oracle(c("linear", "poststrat"))
+})
+
+test_that("get_corr() raked Pearson SE matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  skip_if_not_installed("MASS")
+  .cal_corr_oracle("raking")
+})
+
+test_that("get_corr() calibrated na.rm = FALSE with an NA returns NA", {
+  df <- make_calibrated_frame()
+  df$y1[c(3L, 50L)] <- NA
+  sc <- make_calibrated_pair(df, "linear")$sc
+  result <- get_corr(sc, c(y1, y2), variance = "se", na.rm = FALSE)
+  expect_identical(result$r[[1L]], NA_real_)
+  expect_identical(result$se[[1L]], NA_real_)
+})

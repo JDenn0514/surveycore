@@ -160,6 +160,7 @@
   # Influence function of the weighted mean of the score:
   #   u_i = w_i * a_i * (score_i - v_hat) / W   (out-of-domain rows = 0)
   u <- w * active_num * (score - v_hat) / W
+  u <- .project_finite_influence(matrix(u, ncol = 1L), design)[, 1L]
 
   # SRS-equivalent SE for design effect: treat the score as an ordinary
   # variable under SRS sampling of size n_d.

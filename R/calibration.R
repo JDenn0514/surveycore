@@ -459,6 +459,25 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
 }
 
 
+# ── .project_finite_influence ─────────────────────────────────────────────────
+#
+# Project a variance-of-a-variance influence matrix on the calibration
+# variables, as survey::svyvar() does through svymean() (#449). A matrix with
+# a non-finite value is returned unchanged: qr.resid() aborts on it, and the
+# variance engine already gives such a column a non-finite SE.
+#
+# @param infl    A numeric matrix, one influence column per estimand.
+# @param design  A survey_taylor object.
+# @return The (possibly projected) influence matrix.
+# @noRd
+.project_finite_influence <- function(infl, design) {
+  if (!all(is.finite(infl))) {
+    return(infl)
+  }
+  .maybe_apply_calibration(infl, design)
+}
+
+
 # ── .get_calibration_df_reduction ─────────────────────────────────────────────
 #
 # Compute the total degrees-of-freedom reduction from calibration. This equals
