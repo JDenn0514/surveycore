@@ -3,13 +3,14 @@
 #
 # plans/survey-parity/twophase-sweep.md lists the shapes and the cells that
 # differ. Shapes left out here, with the cause:
-#   - two-stage phase 1 under approx, except where phase 2 takes whole PSUs
-#     (#526, #513, #512)
 #   - method = "full" on a two-stage phase 1: survey::twophase2() stops
 #   - method = "full" with a phase 1 fpc on a stratified phase 1: survey reads
 #     the stratum PSU count from the wrong rows
-#   - approx with a phase 1 fpc as fractions where phase 2 leaves out phase 1
-#     units: survey reads the fraction against the phase 2 count (#484)
+#   - approx with a phase 1 fpc as fractions, at either stage, where phase 2
+#     leaves out units of that stage: survey reads the fraction against the
+#     phase 2 count (#484)
+#   - approx on a two-stage phase 1 where phase 2 keeps some SSUs of a PSU:
+#     survey counts the stage 1 phase 2 fraction in SSUs (#526)
 #   - strata2 that cuts across phase 1 PSUs under approx (#341)
 # Fixtures: helper-oracle-twophase.R.
 
@@ -58,9 +59,28 @@ test_that("approx matches survey with phase 1 fpc fractions, all PSUs kept", {
   expect_tpo_shapes(shapes, tpo_frames)
 })
 
-test_that("approx matches survey on a two-stage phase 1 with whole PSUs", {
+# A two-stage phase 1 under approx and simple, with phase 2 taking whole
+# PSUs: a phase 1 fpc adds the stage 2 term, on one stage (#513) or two
+# (#512). Where phase 2 takes some SSUs of a PSU, survey counts the phase 2
+# fraction of the stage 1 term in SSUs, a survey defect (#526), and
+# test-variance-twophase.R checks surveycore against survey's stage terms.
+test_that("approx matches survey on a two-stage phase 1, whole PSUs", {
   skip_if_not_installed("survey")
-  shapes <- tpo_grid(p1 = c("clus2", "sclus2"), p2 = "c1S")
+  shapes <- rbind(
+    tpo_grid(
+      p1 = c("clus2", "sclus2"),
+      fpc = c("none", "size", "s12size"),
+      p2 = "c1S",
+      method = c("approx", "simple")
+    ),
+    tpo_grid(
+      p1 = "sclus2",
+      fpc = "s12size",
+      p2 = "c1S",
+      fpc2 = c("size", "frac", "probs2")
+    ),
+    tpo_grid(p1 = "sclus2", fpc = "size", p2 = "c1S", wtype = "probs")
+  )
   expect_tpo_shapes(shapes, tpo_frames)
 })
 
@@ -250,7 +270,7 @@ test_that("one-row phase 2 stratum matches survey under each lonely.psu", {
 # ---------------------------------------------------------------------------
 
 # The domain and group shapes: approx and full, rows and PSUs in phase 2,
-# and the three lonely frames.
+# a two-stage phase 1, and the three lonely frames.
 tpo_subset_shapes <- rbind(
   tpo_grid(
     p1 = c("srs", "sclus1"),
@@ -258,6 +278,7 @@ tpo_subset_shapes <- rbind(
     p2 = c("rS2", "c2S", "c1S")
   ),
   tpo_grid(p1 = c("srs", "sclus1"), p2 = c("rS2", "c1S"), method = "full"),
+  tpo_grid(p1 = c("clus2", "sclus2"), fpc = c("none", "s12size"), p2 = "c1S"),
   tpo_grid(
     p1 = "sclus1",
     p2 = "c1S1",

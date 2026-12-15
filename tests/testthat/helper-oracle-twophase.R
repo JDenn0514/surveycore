@@ -154,8 +154,9 @@ tpo_fpc_base <- c(
 )
 
 # One shape as a one-row data frame. p1: srs, strat, clus1, sclus1, clus2,
-# sclus2. fpc: none, size or frac (stage 1). p2: a tpo_p2 name. fpc2: none,
-# size, frac or probs2.
+# sclus2. fpc: none, size or frac (stage 1); s12size or s12frac (both stages
+# of a two-stage phase 1). p2: a tpo_p2 name. fpc2: none, size, frac or
+# probs2.
 tpo_shape <- function(
   p1,
   fpc = "none",
@@ -223,11 +224,13 @@ tpo_pair <- function(sh, df) {
   two_stage <- sh$p1 %in% c("clus2", "sclus2")
   clustered <- sh$p1 %in% c("clus1", "sclus1", "clus2", "sclus2")
   stratified <- sh$p1 %in% c("strat", "sclus1", "sclus2")
-  fpc_col <- if (sh$fpc == "none") {
-    NULL
-  } else {
+  fpc_col <- switch(
+    sh$fpc,
+    none = NULL,
+    s12size = c(paste0(tpo_fpc_base[[sh$p1]], "_size"), "ssu_size"),
+    s12frac = c(paste0(tpo_fpc_base[[sh$p1]], "_frac"), "ssu_frac"),
     paste0(tpo_fpc_base[[sh$p1]], "_", sh$fpc)
-  }
+  )
   psu <- if (isTRUE(sh$nest)) "psu_rep" else "psu"
   ids1 <- if (!clustered) {
     NULL
@@ -237,11 +240,10 @@ tpo_pair <- function(sh, df) {
     psu
   }
   sym_or_null <- function(x) if (is.null(x)) NULL else rlang::sym(x)
-  ids_expr <- if (length(ids1) == 2L) {
-    rlang::expr(c(!!!rlang::syms(ids1)))
-  } else {
-    sym_or_null(ids1)
+  cols_expr <- function(x) {
+    if (length(x) == 2L) rlang::expr(c(!!!rlang::syms(x))) else sym_or_null(x)
   }
+  ids_expr <- cols_expr(ids1)
   use_probs <- sh$wtype == "probs"
   ph1 <- rlang::inject(as_survey(
     df,
@@ -249,7 +251,7 @@ tpo_pair <- function(sh, df) {
     strata = !!(if (stratified) rlang::sym("strata") else NULL),
     weights = !!(if (use_probs) NULL else rlang::sym("wt")),
     probs = !!(if (use_probs) rlang::sym("p_") else NULL),
-    fpc = !!sym_or_null(fpc_col),
+    fpc = !!cols_expr(fpc_col),
     nest = !!isTRUE(sh$nest)
   ))
   fpc2_col <- switch(
@@ -297,6 +299,14 @@ tpo_pair <- function(sh, df) {
   list(sc = sc, sv = sv, ph1 = ph1)
 }
 
+# Does as_survey() raise surveycore_warning_fpc_partial_stages for this
+# shape? It does for a two-stage phase 1 with an fpc on stage 1 only, and
+# survey's svydesign() then warns too, once for each of the two phase 1
+# designs survey::twophase() builds.
+tpo_warns_partial_fpc <- function(sh) {
+  sh$p1 %in% c("clus2", "sclus2") && sh$fpc %in% c("size", "frac")
+}
+
 # Builds a shape's pair inside a test block, asserting the one warning
 # surveycore raises at construction for the shape and no other.
 tpo_build <- function(sh, frames) {
@@ -305,6 +315,18 @@ tpo_build <- function(sh, frames) {
     testthat::expect_warning(
       pair <- tpo_pair(sh, df),
       class = "surveycore_warning_twophase_full_no_fpc"
+    )
+  } else if (tpo_warns_partial_fpc(sh)) {
+    no_fpc_msg <- "stages without fpc were treated as with replacement"
+    testthat::expect_warning(
+      testthat::expect_warning(
+        testthat::expect_warning(
+          pair <- tpo_pair(sh, df),
+          class = "surveycore_warning_fpc_partial_stages"
+        ),
+        no_fpc_msg
+      ),
+      no_fpc_msg
     )
   } else {
     testthat::expect_no_warning(pair <- tpo_pair(sh, df))
