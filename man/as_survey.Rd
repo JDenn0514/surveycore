@@ -27,8 +27,8 @@ Omit entirely for simple random sampling.}
 
 \item{probs}{<\code{\link[tidyselect:language]{tidy-select}}> Sampling probability
 column (a single column, values in (0, 1]). Converted to weights
-\verb{= 1/probs} and stored internally. Cannot be used together with \code{weights}
-unless the values are consistent (\code{weights == 1/probs}).}
+\verb{= 1/probs} and stored internally. Cannot be used together with
+\code{weights}, whatever the values, as in \code{\link[survey:svydesign]{survey::svydesign()}}.}
 
 \item{weights}{<\code{\link[tidyselect:language]{tidy-select}}> Sampling weight
 column (a single column, values strictly > 0).}
@@ -89,9 +89,7 @@ stale. Clear \verb{@calibration} manually after any weight column change.
 The dropped rows are not stored, so every estimate uses only the rows
 that have a weight. This is the \code{na_weights} argument of
 \code{\link[survey:svydesign]{survey::svydesign()}}, with the same three values. When the weights come
-from \code{probs}, a missing value in \code{probs} is a missing weight. When both
-\code{probs} and \code{weights} are given, a missing value in \code{weights} is the
-missing weight, and \code{probs} must match on the rows that remain. A weight
+from \code{probs}, a missing value in \code{probs} is a missing weight. A weight
 column with no non-missing value is always an error. Rows are dropped
 before every other check, so a \code{calibration} list passed to
 \code{\link[=as_survey]{as_survey()}} must match the rows that remain.}
