@@ -3,28 +3,69 @@
 
 skip_on_cran()
 
-# ── Section 1: Error paths ────────────────────────────────────────────────────
+# ── Section 1: method = "full" with a bare phase 2 ───────────────────────────
+#
+# Until issue #527, method = "full" refused a phase 2 with no ids2, strata2 or
+# probs2 (surveycore_error_full_requires_phase2). survey::twophase() reads
+# that phase 2 as a simple random sample of the phase 1 rows and computes it.
+# Phase 1 here is clustered with one stratum and an fpc, so the full method
+# raises no no-fpc warning, and survey's stratum count defect (PR #332) cannot
+# reach it.
 
-test_that('get_means() errors for method = "full" with no phase 2 design info', {
+test_that('full method with no ids2, strata2 or probs2 matches survey [oracle]', {
+  skip_if_not_installed("survey")
   df <- make_survey_data(
     design = "twophase",
-    n = 100L,
-    n_psu = 10L,
-    n_strata = 2L,
-    seed = 10L
+    n = 300L,
+    n_psu = 30L,
+    n_strata = 3L,
+    seed = 527L
   )
-  ph1 <- as_survey(df, ids = psu, weights = wt, strata = strata, fpc = fpc)
-  # method = "full" with no ids2/strata2/probs2 → error at estimation time
-  d <- as_survey_twophase(ph1, subset = subset, method = "full")
+  df$fpc_psu <- 200
+  df$n1 <- nrow(df)
+  df$p1 <- 1 / df$wt
+  ph1 <- as_survey(df, ids = psu, weights = wt, fpc = fpc_psu)
 
-  expect_error(
-    get_means(d, y1),
-    class = "surveycore_error_full_requires_phase2"
-  )
-  expect_snapshot(
-    error = TRUE,
-    get_means(d, y1)
-  )
+  for (with_fpc2 in c(FALSE, TRUE)) {
+    d_sc <- if (with_fpc2) {
+      as_survey_twophase(ph1, fpc2 = n1, subset = subset, method = "full")
+    } else {
+      as_survey_twophase(ph1, subset = subset, method = "full")
+    }
+    d_sv <- survey::twophase(
+      id = list(~psu, ~1),
+      probs = list(~p1, NULL),
+      fpc = list(~fpc_psu, if (with_fpc2) ~n1 else NULL),
+      subset = ~subset,
+      data = df,
+      method = "full"
+    )
+    label <- if (with_fpc2) "fpc2" else "no fpc2"
+
+    sc_m <- get_means(d_sc, y1, variance = c("se", "ci"))
+    sv_m <- survey::svymean(~y1, d_sv)
+    expect_equal(sc_m$mean, coef(sv_m)[["y1"]], tolerance = 1e-10)
+    expect_equal(
+      sc_m$se,
+      as.numeric(survey::SE(sv_m)),
+      tolerance = 1e-8,
+      label = paste(label, "mean SE")
+    )
+    expect_equal(sc_m$ci_low, confint(sv_m)[1], tolerance = 1e-6)
+    expect_equal(sc_m$ci_high, confint(sv_m)[2], tolerance = 1e-6)
+
+    sc_t <- get_totals(d_sc, y1, variance = c("se", "ci"))
+    sv_t <- survey::svytotal(~y1, d_sv)
+    expect_equal(sc_t$total, coef(sv_t)[["y1"]], tolerance = 1e-10)
+    expect_equal(
+      sc_t$se,
+      as.numeric(survey::SE(sv_t)),
+      tolerance = 1e-8,
+      label = paste(label, "total SE")
+    )
+    expect_equal(sc_t$ci_low, confint(sv_t)[1], tolerance = 1e-6)
+    expect_equal(sc_t$ci_high, confint(sv_t)[2], tolerance = 1e-6)
+  }
 })
 
 # ── Section 2: Oracle — survival::pbc ─────────────────────────────────────────
