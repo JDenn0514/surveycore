@@ -1,0 +1,38 @@
+# Deletes a PR's Actions caches when the PR is merged or closed.
+#
+# Each PR run of setup-r-dependencies saves an R package cache under
+# refs/pull/N/merge, which only that PR can restore. GitHub keeps it after
+# the PR closes, until it is 7 days unused or the repo passes its 10 GB
+# cache limit. Each PR adds about 200 MB (the lint and pkgdown caches), and
+# on 2026-12-15 the repo held 10,075 MB. This keeps the room for the
+# develop caches that every PR restores.
+on:
+  pull_request:
+    types: [closed]
+
+name: cache-cleanup
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete the PR's caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: refs/pull/${{ github.event.pull_request.number }}/merge
+        run: |
+          ids=$(gh cache list --repo "$GITHUB_REPOSITORY" --ref "$REF" \
+            --limit 100 --json id --jq '.[].id')
+          if [ -z "$ids" ]; then
+            echo "No caches for $REF"
+            exit 0
+          fi
+          for id in $ids; do
+            gh cache delete "$id" --repo "$GITHUB_REPOSITORY"
+          done
+          echo "Deleted $(echo "$ids" | wc -w) caches for $REF"
+        shell: bash
