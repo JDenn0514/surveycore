@@ -32,7 +32,9 @@
 #'   `na.rm = TRUE`) the non-missing values count, as `survey::degf()` does
 #'   on the design `survey::svyquantile()` receives. On a replicate design
 #'   the df is the column rank of the replicate weights over those rows,
-#'   minus one. `"deff"` is always `NA`
+#'   minus one. A `survey_nonprob` design takes the df of the design built
+#'   from the same weights: the replicate rank minus one with replicate
+#'   weights, and the row count minus one without. `"deff"` is always `NA`
 #'   for quantiles (no closed-form SRS SE). Default `"ci"`.
 #' @param conf_level Numeric scalar in (0, 1). Confidence level for Woodruff
 #'   intervals. Default `0.95`.
