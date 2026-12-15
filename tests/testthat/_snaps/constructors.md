@@ -1,3 +1,13 @@
+# as_survey() refuses weights and probs that agree [row 56]
+
+    Code
+      as_survey(df, probs = prob, weights = wt, strata = strata)
+    Condition
+      Error in `as_survey()`:
+      x Supply `weights` or `probs`, not both.
+      i A weight is 1 / the sampling probability; one sets the other.
+      v Drop `probs`, or drop `weights`.
+
 # as_survey() errors when data is not a data frame [row 1]
 
     Code
@@ -31,14 +41,6 @@
     Condition
       Error in `as_survey()`:
       x `data` has only 1 row. A survey design requires at least 2 observations.
-
-# as_survey() errors when probs and weights are inconsistent [row 5]
-
-    Code
-      as_survey(df, probs = prob, weights = wt, strata = strata)
-    Condition
-      Error in `as_survey()`:
-      x Cannot specify both `probs` and `weights` with inconsistent values. `weights` should equal 1 / `probs`
 
 # as_survey() errors when weights helper matches no columns [row 8]
 

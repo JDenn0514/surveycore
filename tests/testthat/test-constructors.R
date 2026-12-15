@@ -106,21 +106,24 @@ test_that("as_survey() converts probs to weights (1/probs) stored as ..surveycor
   expect_equal(d@data[[surveycore:::.SURVEYCORE_WT_COL]], rep(5, 5))
 })
 
-test_that("as_survey() uses weights when both probs and weights are consistent", {
+# Row 56 (issue #519): weights and probs together are refused, as in
+# survey::svydesign(), even when weights == 1 / probs. Until #519 this pair
+# built the design with surveycore_inform_probs_weights_consistent.
+test_that("as_survey() refuses weights and probs that agree [row 56]", {
   df <- data.frame(
     y = 1:5,
     prob = rep(0.2, 5),
     wt = rep(5, 5), # consistent: 1/0.2 = 5
     strata = c("A", "A", "B", "B", "B")
   )
-  expect_message(
-    {
-      d <- as_survey(df, probs = prob, weights = wt, strata = strata)
-    },
-    class = "surveycore_inform_probs_weights_consistent"
+  expect_error(
+    as_survey(df, probs = prob, weights = wt, strata = strata),
+    class = "surveycore_error_weights_probs_both"
   )
-  expect_identical(d@variables$weights, "wt")
-  expect_true(d@variables$probs_provided)
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, probs = prob, weights = wt, strata = strata)
+  )
 })
 
 test_that("as_survey() stores fpc column name in @variables", {
@@ -186,8 +189,10 @@ test_that("as_survey() errors when data has 1 row [row 4]", {
   expect_snapshot(error = TRUE, as_survey(single_row, weights = w))
 })
 
-# Row 5: probs and weights inconsistent
-test_that("as_survey() errors when probs and weights are inconsistent [row 5]", {
+# Row 56 (issue #519): weights and probs that disagree get the same class
+# as a pair that agrees. Row 5 (surveycore_error_probs_weights_conflict)
+# is retired.
+test_that("as_survey() refuses weights and probs that disagree [row 56]", {
   df <- data.frame(
     y = 1:5,
     prob = rep(0.2, 5), # implies weight = 5
@@ -196,11 +201,7 @@ test_that("as_survey() errors when probs and weights are inconsistent [row 5]", 
   )
   expect_error(
     as_survey(df, probs = prob, weights = wt, strata = strata),
-    class = "surveycore_error_probs_weights_conflict"
-  )
-  expect_snapshot(
-    error = TRUE,
-    as_survey(df, probs = prob, weights = wt, strata = strata)
+    class = "surveycore_error_weights_probs_both"
   )
 })
 
@@ -583,24 +584,20 @@ test_that("as_survey(na_weights = 'allow') drops rows with a missing probs", {
   expect_equal(d@data[[d@variables$weights]], c(2, 4, 2, 10))
 })
 
-test_that("na_weights drops a missing weight before the probs check", {
+test_that("as_survey() refuses weights and probs before na_weights acts", {
+  # Issue #519: the pair is refused before any row is read, so a missing
+  # weight and na_weights do not change the outcome.
   df <- data.frame(
     x = 1:5,
     p = c(0.5, 0.25, 0.25, 0.5, 0.1),
     wt = c(2, NA_real_, 4, 2, 10)
   )
-  expect_error(
-    as_survey(df, probs = p, weights = wt),
-    class = "surveycore_error_na_weights"
-  )
-  expect_warning(
-    expect_message(
-      d <- as_survey(df, probs = p, weights = wt, na_weights = "warn"),
-      class = "surveycore_inform_probs_weights_consistent"
-    ),
-    class = "surveycore_warning_na_weights_dropped"
-  )
-  expect_identical(d@data$x, c(1L, 3L, 4L, 5L))
+  for (na_weights in c("fail", "warn", "allow")) {
+    expect_error(
+      as_survey(df, probs = p, weights = wt, na_weights = na_weights),
+      class = "surveycore_error_weights_probs_both"
+    )
+  }
 })
 
 test_that("na_weights keeps the column labels on the rows that remain", {

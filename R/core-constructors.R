@@ -33,8 +33,8 @@
 #'   Omit entirely for simple random sampling.
 #' @param probs <[`tidy-select`][tidyselect::language]> Sampling probability
 #'   column (a single column, values in (0, 1]). Converted to weights
-#'   `= 1/probs` and stored internally. Cannot be used together with `weights`
-#'   unless the values are consistent (`weights == 1/probs`).
+#'   `= 1/probs` and stored internally. Cannot be used together with
+#'   `weights`, whatever the values, as in [survey::svydesign()].
 #' @param weights <[`tidy-select`][tidyselect::language]> Sampling weight
 #'   column (a single column, values strictly > 0).
 #' @param strata <[`tidy-select`][tidyselect::language]> Stratification
@@ -85,9 +85,7 @@
 #'   The dropped rows are not stored, so every estimate uses only the rows
 #'   that have a weight. This is the `na_weights` argument of
 #'   [survey::svydesign()], with the same three values. When the weights come
-#'   from `probs`, a missing value in `probs` is a missing weight. When both
-#'   `probs` and `weights` are given, a missing value in `weights` is the
-#'   missing weight, and `probs` must match on the rows that remain. A weight
+#'   from `probs`, a missing value in `probs` is a missing weight. A weight
 #'   column with no non-missing value is always an error. Rows are dropped
 #'   before every other check, so a `calibration` list passed to
 #'   [as_survey()] must match the rows that remain.
@@ -243,6 +241,22 @@ as_survey <- function(
   strata_quo <- rlang::enquo(strata)
   fpc_quo <- rlang::enquo(fpc)
 
+  # ── weights and probs together (issue #519) ─────────────────────────────────
+  # survey::svydesign() refuses both, whatever their values: "Can't specify
+  # both sampling weights and probabilities". The same rule here, before any
+  # column is read.
+
+  if (!rlang::quo_is_null(probs_quo) && !rlang::quo_is_null(weights_quo)) {
+    cli::cli_abort(
+      c(
+        "x" = "Supply {.arg weights} or {.arg probs}, not both.",
+        "i" = "A weight is 1 / the sampling probability; one sets the other.",
+        "v" = "Drop {.arg probs}, or drop {.arg weights}."
+      ),
+      class = "surveycore_error_weights_probs_both"
+    )
+  }
+
   # ── Resolve tidy-select expressions ─────────────────────────────────────────
 
   ids_is_null <- rlang::quo_is_null(ids_quo)
@@ -320,34 +334,6 @@ as_survey <- function(
   if (weights_from_fpc) {
     weights_var <- .SURVEYCORE_WT_COL
     data[[weights_var]] <- rep(1, nrow(data))
-  } else if (!is.null(probs_var) && !is.null(weights_var)) {
-    # Both specified. Rows with a missing weight go first (issue #413), so
-    # na_weights decides them and the consistency check sees the rest.
-    data <- .apply_na_weights(data, weights_var, na_weights)
-    # Check for consistency
-    computed_wt <- 1 / data[[probs_var]]
-    provided_wt <- data[[weights_var]]
-    if (!isTRUE(all.equal(computed_wt, provided_wt, tolerance = 1e-6))) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "Cannot specify both {.arg probs} and {.arg weights} ",
-            "with inconsistent values. ",
-            "{.arg weights} should equal 1 / {.arg probs}"
-          )
-        ),
-        class = "surveycore_error_probs_weights_conflict"
-      )
-    }
-    # Consistent — use the provided weights column, note probs was consistent
-    cli::cli_inform(
-      paste0(
-        "Using {.arg weights}; provided {.arg probs} is consistent ",
-        "(weights = 1/probs)"
-      ),
-      class = "surveycore_inform_probs_weights_consistent"
-    )
-    probs_provided <- TRUE
   } else if (!is.null(probs_var) && is.null(weights_var)) {
     # Only probs provided — convert to weights
     weights_var <- .SURVEYCORE_WT_COL
@@ -395,9 +381,8 @@ as_survey <- function(
 
   # ── Missing weights (issue #413) ────────────────────────────────────────────
   # Runs before every check that reads rows, so a dropped row reaches none of
-  # them. When both probs and weights are given, the branch above has already
-  # run it. A weight derived from probs alone is missing where probs is, and
-  # the message then names the probs column.
+  # them. A weight derived from probs is missing where probs is, and the
+  # message then names the probs column.
 
   derived_from_probs <- identical(weights_var, .SURVEYCORE_WT_COL) &&
     !is.null(probs_var)
