@@ -65,7 +65,8 @@
 #' @param min_cell_n Integer(1). Minimum unweighted cell size before
 #'   `surveycore_warning_small_cell` fires. Default `30L`.
 #' @param n_weighted Logical. If `TRUE`, includes an `n_weighted` column
-#'   with sum of weights per treatment level. Default `FALSE`.
+#'   with sum of weights per treatment level, over the same rows that `n`
+#'   counts. Default `FALSE`.
 #' @param decimals Integer(1) or `NULL`. If non-NULL, rounds numeric
 #'   output columns. `pct_change` is rounded to `decimals + 2`. Default
 #'   `NULL`.
@@ -137,7 +138,9 @@
 #'   `n_weighted` (optional), `se` (optional), `ci_low` (optional),
 #'   `ci_high` (optional), `p_value`, `stars`, `favorable` (optional),
 #'   `backlash` (optional). Use [meta()] to access design type, family,
-#'   reference level, and other metadata.
+#'   reference level, and other metadata. `n` counts the rows the model
+#'   uses: rows in the domain, in phase 2 of a two-phase design, and with
+#'   no `NA` in the outcome, the treatment, a group or a covariate.
 #'
 #' @examples
 #' # Create survey design with treatment groups
@@ -423,7 +426,7 @@ get_diffs <- function(
   }
 
   # ── Steps 12–17: Build output ─────────────────────────────────────────────
-  domain_mask <- .apply_domain(design)
+  used_rows <- .glm_used_rows(fit)
   wt_var <- design@variables$weights
   out <- .build_diffs_output(
     result = result,
@@ -431,7 +434,7 @@ get_diffs <- function(
     treats_name = treats_name,
     group_names = group_names,
     ref_level = ref_level,
-    domain_mask = domain_mask,
+    used_rows = used_rows,
     wt_var = wt_var,
     show_means = show_means,
     use_marginaleffects = use_marginaleffects,

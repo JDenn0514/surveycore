@@ -1715,6 +1715,42 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   sqrt(pmax(diag(vcov), 0))
 }
 
+# ── .glm_fit_domain() ─────────────────────────────────────────────────────────
+#
+# The rows of design@data that survey_glm() passes to stats::glm(): the
+# in-domain rows, and for a two-phase design only the phase-2 rows. A
+# phase-1-only row has no outcome or predictor measurement.
+#
+# @param design survey_base.
+# @return Logical vector, length nrow(design@data).
+.glm_fit_domain <- function(design) {
+  domain_mask <- .apply_domain(design)
+  if (S7::S7_inherits(design, survey_twophase)) {
+    domain_mask <- domain_mask & design@data[[design@variables$subset]]
+  }
+  domain_mask
+}
+
+# ── .glm_used_rows() ──────────────────────────────────────────────────────────
+#
+# The rows of the design data that a survey_glm() fit used: the rows from
+# .glm_fit_domain() less the rows that na.action dropped. These are the rows
+# an analysis built on the fit counts in its `n` column (#459).
+#
+# @param fit survey_glm_fit.
+# @return Logical vector, length nrow(fit@design@data).
+.glm_used_rows <- function(fit) {
+  design <- fit@design
+  domain_idx <- which(.glm_fit_domain(design))
+  na_idx <- attr(stats::model.frame(fit@fit_), "na.action")
+  if (!is.null(na_idx)) {
+    domain_idx <- domain_idx[-na_idx]
+  }
+  used <- logical(nrow(design@data))
+  used[domain_idx] <- TRUE
+  used
+}
+
 # ── .validate_weights_finite() ────────────────────────────────────────────────
 #
 # Refuses an Inf in the main weight column (#402, plans/error-messages.md row

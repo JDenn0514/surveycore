@@ -97,7 +97,8 @@ set, or is \code{"neutral"}, both columns are all \code{FALSE}. Default \code{FA
 \code{surveycore_warning_small_cell} fires. Default \code{30L}.}
 
 \item{n_weighted}{Logical. If \code{TRUE}, includes an \code{n_weighted} column
-with sum of weights per treatment level. Default \code{FALSE}.}
+with sum of weights per treatment level, over the same rows that \code{n}
+counts. Default \code{FALSE}.}
 
 \item{decimals}{Integer(1) or \code{NULL}. If non-NULL, rounds numeric
 output columns. \code{pct_change} is rounded to \code{decimals + 2}. Default
@@ -137,7 +138,9 @@ Columns (in order): group columns (when active), treatment variable,
 \code{n_weighted} (optional), \code{se} (optional), \code{ci_low} (optional),
 \code{ci_high} (optional), \code{p_value}, \code{stars}, \code{favorable} (optional),
 \code{backlash} (optional). Use \code{\link[=meta]{meta()}} to access design type, family,
-reference level, and other metadata.
+reference level, and other metadata. \code{n} counts the rows the model
+uses: rows in the domain, in phase 2 of a two-phase design, and with
+no \code{NA} in the outcome, the treatment, a group or a covariate.
 }
 \description{
 Estimates treatment effects (differences from a reference group) via
