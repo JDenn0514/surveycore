@@ -521,6 +521,8 @@ get_ratios <- function(
   # Taylor: attach the matrix of the SE step. Other routes: v_all is NULL,
   # so .attach_joint_vcov() computes it here (or stores none), as before.
   result <- .attach_joint_vcov(result, design, acc_joint, v = v_all)
+  # confint() reads the unrounded estimate and SE by name (#499).
+  result <- .store_confint_inputs(result, acc_ratio, acc_se)
 
   # ── Step 13: Apply decimals and name style ────────────────────────────────
   if (!is.null(decimals)) {

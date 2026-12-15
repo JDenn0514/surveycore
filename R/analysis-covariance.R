@@ -675,6 +675,8 @@ get_covariance <- function(
   uniq_display <- unique(display_names)
   result$var1 <- factor(result$var1, levels = uniq_display)
   result$var2 <- factor(result$var2, levels = uniq_display)
+  # confint() reads the unrounded estimate and SE by name (#499).
+  result <- .store_confint_inputs(result, acc_cov, acc_se)
 
   # ── Step 21: Apply decimals and name style ──────────────────────────────────
   if (!is.null(decimals)) {
