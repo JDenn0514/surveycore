@@ -61,17 +61,43 @@
   # "approx" and "simple" are survey::twophase()'s, and "simple" is "approx":
   # survey documents the two as the same method and never branches on
   # "simple" (issue #330)
-  if (identical(method, "full")) {
-    return(.twophase_full_var(influence, design))
+  v <- if (identical(method, "full")) {
+    .twophase_full_var(influence, design)
+  } else {
+    # Phase 1 and Phase 2 variance contributions
+    .twophase_phase1_var(influence, design, lonely.psu) +
+      .twophase_phase2_var(influence, design, subset, lonely.psu)
   }
 
-  # Phase 1 variance contribution
-  v1 <- .twophase_phase1_var(influence, design, lonely.psu)
+  .twophase_negative_to_na(v, influence)
+}
 
-  # Phase 2 variance contribution
-  v2 <- .twophase_phase2_var(influence, design, subset, lonely.psu)
 
-  v1 + v2
+# A negative two-phase variance means the design information contradicts
+# itself, for example Phase 2 probabilities that do not describe the Phase 2
+# sample. survey reports the standard error as NaN; the analysis functions
+# take sqrt(max(0, v)) and would report 0. Return NA with a warning instead
+# (issue #484). The tolerance is the rounding error of a quadratic form in
+# the influence whose matrix entries are at most 1 in size, so a variance
+# that is zero up to rounding is kept.
+#' @noRd
+.twophase_negative_to_na <- function(v, influence) {
+  tol <- length(influence) * .Machine$double.eps * sum(abs(influence))^2
+  if (is.na(v) || v >= -tol) {
+    return(v)
+  }
+  cli::cli_warn(
+    c(
+      "!" = "The two-phase variance estimate is negative ({signif(v, 3)}).",
+      "i" = paste0(
+        "The phase 1 and phase 2 design information disagree, for example ",
+        "phase 2 probabilities that do not describe the phase 2 sample."
+      ),
+      "i" = "The standard error is set to {.code NA}."
+    ),
+    class = "surveycore_warning_twophase_negative_variance"
+  )
+  NA_real_
 }
 
 
@@ -151,8 +177,12 @@
     )
   }
 
-  # Phase 1 FPC column (if provided)
+  # Phase 1 FPC column (if provided), as population sizes. A column of
+  # sampling fractions gives population size = PSU count / fraction, as
+  # survey::as.fpc() reads it (issue #484)
   fpc_all <- if (!is.null(ph1_vars$fpc)) ph1_data[[ph1_vars$fpc]] else NULL
+  fpc_is_fraction <- !is.null(fpc_all) &&
+    .fpc_is_fraction(fpc_all, rep(TRUE, n_ph1))
 
   # Compute V1 by phase 1 stratum using onestrat.phase1 formula
   unique_strata <- unique(strata_ph2)
@@ -189,6 +219,9 @@
 
     # Phase 1 FPC correction (if given)
     fpc_s <- if (!is.null(fpc_all)) fpc_all[ph2_idx[idx_s[[1L]]]] else NULL
+    if (fpc_is_fraction) {
+      fpc_s <- nPSUfull_s / fpc_s
+    }
     f_s <- if (is.null(fpc_s)) {
       1
     } else {
@@ -301,7 +334,7 @@
     # Explicit FPC column, as population sizes or sampling fractions (issue
     # #466: as.integer() read every fraction as 0)
     fpc2_vals <- as.numeric(ph2_data[[ph2_vars$fpc]])
-    popsize2_vec <- if (.fpc2_is_fraction(fpc2_vals, rep(TRUE, n_ph2))) {
+    popsize2_vec <- if (.fpc_is_fraction(fpc2_vals, rep(TRUE, n_ph2))) {
       sampsize2_vec / fpc2_vals
     } else {
       fpc2_vals
@@ -514,7 +547,7 @@
     n2_h <- .count_units(units$psu, units$strata, subset)
     pi2 <- if (!is.null(vars$phase2$fpc)) {
       fpc2 <- as.numeric(data[[vars$phase2$fpc]])
-      if (.fpc2_is_fraction(fpc2, subset)) fpc2 else n2_h / fpc2
+      if (.fpc_is_fraction(fpc2, subset)) fpc2 else n2_h / fpc2
     } else {
       n2_h / .count_units(units$psu, units$strata, rep(TRUE, nrow(data)))
     }
@@ -525,14 +558,17 @@
 }
 
 
-# Does an fpc2 column hold sampling fractions? survey::as.fpc() reads a column
-# whose Phase 2 values are all <= 1 as sampling fractions (population size =
-# sample size / fraction) and any other column as population sizes. The
-# Phase 2 probabilities and the Phase 2 variance both read the column through
-# this test, so they cannot disagree on its form (issue #466).
+# Does an fpc column hold sampling fractions? survey::as.fpc() reads a column
+# whose values are all <= 1 as sampling fractions (population size = sample
+# size / fraction) and any other column as population sizes. `rows` selects
+# the rows of the phase the column describes: the Phase 2 rows for fpc2, every
+# row for the Phase 1 fpc. The Phase 2 probabilities and the Phase 2 variance
+# both read fpc2 through this test, so they cannot disagree on its form
+# (issue #466); the Phase 1 variance reads the Phase 1 fpc through it
+# (issue #484).
 #' @noRd
-.fpc2_is_fraction <- function(fpc2, subset) {
-  all(fpc2[subset] <= 1)
+.fpc_is_fraction <- function(fpc, rows) {
+  all(fpc[rows] <= 1)
 }
 
 

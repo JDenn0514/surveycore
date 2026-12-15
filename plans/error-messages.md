@@ -980,3 +980,15 @@ design-based BIC compares each model with a maximal model.
 | GW-2 | `AIC()` on a `survey_glm_fit` | `null_has_intercept = TRUE` and the model has no intercept | ERROR | `surveycore_error_glm_aic_no_intercept` | `"x" = "The model has no intercept, so the null model cannot have one.", "i" = "The design-based AIC compares the model with a null model.", "v" = "Set {.code null_has_intercept = FALSE}, or add an intercept to the model."` |
 | GW-3 | `BIC()` on a `survey_glm_fit` | Always | ERROR | `surveycore_error_glm_bic_needs_maximal` | `"x" = "{.fn BIC} has no design-based value for a {.cls survey_glm_fit}.", "i" = "The design-based BIC of Lumley and Scott (2015) compares each model with a maximal model that contains it.", "v" = "Use {.fn AIC} to compare the models, or fit them with {.fn survey::svyglm} and call {.code BIC(fit, maximal = big_fit)}."` |
 | GW-4 | `AIC()` on a `survey_glm_fit` | A model in `...` is not a `survey_glm_fit` | ERROR | `surveycore_error_glm_aic_not_glm_fit` | `"x" = "Each model passed to {.fn AIC} must be a {.cls survey_glm_fit}.", "i" = "One model is a {.cls {class(object)[[1L]]}}.", "v" = "Pass only {.fn survey_glm} fits."` |
+
+### Two-phase negative variance (issue #484, 2026-12-15)
+
+`.twophasevar()` returns `NA` in place of a variance below zero, so the
+analysis functions report an `NA` standard error and not 0. `survey` reports
+`NaN` for the same design. The tolerance is
+`length(influence) * .Machine$double.eps * sum(abs(influence))^2`, so a
+variance that is zero up to rounding is kept. `{v}` = the negative variance.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| TP-5 | every analysis function on a `survey_twophase`, via `.twophasevar()` | The two-phase variance of one influence vector is below the rounding tolerance | WARN | `surveycore_warning_twophase_negative_variance` | `"!" = "The two-phase variance estimate is negative ({signif(v, 3)}).", "i" = "The phase 1 and phase 2 design information disagree, for example phase 2 probabilities that do not describe the phase 2 sample.", "i" = "The standard error is set to {.code NA}."` |

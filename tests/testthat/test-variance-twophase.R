@@ -1206,6 +1206,109 @@ test_that("fpc2 fractions are the phase 2 probabilities with an NA strata2", {
 })
 
 # ---------------------------------------------------------------------------
+# approx with a phase 1 fpc as population sizes or sampling fractions (#484)
+# ---------------------------------------------------------------------------
+# survey::as.fpc() reads a phase 1 fpc column whose values are all <= 1 as
+# sampling fractions, so the two forms describe the same design. The phase 1
+# population is two or three times the stratum's PSU count, so the fpc moves
+# the SE. Both columns are built from the data; no number surveycore
+# computed reaches survey.
+
+approx_oracle_fpc1 <- function(fpc_col, method = "approx") {
+  df <- full_oracle_data()
+  n_psu <- as.numeric(stats::ave(
+    as.character(df$psu),
+    df$strata,
+    FUN = function(p) length(unique(p))
+  ))
+  df$N1 <- n_psu * (2 + as.integer(factor(df$strata)) %% 2L)
+  df$frac1 <- n_psu / df$N1
+  sc <- as_survey_twophase(
+    as_survey(
+      df,
+      ids = psu,
+      weights = wt,
+      strata = strata,
+      fpc = tidyselect::all_of(fpc_col),
+      nest = TRUE
+    ),
+    strata2 = strata,
+    subset = subset,
+    method = method
+  )
+  sv <- survey::twophase(
+    id = list(~psu, ~1),
+    strata = list(~strata, ~strata),
+    weights = list(~wt, NULL),
+    fpc = list(stats::reformulate(fpc_col), NULL),
+    data = df,
+    subset = ~subset,
+    method = method
+  )
+  list(sc = sc, sv = sv)
+}
+
+test_that("approx SE with a phase 1 fpc as population sizes matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  expect_approx_fpc2_oracle(approx_oracle_fpc1("N1"))
+})
+
+test_that("approx SE with a phase 1 fpc as sampling fractions matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  expect_approx_fpc2_oracle(approx_oracle_fpc1("frac1"))
+})
+
+test_that("simple SE with a phase 1 fpc as sampling fractions matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  expect_approx_fpc2_oracle(approx_oracle_fpc1("frac1", method = "simple"))
+})
+
+test_that("approx SE is the same for a phase 1 fpc as population sizes or fractions", {
+  skip_if_not_installed("survey")
+  se_for <- function(fpc_col) {
+    d <- approx_oracle_fpc1(fpc_col)$sc
+    c(
+      mean = get_means(d, y1, variance = "se")$se,
+      total = get_totals(d, y1, variance = "se")$se
+    )
+  }
+  se_frac <- se_for("frac1")
+  expect_true(all(se_frac > 0))
+  expect_equal(se_frac, se_for("N1"), tolerance = 1e-10)
+})
+
+# ---------------------------------------------------------------------------
+# A negative two-phase variance is NA, not an SE of 0 (#484)
+# ---------------------------------------------------------------------------
+# probs2 declares 0.4 in every stratum, but the realised phase 2 fraction runs
+# from 0.34 to 0.52. Against a without-replacement phase 1 the "full"
+# variance of the total is -5.2e6 on both sides; survey reports the SE as
+# NaN.
+
+test_that("a negative two-phase variance gives an NA SE with a warning", {
+  df <- full_oracle_data()
+  d <- as_survey_twophase(
+    full_oracle_phase1(df),
+    strata2 = strata,
+    probs2 = phase2_prob,
+    subset = subset,
+    method = "full"
+  )
+  expect_warning(
+    result <- get_totals(d, y1, variance = "se"),
+    class = "surveycore_warning_twophase_negative_variance"
+  )
+  expect_identical(result$se, NA_real_)
+})
+
+test_that("a two-phase variance that is negative only by rounding is kept", {
+  expect_no_warning(
+    v <- surveycore:::.twophase_negative_to_na(-1e-20, c(1, -2, 3))
+  )
+  expect_identical(v, -1e-20)
+})
+
+# ---------------------------------------------------------------------------
 # approx with strata2 cutting across phase 1 PSUs (issue #341)
 # ---------------------------------------------------------------------------
 # Every phase 1 PSU is split across two strata2 strata, so a PSU's rows carry
