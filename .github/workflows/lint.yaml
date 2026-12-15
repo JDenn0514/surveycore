@@ -136,6 +136,10 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         if: steps.changed.outputs.any == 'true'
+        env:
+          # Skip pak's apt install of -dev libraries: P3M serves binaries.
+          # R-CMD-check.yaml has the reason.
+          PKG_SYSREQS: false
         with:
           extra-packages: any::lintr, local::.
           needs: lint
