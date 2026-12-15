@@ -1962,7 +1962,7 @@ test_that("na_weights = 'warn' matches svydesign(na_weights = 'warn')", {
   expect_equal(sc_total$ci_high, confint(sv_total)[2], tolerance = 1e-6)
 }
 
-test_that("as_survey() SRS with a population fpc and no weights matches survey [oracle]", {
+test_that("fpc-only SRS, population size, matches survey [oracle]", {
   skip_if_not_installed("survey")
   df <- data.frame(y = c(1, 4, 2, 8, 5, 7), pop = 60L)
   expect_warning(
@@ -1975,7 +1975,7 @@ test_that("as_survey() SRS with a population fpc and no weights matches survey [
   expect_equal(get_totals(sc, y, min_cell_n = 0L)$total, 270)
 })
 
-test_that("as_survey() SRS with a fraction fpc and no weights matches survey [oracle]", {
+test_that("fpc-only SRS, fraction, matches survey [oracle]", {
   skip_if_not_installed("survey")
   set.seed(447)
   df <- data.frame(y = rnorm(40), frac = 0.2)
@@ -1987,7 +1987,7 @@ test_that("as_survey() SRS with a fraction fpc and no weights matches survey [or
   .expect_fpc_oracle(sc, sv)
 })
 
-test_that("as_survey() stratified with fpc and no weights matches survey [oracle]", {
+test_that("fpc-only stratified design matches survey [oracle]", {
   skip_if_not_installed("survey")
   df <- data.frame(
     y = c(1, 4, 2, 8, 5, 7),
@@ -2005,7 +2005,7 @@ test_that("as_survey() stratified with fpc and no weights matches survey [oracle
   expect_equal(get_totals(sc, y, min_cell_n = 0L)$total, 670)
 })
 
-test_that("as_survey() two-stage with fpc on both stages and no weights matches survey [oracle]", {
+test_that("fpc-only two-stage design matches survey [oracle]", {
   skip_if_not_installed("survey")
   df <- .fpc_two_stage_frame(seed = 4471L)
   expect_warning(
@@ -2033,7 +2033,7 @@ test_that("as_survey() two-stage with fpc on both stages and no weights matches 
   .expect_fpc_oracle(sc, sv)
 })
 
-test_that("as_survey() two-stage with fpc and no weights matches survey::svyby() by group [oracle]", {
+test_that("fpc-only two-stage design matches svyby() by group [oracle]", {
   skip_if_not_installed("survey")
   df <- .fpc_two_stage_frame(seed = 4472L)
   expect_warning(

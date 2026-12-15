@@ -260,7 +260,7 @@ test_that("as_survey() derives a stratum weight N_h / n_h from fpc", {
   expect_equal(d@data[["..surveycore_wt.."]], rep(c(10, 30), each = 3))
 })
 
-test_that("as_survey() derives a two-stage weight as the product of stage weights", {
+test_that("as_survey() derives a two-stage weight from both fpc stages", {
   # PSU 1 has 2 of 8 SSUs, PSU 2 has 3 of 6; 2 of 10 PSUs sampled
   df <- data.frame(
     y = 1:5,
@@ -302,7 +302,7 @@ test_that("as_survey() keeps weight 1 when the fpc is an infinite population", {
   expect_equal(d@data[["..surveycore_wt.."]], rep(1, 4))
 })
 
-test_that("as_survey() refuses a stage-2 population smaller than n when PSU ids repeat across strata", {
+test_that("as_survey() refuses a nested stage-2 population below n", {
   # PSU 1 in stratum B has 3 SSUs sampled out of a population of 2. With
   # nest = TRUE it is a different PSU from PSU 1 in stratum A, whose
   # population is 6.
@@ -326,7 +326,7 @@ test_that("as_survey() refuses a stage-2 population smaller than n when PSU ids 
   )
 })
 
-test_that("as_survey() keeps supplied weights or probs when fpc is also given", {
+test_that("as_survey() keeps supplied weights or probs beside fpc", {
   df <- data.frame(y = c(1, 4, 2, 8, 5, 7), wt = 3, p = 1 / 3, pop = 60L)
   expect_no_warning(d_w <- as_survey(df, weights = wt, fpc = pop))
   expect_identical(d_w@variables$weights, "wt")

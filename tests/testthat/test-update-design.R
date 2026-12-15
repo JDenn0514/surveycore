@@ -442,7 +442,7 @@ test_that("update_design() rebuilds fpc-derived weights when fpc changes", {
   expect_equal(sc_total$se, as.numeric(survey::SE(sv_total)), tolerance = 1e-8)
 })
 
-test_that("update_design() derives weights when fpc is added to an unweighted design", {
+test_that("update_design() derives weights when fpc is added", {
   df <- .fpc_strata_frame()
   expect_warning(
     d <- as_survey(df, strata = st),
@@ -455,7 +455,7 @@ test_that("update_design() derives weights when fpc is added to an unweighted de
   expect_equal(u@data[["..surveycore_wt.."]], ifelse(df$st == "A", 10, 25))
 })
 
-test_that("update_design() resets fpc-derived weights to 1 when fpc no longer covers every stage", {
+test_that("update_design() resets weights to 1 when fpc misses a stage", {
   df <- .fpc_strata_frame()
   df$psu <- seq_len(nrow(df))
   df$ssu <- 1L
