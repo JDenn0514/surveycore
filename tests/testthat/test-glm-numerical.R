@@ -1501,3 +1501,157 @@ test_that("AIC() matches AIC.svyglm() on a BRR design", {
     )
   }
 })
+
+# Issue #490: residuals() takes the types and the default of
+# residuals.svyglm(). The Pearson residual is (y - mu) / sqrt(V(mu)), with
+# no weight. With NA rows in the model, svyglm() takes its two weight means
+# before and after it drops those rows, so its Pearson residual is ours times
+# one constant, sqrt(mean after / mean before), which surveycore does not
+# copy. `k` is that constant, computed from the design weights; it is 1 when
+# no row is dropped.
+.resid_families <- list(
+  gaussian = list(family = stats::gaussian(), y = "y1"),
+  quasibinomial = list(family = stats::quasibinomial(), y = "y3"),
+  quasipoisson = list(family = stats::quasipoisson(), y = "cnt")
+)
+
+.resid_frame <- function(df, seed) {
+  set.seed(seed)
+  df$cnt <- stats::rpois(nrow(df), exp(0.5 + 0.3 * df$y2))
+  df$fac <- factor(c("a", "b", "c"))[(seq_len(nrow(df)) %% 3L) + 1L]
+  df$x_na <- df$y2
+  df$x_na[c(3L, 50L, 77L, 200L)] <- NA
+  df
+}
+
+.expect_glm_resid_match <- function(fit_sc, fit_sv, k, lbl) {
+  for (tp in c("deviance", "working", "response", "partial")) {
+    expect_equal(
+      unname(residuals(fit_sc, type = tp)),
+      unname(stats::residuals(fit_sv, type = tp)),
+      tolerance = 1e-8,
+      label = paste(tp, "residuals,", lbl)
+    )
+  }
+  expect_equal(
+    unname(residuals(fit_sc)),
+    unname(stats::residuals(fit_sv)),
+    tolerance = 1e-8,
+    label = paste("default residuals,", lbl)
+  )
+  # On a calibrated design survey returns every design row for "pearson",
+  # with 0 at the rows it dropped for NA.
+  r_sv <- unname(stats::residuals(fit_sv, type = "pearson"))
+  dropped <- fit_sv$na.action
+  if (length(r_sv) > length(fit_sv$y)) {
+    expect_identical(r_sv[dropped], rep(0, length(dropped)))
+    r_sv <- r_sv[-dropped]
+  }
+  expect_equal(
+    unname(residuals(fit_sc, type = "pearson")) * k,
+    r_sv,
+    tolerance = 1e-8,
+    label = paste("pearson residuals,", lbl)
+  )
+}
+
+# After the NA drop, a calibrated survey design keeps the dropped rows at
+# weight 0, so svyglm()'s mean still divides by the full row count; the
+# other designs remove the rows.
+.resid_k <- function(w, keep, calibrated) {
+  if (calibrated) {
+    sqrt(sum(w[keep]) / sum(w))
+  } else {
+    sqrt(mean(w[keep]) / mean(w))
+  }
+}
+
+.expect_glm_resid_design <- function(d_sc, d_sv, w, calibrated, lbl) {
+  keep <- !is.na(d_sc@data$x_na)
+  for (nm in names(.resid_families)) {
+    fam <- .resid_families[[nm]]$family
+    for (x in c("y2", "x_na")) {
+      fml <- stats::as.formula(paste(.resid_families[[nm]]$y, "~ fac +", x))
+      k <- if (x == "y2") 1 else .resid_k(w, keep, calibrated)
+      .expect_glm_resid_match(
+        survey_glm(d_sc, fml, family = fam),
+        do.call(survey::svyglm, list(fml, design = d_sv, family = fam)),
+        k,
+        paste(lbl, nm, x)
+      )
+    }
+  }
+}
+
+test_that("residuals() of every type matches svyglm(): Taylor", {
+  skip_if_not_installed("survey")
+  df <- .resid_frame(
+    make_survey_data(n = 400L, n_psu = 40L, n_strata = 4L, seed = 490L),
+    seed = 490L
+  )
+  d_sc <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+  d_sv <- survey::svydesign(
+    ids = ~psu,
+    strata = ~strata,
+    weights = ~wt,
+    data = df,
+    nest = TRUE
+  )
+  .expect_glm_resid_design(d_sc, d_sv, df$wt, FALSE, "Taylor")
+})
+
+test_that("residuals() of every type matches svyglm(): BRR", {
+  skip_if_not_installed("survey")
+  df <- .resid_frame(
+    make_survey_data(design = "replicate", type = "BRR", seed = 490L),
+    seed = 491L
+  )
+  rc <- grep("^repwt_", names(df), value = TRUE)
+  d_sc <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(rc),
+    type = "BRR",
+    mse = FALSE
+  )
+  d_sv <- survey::svrepdesign(
+    data = df,
+    weights = ~wt,
+    repweights = df[, rc],
+    type = "BRR",
+    mse = FALSE
+  )
+  .expect_glm_resid_design(d_sc, d_sv, df$wt, FALSE, "BRR")
+})
+
+test_that("residuals() of every type matches svyglm(): calibrated", {
+  skip_if_not_installed("survey")
+  df <- .resid_frame(
+    make_survey_data(n = 400L, n_psu = 40L, n_strata = 4L, seed = 490L),
+    seed = 492L
+  )
+  sv0 <- survey::svydesign(
+    ids = ~psu,
+    strata = ~strata,
+    weights = ~wt,
+    data = df,
+    nest = TRUE
+  )
+  pop <- data.frame(fac = c("a", "b", "c"), Freq = c(3000, 2500, 2000))
+  d_sv <- survey::postStratify(sv0, ~fac, pop)
+  df$cal_wt <- stats::weights(d_sv)
+  cd <- as_caldata(
+    df$wt,
+    df$cal_wt / df$wt,
+    stats::model.matrix(~fac, df)
+  )
+  d_sc <- as_survey(
+    df,
+    ids = psu,
+    strata = strata,
+    weights = cal_wt,
+    nest = TRUE,
+    calibration = list(cd)
+  )
+  .expect_glm_resid_design(d_sc, d_sv, df$cal_wt, TRUE, "calibrated")
+})
