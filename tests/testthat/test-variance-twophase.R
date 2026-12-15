@@ -1522,3 +1522,155 @@ test_that("approx all-NA lonely stratum matches survey's zero-filled total", {
   expect_equal(sc_est$ci_low, confint(sv_est)[1], tolerance = 1e-6)
   expect_equal(sc_est$ci_high, confint(sv_est)[2], tolerance = 1e-6)
 })
+
+# ── Two-stage phase 1 under approx (issues #512, #513, #526) ─────────────────
+#
+# The approx phase 1 term on a two-stage phase 1. survey::twophase() takes
+# each unit's phase 2 fraction from the last-stage units (#526), and with a
+# phase 1 fpc it adds a stage 2 term for each PSU, times the PSU sampling
+# fraction (#513 for an fpc on stage 1 only, #512 for both stages). The rows
+# are sorted by PSU and SSU label, so survey's pairing of label-sorted totals
+# with row-order fractions (#341) cannot move its result. Some PSUs keep one
+# phase 2 SSU, a lonely unit at stage 2, so the fpc blocks set
+# survey.lonely.psu: survey sets it to "fail" when it loads, and both sides
+# then stop.
+
+# 240 rows, 24 PSUs in 3 strata, 4 SSUs per PSU; phase 2 is a row subset.
+two_stage_oracle_data <- function() {
+  df <- make_survey_data(
+    design = "twophase",
+    n = 240L,
+    n_psu = 24L,
+    n_ssu = 4L,
+    n_strata = 3L,
+    seed = 513L
+  )
+  df <- df[order(df$psu, df$ssu), , drop = FALSE]
+  rownames(df) <- NULL
+  n_h <- stats::ave(seq_len(nrow(df)), df$strata, FUN = function(i) {
+    length(unique(df$psu[i]))
+  })
+  m_i <- stats::ave(seq_len(nrow(df)), df$psu, FUN = function(i) {
+    length(unique(df$ssu[i]))
+  })
+  df$fpc1_frac <- n_h / df$fpc
+  df$fpc2_frac <- m_i / df$fpc2
+  df
+}
+
+# The paired designs. fpc: NULL, or one or two column names.
+two_stage_oracle_pair <- function(df, fpc = NULL, method = "approx") {
+  fpc_expr <- if (is.null(fpc)) NULL else rlang::expr(c(!!!rlang::syms(fpc)))
+  ph1 <- rlang::inject(as_survey(
+    df,
+    ids = c(psu, ssu),
+    strata = strata,
+    weights = wt,
+    fpc = !!fpc_expr
+  ))
+  list(
+    sc = as_survey_twophase(ph1, subset = subset, method = method),
+    sv = survey::twophase(
+      id = list(~ psu + ssu, ~1),
+      strata = list(~strata, NULL),
+      weights = list(~wt, NULL),
+      fpc = list(if (is.null(fpc)) NULL else stats::reformulate(fpc), NULL),
+      subset = ~subset,
+      data = df,
+      method = method
+    )
+  )
+}
+
+expect_two_stage_oracle <- function(pair) {
+  sc_m <- get_means(pair$sc, y1, variance = c("se", "ci"))
+  sv_m <- survey::svymean(~y1, pair$sv)
+  expect_equal(sc_m$mean, coef(sv_m)[["y1"]], tolerance = 1e-10)
+  expect_equal(sc_m$se, as.numeric(survey::SE(sv_m)), tolerance = 1e-8)
+  expect_equal(sc_m$ci_low, confint(sv_m)[1], tolerance = 1e-6)
+  expect_equal(sc_m$ci_high, confint(sv_m)[2], tolerance = 1e-6)
+  sc_t <- get_totals(pair$sc, y1, variance = c("se", "ci"))
+  sv_t <- survey::svytotal(~y1, pair$sv)
+  expect_equal(sc_t$total, coef(sv_t)[["y1"]], tolerance = 1e-10)
+  expect_equal(sc_t$se, as.numeric(survey::SE(sv_t)), tolerance = 1e-8)
+  expect_equal(sc_t$ci_low, confint(sv_t)[1], tolerance = 1e-6)
+  expect_equal(sc_t$ci_high, confint(sv_t)[2], tolerance = 1e-6)
+}
+
+test_that("approx two-stage phase 1 with no fpc matches survey [oracle]", {
+  skip_if_not_installed("survey")
+  for (method in c("approx", "simple")) {
+    expect_two_stage_oracle(
+      two_stage_oracle_pair(two_stage_oracle_data(), method = method)
+    )
+  }
+})
+
+test_that("approx two-stage phase 1, fpc on stage 1 only, matches survey", {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "remove")
+  # survey's svydesign() warns for the stage with no fpc, once for each of
+  # the two phase 1 designs twophase() builds
+  no_fpc_msg <- "stages without fpc were treated as with replacement"
+  expect_warning(
+    expect_warning(
+      expect_warning(
+        pair <- two_stage_oracle_pair(two_stage_oracle_data(), fpc = "fpc"),
+        class = "surveycore_warning_fpc_partial_stages"
+      ),
+      no_fpc_msg
+    ),
+    no_fpc_msg
+  )
+  expect_two_stage_oracle(pair)
+})
+
+test_that("approx two-stage phase 1, fpc on both stages, matches survey", {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "remove")
+  expect_two_stage_oracle(
+    two_stage_oracle_pair(two_stage_oracle_data(), fpc = c("fpc", "fpc2"))
+  )
+})
+
+# survey reads a fraction against the phase 2 count of the stage's units, so
+# its fraction form differs where phase 2 leaves out units (#484). surveycore
+# reads it against the phase 1 count, so the two forms give one SE.
+test_that("approx two-stage fpc as fractions gives the population-size SE", {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "remove")
+  df <- two_stage_oracle_data()
+  sizes <- two_stage_oracle_pair(df, fpc = c("fpc", "fpc2"))$sc
+  fracs <- two_stage_oracle_pair(df, fpc = c("fpc1_frac", "fpc2_frac"))$sc
+  se_size <- get_means(sizes, y1, variance = "se")$se
+  expect_gt(se_size, 0)
+  expect_equal(
+    get_means(fracs, y1, variance = "se")$se,
+    se_size,
+    tolerance = 1e-12
+  )
+})
+
+# The issue #526 reproduction: equal weights, a row subset, no fpc.
+test_that("approx two-stage phase 1 counts SSUs for the phase 2 fraction", {
+  skip_if_not_installed("survey")
+  set.seed(1)
+  df <- data.frame(psu = rep(1:20, each = 6), ssu = rep(1:60, each = 2))
+  df$y <- stats::rnorm(120) + df$psu / 5
+  df$wt <- 10
+  df$sub <- stats::runif(120) < 0.5
+  ph1 <- as_survey(df, ids = c(psu, ssu), weights = wt)
+  sc <- as_survey_twophase(ph1, subset = sub, method = "approx")
+  sv <- survey::twophase(
+    id = list(~ psu + ssu, ~1),
+    weights = list(~wt, NULL),
+    subset = ~sub,
+    data = df,
+    method = "approx"
+  )
+  expect_equal(
+    get_means(sc, y, variance = "se")$se,
+    as.numeric(survey::SE(survey::svymean(~y, sv))),
+    tolerance = 1e-8
+  )
+})

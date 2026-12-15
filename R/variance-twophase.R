@@ -105,145 +105,194 @@
 # Section 2: Phase 1 and Phase 2 variance components
 # ===========================================================================
 
-# Compute phase 1 variance contribution.
-# Adapted from survey:::svyrecvar.phase1 / onestrat.phase1.
-# Implements the onestrat.phase1 formula directly, for "approx" and "simple":
-#   V1 = sum_s { f_s * nPSUfull_s/(nPSUfull_s-1) *
-#                sum_j { ((x_j * pi2_j - xcenter_s) / sqrt(pi2_j))^2 } }
-# where nPSU_s = phase 2 PSUs in stratum, nPSUfull_s = phase 1 PSUs in stratum,
-# pi2_j = nPSU_s/nPSUfull_s (PSU-level stratum sampling fraction,
-# survey's `usu`),
-# xcenter_s = mean(x_j * nPSU_s/nPSUfull_s) centering term,
-# and f_s = (N_s - n_s) / N_s is the Phase 1 FPC factor for stratum s
-# (1 when no FPC column is provided).
-# A stratum with one phase 2 PSU follows options(survey.lonely.psu) as
+# Compute phase 1 variance contribution, for "approx" and "simple".
+# Adapted from survey:::svyrecvar.phase1(), multistage.phase1(),
+# onestage.phase1() and onestrat.phase1(). Within each stratum of a stage,
+#   V_s = f_s * nfull_s / (nfull_s - 1) *
+#         sum_j { ((x_j * pi2_j - xcenter_s) / sqrt(pi2_j))^2 }
+# where j runs over the stage's units with a phase 2 row, x_j is the unit's
+# total of the influence, n_s and nfull_s count the stratum's units in phase 2
+# and in phase 1, xcenter_s = mean(x_j * n_s / nfull_s), pi2_j is the unit's
+# phase 2 fraction (survey's `usu`, from .twophase_usu()) and
+# f_s = (N_s - nfull_s) / N_s is the stage's fpc factor (1 with no fpc).
+#
+# With a phase 1 fpc and more than one stage, each first-stage unit adds the
+# same term for the stages below it, times nfull / N of its stratum, as the
+# Taylor path's .svy_multistage() does; a stage with no fpc column of its own
+# is sampled with replacement (N = Inf). Without a phase 1 fpc, phase 1 is
+# one stage of ultimate clusters (issues #512 and #513).
+#
+# A stratum with one phase 2 unit follows options(survey.lonely.psu) as
 # survey:::onestrat.phase1() does; see .twophase_lonely_phase1().
 # Returns a numeric scalar.
+#' @noRd
 .twophase_phase1_var <- function(influence, design, lonely.psu) {
-  ph1_data <- design@data
+  data <- design@data
   ph1_vars <- design@variables$phase1
-  subset <- design@data[[design@variables$subset]]
-  n_ph1 <- nrow(ph1_data)
+  subset <- data[[design@variables$subset]]
 
-  # Build phase 1 strata and PSU columns (all n1 rows, used for nPSUfull)
-  strata_all <- if (!is.null(ph1_vars$strata)) {
-    ph1_data[[ph1_vars$strata]]
+  # Phase 1 units, strata, unit counts and population sizes for every stage,
+  # over all phase 1 rows; a fraction fpc becomes the phase 1 unit count over
+  # the fraction (issue #484)
+  mats <- .build_cluster_matrices(data, ph1_vars)
+  usu <- .twophase_usu(design, mats$clusters_mat, mats$strata_mat, subset)
+
+  # The stage 1 labels name a lonely stratum in the "fail" error
+  strata_lab <- if (!is.null(ph1_vars$strata)) {
+    data[[ph1_vars$strata]]
   } else {
-    rep(1L, n_ph1)
+    rep(1L, nrow(data))
   }
 
-  psu_all <- if (!is.null(ph1_vars$ids)) {
-    raw_ids <- ph1_data[[ph1_vars$ids[[1L]]]]
-    if (isTRUE(ph1_vars$nest) && !is.null(ph1_vars$strata)) {
-      as.integer(interaction(strata_all, raw_ids, drop = TRUE))
-    } else {
-      raw_ids
+  ph2 <- which(subset)
+  popsize <- mats$fpcs$popsize
+  .twophase_phase1_stages(
+    x = influence[ph2],
+    clusters = mats$clusters_mat[ph2, , drop = FALSE],
+    strata = mats$strata_mat[ph2, , drop = FALSE],
+    n_full = mats$fpcs$sampsize[ph2, , drop = FALSE],
+    popsize = if (is.null(popsize)) NULL else popsize[ph2, , drop = FALSE],
+    usu = usu,
+    labels = strata_lab[ph2],
+    lonely_psu = lonely.psu,
+    stage = 1L
+  )
+}
+
+
+# Phase 1 term of one stage and, with an fpc, of the stages below it
+# (survey:::multistage.phase1()). Every argument holds the phase 2 rows only;
+# the matrices hold one column per remaining stage.
+#' @noRd
+.twophase_phase1_stages <- function(
+  x,
+  clusters,
+  strata,
+  n_full,
+  popsize,
+  usu,
+  labels,
+  lonely_psu,
+  stage
+) {
+  v <- .twophase_phase1_onestage(
+    x,
+    cluster = clusters[, 1L],
+    strata = strata[, 1L],
+    n_full = n_full[, 1L],
+    popsize = if (is.null(popsize)) NULL else popsize[, 1L],
+    usu = usu[, 1L],
+    labels = labels,
+    lonely_psu = lonely_psu,
+    stage = stage
+  )
+
+  if (!is.null(popsize) && ncol(clusters) > 1L) {
+    rest <- -1L
+    for (idx in split(seq_along(x), clusters[, 1L])) {
+      first <- idx[[1L]]
+      v <- v +
+        .twophase_phase1_stages(
+          x[idx],
+          clusters = clusters[idx, rest, drop = FALSE],
+          strata = strata[idx, rest, drop = FALSE],
+          n_full = n_full[idx, rest, drop = FALSE],
+          popsize = popsize[idx, rest, drop = FALSE],
+          usu = usu[idx, rest, drop = FALSE],
+          labels = strata[idx, 2L],
+          lonely_psu = lonely_psu,
+          stage = stage + 1L
+        ) *
+          n_full[first, 1L] /
+          popsize[first, 1L]
     }
-  } else {
-    seq_len(n_ph1)
   }
+  v
+}
 
-  # onestrat.phase1 formula using phase 2 rows only
-  ph2_idx <- which(subset)
-  infl_ph2 <- influence[ph2_idx]
-  strata_ph2 <- strata_all[ph2_idx]
-  psu_ph2 <- psu_all[ph2_idx]
 
-  # nPSUfull per phase 1 stratum (total distinct PSU IDs across all n1 rows)
-  nPSUfull_by_strat <- tapply(psu_all, strata_all, function(p) {
-    length(unique(p))
-  })
+# Phase 1 term of one stage, summed over its strata (survey:::
+# onestage.phase1() and onestrat.phase1()). "average" leaves a lonely stratum
+# NA; survey scales the other strata's sum by the share of strata that gave a
+# value.
+#' @noRd
+.twophase_phase1_onestage <- function(
+  x,
+  cluster,
+  strata,
+  n_full,
+  popsize,
+  usu,
+  labels,
+  lonely_psu,
+  stage
+) {
+  v <- vapply(
+    split(seq_along(x), strata),
+    function(idx) {
+      first <- idx[[1L]]
 
-  # Compute per-row Phase 2 PSU sampling fraction (survey's `usu`).
-  # With phase 2 strata: n_ph2_PSU_in_strata2 / n_ph1_PSU_in_strata2
-  # per Phase 2 row.
-  # Without phase 2 strata: n_ph2_PSU_in_ph1_strat / n_ph1_PSU_in_ph1_strat
-  # per Phase 2 row.
+      # Unit totals of the influence. The unit's fraction is the mean over
+      # its rows, deliberately not survey's rule: onestrat.phase1() pairs
+      # rowsum()'s sorted unit totals with usu in row order, so its SE moves
+      # with row order and unit labels when the fraction varies inside a unit
+      # (issue #341).
+      x_agg <- as.numeric(tapply(x[idx], cluster[idx], sum))
+      pi2 <- as.numeric(tapply(usu[idx], cluster[idx], mean))
+      n_s <- length(x_agg)
+      nfull_s <- n_full[[first]]
+      lonely <- n_s <= 1L
+
+      # xcenter = colMeans(x * n / nfull), before multiplying by pi2; survey
+      # leaves a lonely unit uncentred under "adjust" only
+      x_scaled <- x_agg * pi2
+      if (!lonely || lonely_psu != "adjust") {
+        x_scaled <- x_scaled - mean(x_agg * n_s / nfull_s)
+      }
+
+      f_s <- if (is.null(popsize) || is.infinite(popsize[[first]])) {
+        1
+      } else {
+        (popsize[[first]] - nfull_s) / popsize[[first]]
+      }
+
+      # A lonely stratum takes no n / (n - 1) factor, as in survey
+      scale_s <- if (lonely) f_s else f_s * nfull_s / (nfull_s - 1)
+      v_s <- sum((x_scaled / sqrt(pi2))^2) * scale_s
+      if (lonely) {
+        .twophase_lonely_phase1(v_s, f_s, lonely_psu, labels[[first]], stage)
+      } else {
+        v_s
+      }
+    },
+    numeric(1L)
+  )
+
+  ok <- !is.na(v)
+  sum(v[ok]) * length(v) / sum(ok)
+}
+
+
+# Phase 2 fraction of the phase 1 units of each stage, for the phase 2 rows
+# (survey's `usu`): a matrix with one column per stage. Column j counts the
+# stage j units with a phase 2 row over all stage j units, within the row's
+# phase 2 stratum when strata2 is given and within its stage j stratum
+# otherwise. Every column takes the last stage's fraction, as
+# survey::twophase() does: it counts the last-stage clusters of phase 1
+# (issue #526).
+#' @noRd
+.twophase_usu <- function(design, clusters, strata, subset) {
   strata2_var <- design@variables$phase2$strata
-  if (!is.null(strata2_var)) {
-    strata2_all <- ph1_data[[strata2_var]]
-    strata2_ph2 <- strata2_all[ph2_idx]
-    n_ph2_by_s2 <- tapply(psu_ph2, strata2_ph2, function(p) length(unique(p)))
-    n_ph1_by_s2 <- tapply(psu_all, strata2_all, function(p) length(unique(p)))
-    usu_ph2 <- as.numeric(
-      n_ph2_by_s2[as.character(strata2_ph2)] /
-        n_ph1_by_s2[as.character(strata2_ph2)]
-    )
+  k <- ncol(clusters)
+  every_row <- rep(TRUE, length(subset))
+  group <- if (is.null(strata2_var)) {
+    as.character(strata[, k])
   } else {
-    n_ph2_by_strat <- tapply(psu_ph2, strata_ph2, function(p) length(unique(p)))
-    usu_ph2 <- as.numeric(
-      n_ph2_by_strat[as.character(strata_ph2)] /
-        nPSUfull_by_strat[as.character(strata_ph2)]
-    )
+    as.character(design@data[[strata2_var]])
   }
-
-  # Phase 1 FPC column (if provided), as population sizes. A column of
-  # sampling fractions gives population size = PSU count / fraction, as
-  # survey::as.fpc() reads it (issue #484)
-  fpc_all <- if (!is.null(ph1_vars$fpc)) ph1_data[[ph1_vars$fpc]] else NULL
-  fpc_is_fraction <- !is.null(fpc_all) &&
-    .fpc_is_fraction(fpc_all, rep(TRUE, n_ph1))
-
-  # Compute V1 by phase 1 stratum using onestrat.phase1 formula
-  unique_strata <- unique(strata_ph2)
-  v1_by_strat <- numeric(length(unique_strata))
-
-  for (k in seq_along(unique_strata)) {
-    s <- unique_strata[[k]]
-    idx_s <- which(strata_ph2 == s)
-    x_s <- infl_ph2[idx_s]
-    psu_s <- psu_ph2[idx_s]
-    nPSUfull_s <- as.integer(nPSUfull_by_strat[[as.character(s)]])
-
-    # Aggregate influence to PSU level
-    x_agg <- as.numeric(tapply(x_s, psu_s, sum))
-    nPSU_s <- length(x_agg)
-
-    # Aggregate usu to PSU level (mean handles PSUs spanning multiple
-    # phase 2 strata). Deliberately not survey's rule: onestrat.phase1()
-    # pairs rowsum()'s sorted PSU totals with usu in row order, so its SE
-    # moves with row order and PSU labels when strata2 cuts across phase 1
-    # PSUs. Nested strata give the same answer either way (issue #341).
-    pi2_agg <- as.numeric(tapply(usu_ph2[idx_s], psu_s, mean))
-    lonely <- nPSU_s <= 1L
-
-    # xcenter = colMeans(x * nPSU/nPSUfull) — BEFORE multiplying by pi2
-    xcenter_s <- mean(x_agg * nPSU_s / nPSUfull_s)
-
-    # x = x * pi2 - xcenter; survey leaves a lonely PSU uncentred under
-    # "adjust" only
-    x_scaled <- x_agg * pi2_agg
-    if (!lonely || lonely.psu != "adjust") {
-      x_scaled <- x_scaled - xcenter_s
-    }
-
-    # Phase 1 FPC correction (if given)
-    fpc_s <- if (!is.null(fpc_all)) fpc_all[ph2_idx[idx_s[[1L]]]] else NULL
-    if (fpc_is_fraction) {
-      fpc_s <- nPSUfull_s / fpc_s
-    }
-    f_s <- if (is.null(fpc_s)) {
-      1
-    } else {
-      ifelse(is.infinite(fpc_s), 1, (fpc_s - nPSUfull_s) / fpc_s)
-    }
-
-    # A lonely stratum takes no n/(n - 1) factor, as in survey
-    scale_s <- if (lonely) f_s else f_s * nPSUfull_s / (nPSUfull_s - 1L)
-
-    # V1_s = scale * crossprod(x_scaled / sqrt(pi2_agg))
-    v1_s <- sum((x_scaled / sqrt(pi2_agg))^2) * scale_s
-    v1_by_strat[[k]] <- if (lonely) {
-      .twophase_lonely_phase1(v1_s, f_s, lonely.psu, s)
-    } else {
-      v1_s
-    }
-  }
-
-  # "average" leaves a lonely stratum NA; survey scales the other strata's sum
-  # by the share of strata that gave a value (survey:::onestage.phase1)
-  ok <- !is.na(v1_by_strat)
-  sum(v1_by_strat[ok]) * length(v1_by_strat) / sum(ok)
+  frac <- .count_units(clusters[, k], group, subset)[subset] /
+    .count_units(clusters[, k], group, every_row)[subset]
+  matrix(frac, nrow = length(frac), ncol = k)
 }
 
 
@@ -255,7 +304,13 @@
 # when its strata2 stratum is not its phase 1 stratum (issue #465). The two
 # errors carry the classes of the Taylor path's .svy_onestrat().
 #' @noRd
-.twophase_lonely_phase1 <- function(v1_s, f_s, lonely_psu, stratum) {
+.twophase_lonely_phase1 <- function(
+  v1_s,
+  f_s,
+  lonely_psu,
+  stratum,
+  stage = 1L
+) {
   if (f_s < 1e-7) {
     return(0)
   }
@@ -266,7 +321,7 @@
     adjust = v1_s,
     average = NA_real_,
     fail = cli::cli_abort(
-      c("x" = "Stratum {.val {stratum}} has only one PSU at stage 1."),
+      c("x" = "Stratum {.val {stratum}} has only one PSU at stage {stage}."),
       class = "surveycore_error_lonely_psu"
     ),
     cli::cli_abort(
