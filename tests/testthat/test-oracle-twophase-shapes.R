@@ -9,9 +9,9 @@
 #   - approx with a phase 1 fpc as fractions, at either stage, where phase 2
 #     leaves out units of that stage: survey reads the fraction against the
 #     phase 2 count (#484)
-#   - strata2 that cuts across phase 1 PSUs under approx (#341); on a
-#     two-stage phase 1 the same holds for strata2 that cuts across SSUs,
-#     and on a phase 1 of three or more stages for every shape
+#   - approx on a two-stage phase 1 where phase 2 keeps some SSUs of a PSU:
+#     survey counts the stage 1 phase 2 fraction in SSUs (#526)
+#   - strata2 that cuts across phase 1 PSUs under approx (#341)
 # Fixtures: helper-oracle-twophase.R.
 
 skip_on_cran()
@@ -59,38 +59,27 @@ test_that("approx matches survey with phase 1 fpc fractions, all PSUs kept", {
   expect_tpo_shapes(shapes, tpo_frames)
 })
 
-# A two-stage phase 1 under approx and simple: the phase 2 fraction counts
-# SSUs (#526), and a phase 1 fpc adds the stage 2 term, on one stage (#513)
-# or two (#512).
-test_that("approx matches survey on a two-stage phase 1, every fpc form", {
+# A two-stage phase 1 under approx and simple, with phase 2 taking whole
+# PSUs: a phase 1 fpc adds the stage 2 term, on one stage (#513) or two
+# (#512). Where phase 2 takes some SSUs of a PSU, survey counts the phase 2
+# fraction of the stage 1 term in SSUs, a survey defect (#526), and
+# test-variance-twophase.R checks surveycore against survey's stage terms.
+test_that("approx matches survey on a two-stage phase 1, whole PSUs", {
   skip_if_not_installed("survey")
   shapes <- rbind(
     tpo_grid(
       p1 = c("clus2", "sclus2"),
       fpc = c("none", "size", "s12size"),
-      p2 = c("r0", "rS1", "rS2", "c2", "c2S", "c1S")
+      p2 = "c1S",
+      method = c("approx", "simple")
     ),
-    tpo_grid(p1 = c("clus2", "sclus2"), fpc = "frac", p2 = "rS2"),
     tpo_grid(
-      p1 = c("clus2", "sclus2"),
-      fpc = c("none", "s12size"),
-      p2 = c("rS2", "c2S"),
-      method = "simple"
-    )
-  )
-  expect_tpo_shapes(shapes, tpo_frames)
-})
-
-# Phase 2 leaves some PSUs with one SSU, so the stage 2 term meets lonely
-# units. Under "average" both sides give NaN: survey scales a PSU's stage 2
-# sum by 1 / 0 when its only stratum is lonely.
-test_that("stage 2 lonely SSUs match survey under each lonely.psu", {
-  skip_if_not_installed("survey")
-  shapes <- tpo_grid(
-    p1 = c("clus2", "sclus2"),
-    fpc = c("size", "s12size"),
-    p2 = c("c2", "rS2"),
-    lonely = c("remove", "adjust", "average", "certainty")
+      p1 = "sclus2",
+      fpc = "s12size",
+      p2 = "c1S",
+      fpc2 = c("size", "frac", "probs2")
+    ),
+    tpo_grid(p1 = "sclus2", fpc = "size", p2 = "c1S", wtype = "probs")
   )
   expect_tpo_shapes(shapes, tpo_frames)
 })
@@ -289,11 +278,7 @@ tpo_subset_shapes <- rbind(
     p2 = c("rS2", "c2S", "c1S")
   ),
   tpo_grid(p1 = c("srs", "sclus1"), p2 = c("rS2", "c1S"), method = "full"),
-  tpo_grid(
-    p1 = c("clus2", "sclus2"),
-    fpc = c("none", "s12size"),
-    p2 = c("rS2", "c2S")
-  ),
+  tpo_grid(p1 = c("clus2", "sclus2"), fpc = c("none", "s12size"), p2 = "c1S"),
   tpo_grid(
     p1 = "sclus1",
     p2 = "c1S1",

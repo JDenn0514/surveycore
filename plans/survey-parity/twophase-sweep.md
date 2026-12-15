@@ -3,8 +3,8 @@
 `survey_twophase` against `survey::twophase()` and `survey::twophase2()`,
 over the design shapes that reach different code in
 `R/variance-twophase.R`. First measured 2026-12-15 on `develop` at
-`3799493`. Rerun 2026-12-15 at `62296801`, after the fixes for #527 (PR
-#529) and for #512, #513 and #526 (the PR that adds this paragraph).
+`3799493`. Rerun 2026-12-15 at `4f535be1` plus the working tree, after the
+fixes for #527 (PR #529) and for #512 and #513 (PR #532).
 `survey` 4.5, R 4.6.1, `surveytidy` 0.6.2.
 
 **Result:** 381 shapes, 2,346 cells.
@@ -18,23 +18,30 @@ over the design shapes that reach different code in
 
 Every cell that differs has a cause, and a script rule decides each
 cause from a measurement. No cell is left unexplained. No cell outside
-the four fixed causes changed class.
+the four causes of the first run's surveycore defects changed class, and
+no surveycore SE outside them moved.
 
-Of the 338 cells the fixes moved, 40 match, and 298 differ by a `survey`
-defect alone: 154 by #341 (`TP341`), 90 by `survey`'s `subset()`
-(`TPSUBSET`), 36 by #484 (`TPFRAC`) and 18 by the full method's stratum
-count (`TPFULLNH`). Most two-stage shapes match only on padded labels,
-because their phase 2 fractions differ from PSU to PSU and `survey` pairs
-them with label-sorted PSU totals (#341).
+Of those 338 cells, 40 match and 298 differ by a `survey` defect alone:
+236 by `TPUSU2` (#526), 24 by #484 (`TPFRAC`), 18 by the full method's
+stratum count (`TPFULLNH`), 16 by `survey`'s `subset()` (`TPSUBSET`) and 4
+by #341 (`TP341`).
 
-**Issues filed:** #526 (`TPUSU2`) and #527 (`TPFULLREQ`), both fixed.
-Comments on #489 (explained by #341, can close) and #513 (a second cause
-shares its cells).
+`TPUSU2` was a surveycore defect in the first run. By the maintainer's
+decision on #526 it is a `survey` defect: surveycore keeps the PSU phase 2
+fraction at stage 1. Its 188 first-run cells have no phase 1 fpc, and their
+surveycore SEs did not move. A two-stage phase 1 under approx now matches
+`survey` where phase 2 takes whole PSUs (`c1S`), on padded labels.
+
+**Issues filed:** #526 (`TPUSU2`, closed as not planned) and #527
+(`TPFULLREQ`, fixed). Comments on #489 (explained by #341, can close) and
+#513 (a second cause shares its cells).
 
 **Tests:** `tests/testthat/test-oracle-twophase.R` (6 blocks, fast) and
-`tests/testthat/test-oracle-twophase-shapes.R` (23 blocks, 3,628
-expectations after the fixes, skips on CRAN). Their fixtures are in
-`tests/testthat/helper-oracle-twophase.R`.
+`tests/testthat/test-oracle-twophase-shapes.R` (21 blocks, 2,808
+expectations, skips on CRAN). Their fixtures are in
+`tests/testthat/helper-oracle-twophase.R`. The two-stage blocks of
+`tests/testthat/test-variance-twophase.R` check `TPUSU2` shapes against
+`survey`'s own stage terms.
 
 ## Rerun
 
@@ -126,10 +133,11 @@ A differing cell on an approx or simple shape gets two more comparisons:
 
 | Cause | Class | Issue | Cells | Shapes | SE difference | What differs |
 |---|---|---|---|---|---|---|
-| `TPSUBSET` | `survey` defect | none | 323 | 115 | -2% to +34% | Domain and group cells on approx. `survey`'s `[.twophase` marks out-of-domain rows as outside phase 2 (`x$subset[x$subset] <- i`) and cuts `prob` and `usu`, so the phase 1 term changes. surveycore equals `survey`'s whole-design form in every one of these cells. |
 | `TPFULLNH` | `survey` defect | recorded in PR #332 | 293 | 46 | -41% to +6% | `method = "full"`, stratified phase 1 with an fpc, unequal unit counts per stratum. `Dcheck_multi_subset()` passes a row-length `sampsize` that `Dcheck_subset()` indexes by unit, so `survey` reads the stratum count from the wrong rows. |
-| `TP341` | `survey` defect | #341 | 260 | 65 | -4% to +22% | Approx phase 1 term: `survey` pairs sorted PSU totals with row-order fractions, and takes the first row's fraction for a PSU whose fraction varies: one that spans `strata2`, or on a two-stage phase 1 one whose SSUs span `strata2` (`rX`). |
-| `TPFRAC` | `survey` defect | #484 | 84 | 14 | -10% to +9% | Approx with a phase 1 fpc as fractions, at either stage, where phase 2 leaves out units of that stage: `survey` builds the population size from the phase 2 count. |
+| `TPSUBSET` | `survey` defect | none | 249 | 85 | -1% to +6% | Domain and group cells on approx. `survey`'s `[.twophase` marks out-of-domain rows as outside phase 2 (`x$subset[x$subset] <- i`) and cuts `prob` and `usu`, so the phase 1 term changes. surveycore equals `survey`'s whole-design form in every one of these cells. |
+| `TPUSU2` | `survey` defect | #526 | 236 | 36 | -30% to +29% | Two-stage phase 1 under approx, where phase 2 keeps some SSUs of a PSU (every `p2` but `c1S`). `survey` takes the stage 1 phase 2 fraction from the last-stage units (`cluster[, m]`), so with no fpc its SE changes with the stage declaration alone. surveycore takes the PSU fraction at stage 1 and the SSU fraction at stage 2. |
+| `TP341` | `survey` defect | #341 | 110 | 31 | -4% to +8% | Approx phase 1 term: `survey` pairs sorted PSU totals with row-order fractions, and takes the first row's fraction for a PSU whose fraction varies (one that spans `strata2`). |
+| `TPFRAC` | `survey` defect | #484 | 72 | 12 | -10% to +9% | Approx with a phase 1 fpc as fractions, at either stage, where phase 2 leaves out units of that stage: `survey` builds the population size from the phase 2 count. |
 | `SV2STAGE` | no reference | none | 288 | 48 | | `survey::twophase2()` stops on every two-stage phase 1 (`replacement has length zero`, `replacement diagonal has wrong length`). |
 
 The SE difference is surveycore's SE over `survey`'s, minus 1, over the
@@ -139,13 +147,13 @@ Fixed causes, as the first run found them:
 
 | Cause | Issue | Fixed by | Cells | Shapes | SE difference | What differed |
 |---|---|---|---|---|---|---|
-| `TPUSU2` | #526 | this PR | 188 | 28 | -30% to +29% | Two-stage phase 1, approx, no fpc: the phase 1 term counted phase 2 PSUs for each PSU's phase 2 fraction; `survey` counts last-stage units (`cluster[, m]`). |
 | `TPFULLREQ` | #527 | PR #529 | 54 | 9 | (refused) | `method = "full"` with no `ids2`, `strata2` or `probs2` stopped with `surveycore_error_full_requires_phase2`, with or without `fpc2`; `survey` computes it. |
-| `TPFPC1ONLY` | #513 | this PR | 48 | 8 | -27% to +3% | Two-stage phase 1 with an fpc on stage 1 only: no stage 2 term. Shared cells with `TPUSU2`. |
-| `TPFPC12` | #512 | this PR | 48 | 8 | (error) | Two-stage phase 1 fpc on both stages: `subscript out of bounds`. |
+| `TPFPC1ONLY` | #513 | PR #532 | 48 | 8 | -27% to +3% | Two-stage phase 1 with an fpc on stage 1 only: no stage 2 term. |
+| `TPFPC12` | #512 | PR #532 | 48 | 8 | (error) | Two-stage phase 1 fpc on both stages: `subscript out of bounds`. |
 
-The sweep script no longer has rules for these four causes, so a
-regression shows as an unexplained cell.
+The sweep script has no rules for these three causes, so a regression shows
+as an unexplained cell. `TPFPC1ONLY` and `TPFPC12` cells that keep some
+SSUs of a PSU now carry `TPUSU2`.
 
 Cells by block and class, after the fixes (first run in brackets):
 
@@ -170,8 +178,7 @@ No lonely-PSU cell differs for a lonely-PSU reason.
 
 On the three shapes with every function, each function's cells take the
 shape's cause: all match on the approx `rS2` shape, `TPFULLNH` on the full
-shape, and `TP341` on the two-stage shape (`TPUSU2` before the fix;
-`get_totals()` has two `TPSUBSET` cells there). The exception is
+shape, and `TPUSU2` on the two-stage shape. The exception is
 `get_quantiles()`, which matches on the full shape.
 
 ## Evidence
@@ -195,19 +202,35 @@ phase 1 stratum. It is not when the phase 1 design is unstratified and
 across PSUs, so padding does not fix it: `survey` takes each PSU's first
 row and surveycore the mean.
 
-On a two-stage phase 1 the fraction counts SSUs, so it varies inside a PSU
-whenever `strata2` cuts across the PSU's SSUs. Given the per-PSU mean of
-its own `usu`, `survey` returns surveycore's SE:
+**`TPUSU2`.** Given the PSU fraction at stage 1, `survey`'s own stage terms
+give surveycore's SE. The check takes `survey:::svyrecvar.phase1()` with
+the PSU fraction as `ph2prob` and `one.stage = TRUE` for the stage 1 term,
+adds `survey`'s stage 2 terms (its full phase 1 term minus its stage 1
+term, both on its own `usu`), and adds `survey`'s phase 2 term. Padded
+labels, `lonely.psu = "remove"`:
 
-| Shape | sc | sv | sv, per-PSU mean |
+| Shape | sc | sv | sv, PSU fraction at stage 1 |
 |---|---|---|---|
-| `clus2/none/.../rX/none/approx` | 0.526263465 | 0.5285072344 | 0.526263465 |
+| `clus2/none/.../rS2/none/approx` | 0.6647501486 | 0.6249538205 | 0.6647501486 |
+| `clus2/size/.../rS2/none/approx` | 0.6805776915 | 0.6462796607 | 0.6805776915 |
+| `clus2/s12size/.../rS2/none/approx` | 0.6552411801 | 0.6195420969 | 0.6552411801 |
+| `sclus2/s12size/.../rS2/none/approx` | 0.6762105687 | 0.6405104466 | 0.6762105687 |
+| `sclus2/size/.../rS2/none/approx` | 0.7102650689 | 0.6763648180 | 0.7102650689 |
+| `clus2/none/.../c2S/none/approx` | 0.7923313341 | 0.6769116331 | 0.7923313341 |
+| `clus2/none/.../rX/none/approx` | 0.6076120172 | 0.5285072344 | 0.6076120172 |
 
-The same holds on a phase 1 of three or more stages, where the last-stage
-fraction varies inside a PSU at every SSU. The review of the fix measured
-about 13% on a three-stage phase 1 (`ids = c(psu, ssu, row)`) and closed
-the whole gap by switching surveycore to the first-row rule. The sweep has
-no three-stage shape.
+With no phase 1 fpc, a two-stage phase 1 is the same design as its
+one-stage form. On the #526 reproduction, `svydesign()` gives one SE for
+both declarations and `twophase()` does not; surveycore gives 0.2757077 for
+both:
+
+| `ids` | `svydesign()` | `twophase()` |
+|---|---|---|
+| `~psu` | 0.2743743 | 0.2757077 |
+| `~psu + ssu` | 0.2743743 | 0.2727513 |
+
+The same holds on a phase 1 of three or more stages. The sweep has no
+three-stage shape.
 
 **`TPFULLNH`.** With equal unit counts per stratum the two agree:
 
@@ -229,17 +252,6 @@ value for a stratum of `n_h` units drawn with probability `p`.
 `srs/none/.../r0/size/full`. The evidence command no longer prints this
 check.
 
-**`TPUSU2`** (fixed with #512 and #513). Before the fix, given
-surveycore's PSU-level fractions as `ph2prob`,
-`survey:::svyrecvar.phase1()` returned surveycore's phase 1 term. The phase
-2 terms already agreed. The evidence command no longer prints this check.
-
-| Shape | Phase 1 sc | Phase 1 sv | sv with PSU fractions | Phase 2 (both) |
-|---|---|---|---|---|
-| `clus2/none/.../rS2/none/approx` | 0.42139755 | 0.37007207 | 0.42139755 | 0.020495207 |
-| `clus2/none/.../c2S/none/approx` | 0.43044376 | 0.26086417 | 0.43044376 | 0.19734519 |
-| `sclus2/none/.../rS2/none/approx` | 0.45806415 | 0.40233076 | 0.45806415 | 0.020495207 |
-
 **`TPSUBSET` and `TPFRAC`** are decided per cell in the run.
 
 - A `TPSUBSET` cell is one where surveycore equals the whole-design form.
@@ -255,22 +267,23 @@ has the detail.
 
 ## Issues and comments
 
-- #526 (new, `bug`): `TPUSU2`. Fixed: the phase 1 term takes `survey`'s
-  last-stage fraction. surveycore keeps the per-PSU mean of that fraction
-  (#341), so a fraction that varies inside a PSU does not depend on row
-  order.
+- #526 (new, `bug`): `TPUSU2`. Closed as not planned: the maintainer chose
+  to keep the PSU fraction at stage 1 and to record `survey`'s value as a
+  `survey` defect.
 - #527 (new, `bug`): `TPFULLREQ`. Fixed in PR #529: the check is removed
   and its error class retired.
-- #512 and #513: fixed with #526. A phase 1 fpc adds the stage 2 term of
-  `survey:::multistage.phase1()`.
+- #512 and #513: fixed in PR #532. A phase 1 fpc adds the stage 2 term of
+  `survey:::multistage.phase1()`, and the stage 2 term uses the SSU
+  fraction.
 - #489, comment: explained by #341, so the issue can close as a duplicate.
 - #513, comment: its cells also carry `TPUSU2`. With phase 2 taking whole
   PSUs (no `TPUSU2`), the stage-1-only fpc gives -6.4%. With rows in phase
-  2 it gives -3.5%, where `TPUSU2` alone is +5.5%. Fix the two together.
+  2 it gives -3.5%, where `TPUSU2` alone is +5.5%.
 
-No issue for the `survey` defects. `TPSUBSET` is new as a recorded finding.
-It changes how to write a two-phase domain oracle: on an approx design,
-compare against the whole-design form, not against `subset()` or `svyby()`.
+No issue for the other `survey` defects. `TPSUBSET` is new as a recorded
+finding. It changes how to write a two-phase domain oracle: on an approx
+design, compare against the whole-design form, not against `subset()` or
+`svyby()`.
 
 ## Oracle tests
 
@@ -283,13 +296,14 @@ bounds.
   `ids2 = ssu`; full with `ids2 = psu`; a lonely phase 2 PSU under
   `adjust`; approx group cells; approx domain cells.
 - `test-oracle-twophase-shapes.R` (file-level `skip_on_cran()`, 21 blocks,
-  2,490 expectations, about 45 s): every one-stage phase 1 under
-  approx; fractions where phase 2 holds every PSU; two-stage phase 1 with
-  whole PSUs in phase 2; `probs`; `nest`; every phase 2 shape and `fpc2`
-  form under approx and full; simple; the three lonely frames under four
-  options and both methods; domain and group cells on 20 shapes; and
-  `get_freqs()`, `get_ratios()`, `get_quantiles()`, `get_variance()` and
-  `survey_glm()` on three shapes.
+  2,808 expectations): every one-stage phase 1 under approx; fractions
+  where phase 2 holds every PSU; two-stage phase 1 with whole PSUs in
+  phase 2 under approx and simple, with no fpc, a stage 1 fpc and an fpc on
+  both stages; `probs`; `nest`; every phase 2 shape and `fpc2` form under
+  approx and full; simple; the three lonely frames under four options and
+  both methods; domain and group cells on 20 shapes; and `get_freqs()`,
+  `get_ratios()`, `get_quantiles()`, `get_variance()` and `survey_glm()` on
+  three shapes.
 
 The test frame uses padded labels, so `TP341` cannot move a result. It
 cannot hide a surveycore change either, because surveycore's results do
@@ -297,15 +311,12 @@ not depend on labels. Domain and group cells compare against the
 whole-design form on both methods. One full-method block compares domains
 against `subset()` too, where `survey` is correct.
 
-After the fixes the file covers the two-stage approx and simple shapes
-(every phase 2 shape with no fpc, a stage 1 fpc and a fpc on both stages),
-stage 2 lonely units under the four `lonely.psu` options, two-stage domain
-and group cells, and the bare-phase-2 full shapes. Left out, because
-`survey` is no valid oracle there: `TPFULLNH`, `TPFRAC`, `rX` under
-approx, and `SV2STAGE`.
-`get_covariance()` and `get_corr()` match on the approx shape but have no
-test here. Their `survey` reference needs the harness's `svycontrast()`
-step.
+Left out, because `survey` is no valid oracle there: `TPFULLNH`, `TPFRAC`,
+`TPUSU2`, `rX` under approx, and `SV2STAGE`. `test-variance-twophase.R`
+covers `TPUSU2` shapes with the stage-term check above, under `remove`,
+`adjust` and `certainty`. `get_covariance()` and `get_corr()` match on the
+approx shape but have no test here. Their `survey` reference needs the
+harness's `svycontrast()` step.
 
 Break-it check, at PR #528: scaling `.twophase_phase1_var()`, `.twophase_phase2_var()`
 or `.twophase_full_var()` by `1 + 1e-6` turns 22, 22 and 14 of the 27
@@ -336,23 +347,23 @@ cause.
 | A | clus1/size/weights/uniq/rS2/none/full/base/remove | 0.6370156 | 0.6370156 | +0.00% | 6 of 6 | match |  |
 | A | clus2/frac/weights/uniq/c1S/none/approx/base/remove | 0.58923263 | 0.60718052 | -2.96% | 0 of 6 | TPFRAC | #484 |
 | A | clus2/frac/weights/uniq/c1S/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| A | clus2/frac/weights/uniq/rS2/none/approx/base/remove | 0.64627966 | 0.65089446 | -0.71% | 0 of 6 | TP341 | #341 |
+| A | clus2/frac/weights/uniq/rS2/none/approx/base/remove | 0.68057769 | 0.65089446 | +4.56% | 0 of 6 | TPUSU2 | #526 |
 | A | clus2/frac/weights/uniq/rS2/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
 | A | clus2/none/weights/uniq/c1S/none/approx/base/remove | 0.56784222 | 0.56725127 | +0.10% | 0 of 6 | TP341 | #341 |
 | A | clus2/none/weights/uniq/c1S/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| A | clus2/none/weights/uniq/rS2/none/approx/base/remove | 0.62495382 | 0.63033215 | -0.85% | 0 of 6 | TP341 | #341 |
+| A | clus2/none/weights/uniq/rS2/none/approx/base/remove | 0.66475015 | 0.63033215 | +5.46% | 0 of 6 | TPUSU2 | #526 |
 | A | clus2/none/weights/uniq/rS2/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
 | A | clus2/s12frac/weights/uniq/c1S/none/approx/base/remove | 0.57327912 | 0.57761282 | -0.75% | 0 of 6 | TPFRAC | #484 |
 | A | clus2/s12frac/weights/uniq/c1S/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| A | clus2/s12frac/weights/uniq/rS2/none/approx/base/remove | 0.6195421 | 0.62406595 | -0.72% | 0 of 6 | TPFRAC | #484 |
+| A | clus2/s12frac/weights/uniq/rS2/none/approx/base/remove | 0.65524118 | 0.62406595 | +5.00% | 0 of 6 | TPUSU2 | #526 |
 | A | clus2/s12frac/weights/uniq/rS2/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
 | A | clus2/s12size/weights/uniq/c1S/none/approx/base/remove | 0.57327912 | 0.57276015 | +0.09% | 0 of 6 | TP341 | #341 |
 | A | clus2/s12size/weights/uniq/c1S/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| A | clus2/s12size/weights/uniq/rS2/none/approx/base/remove | 0.6195421 | 0.62435455 | -0.77% | 0 of 6 | TP341 | #341 |
+| A | clus2/s12size/weights/uniq/rS2/none/approx/base/remove | 0.65524118 | 0.62435455 | +4.95% | 0 of 6 | TPUSU2 | #526 |
 | A | clus2/s12size/weights/uniq/rS2/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
 | A | clus2/size/weights/uniq/c1S/none/approx/base/remove | 0.58923263 | 0.58872773 | +0.09% | 0 of 6 | TP341 | #341 |
 | A | clus2/size/weights/uniq/c1S/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| A | clus2/size/weights/uniq/rS2/none/approx/base/remove | 0.64627966 | 0.65089446 | -0.71% | 0 of 6 | TP341 | #341 |
+| A | clus2/size/weights/uniq/rS2/none/approx/base/remove | 0.68057769 | 0.65089446 | +4.56% | 0 of 6 | TPUSU2 | #526 |
 | A | clus2/size/weights/uniq/rS2/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
 | A | sclus1/frac/weights/uniq/c1S/none/approx/base/remove | 0.54837498 | 0.52276024 | +4.90% | 0 of 6 | TPFRAC | #484 |
 | A | sclus1/frac/weights/uniq/c1S/none/full/base/remove | 0.58031256 | 0.57858799 | +0.30% | 0 of 6 | TPFULLNH | PR #332 |
@@ -368,23 +379,23 @@ cause.
 | A | sclus1/size/weights/uniq/rS2/none/full/base/remove | 0.66306819 | 0.65700577 | +0.92% | 0 of 6 | TPFULLNH | PR #332 |
 | A | sclus2/frac/weights/uniq/c1S/none/approx/base/remove | 0.60464004 | 0.6308903 | -4.16% | 0 of 6 | TPFRAC | #484 |
 | A | sclus2/frac/weights/uniq/c1S/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| A | sclus2/frac/weights/uniq/rS2/none/approx/base/remove | 0.67636482 | 0.67640295 | -0.01% | 0 of 6 | TP341 | #341 |
+| A | sclus2/frac/weights/uniq/rS2/none/approx/base/remove | 0.71026507 | 0.67640295 | +5.01% | 0 of 6 | TPUSU2 | #526 |
 | A | sclus2/frac/weights/uniq/rS2/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
 | A | sclus2/none/weights/uniq/c1S/none/approx/base/remove | 0.57623108 | 0.57623108 | +0.00% | 2 of 6 | match |  |
 | A | sclus2/none/weights/uniq/c1S/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| A | sclus2/none/weights/uniq/rS2/none/approx/base/remove | 0.6502507 | 0.6502983 | -0.01% | 0 of 6 | TP341 | #341 |
+| A | sclus2/none/weights/uniq/rS2/none/approx/base/remove | 0.69177984 | 0.6502983 | +6.38% | 0 of 6 | TPUSU2 | #526 |
 | A | sclus2/none/weights/uniq/rS2/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
 | A | sclus2/s12frac/weights/uniq/c1S/none/approx/base/remove | 0.58142948 | 0.58752927 | -1.04% | 0 of 6 | TPFRAC | #484 |
 | A | sclus2/s12frac/weights/uniq/c1S/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| A | sclus2/s12frac/weights/uniq/rS2/none/approx/base/remove | 0.64051045 | 0.64011741 | +0.06% | 0 of 6 | TPFRAC | #484 |
+| A | sclus2/s12frac/weights/uniq/rS2/none/approx/base/remove | 0.67621057 | 0.64011741 | +5.64% | 0 of 6 | TPUSU2 | #526 |
 | A | sclus2/s12frac/weights/uniq/rS2/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
 | A | sclus2/s12size/weights/uniq/c1S/none/approx/base/remove | 0.58142948 | 0.58142948 | +0.00% | 2 of 6 | match |  |
 | A | sclus2/s12size/weights/uniq/c1S/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| A | sclus2/s12size/weights/uniq/rS2/none/approx/base/remove | 0.64051045 | 0.64055071 | -0.01% | 0 of 6 | TP341 | #341 |
+| A | sclus2/s12size/weights/uniq/rS2/none/approx/base/remove | 0.67621057 | 0.64055071 | +5.57% | 0 of 6 | TPUSU2 | #526 |
 | A | sclus2/s12size/weights/uniq/rS2/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
 | A | sclus2/size/weights/uniq/c1S/none/approx/base/remove | 0.60464004 | 0.60464004 | +0.00% | 2 of 6 | match |  |
 | A | sclus2/size/weights/uniq/c1S/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| A | sclus2/size/weights/uniq/rS2/none/approx/base/remove | 0.67636482 | 0.67640295 | -0.01% | 0 of 6 | TP341 | #341 |
+| A | sclus2/size/weights/uniq/rS2/none/approx/base/remove | 0.71026507 | 0.67640295 | +5.01% | 0 of 6 | TPUSU2 | #526 |
 | A | sclus2/size/weights/uniq/rS2/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
 | A | srs/frac/weights/uniq/c1S/none/approx/base/remove | 0.63997931 | 0.62268174 | +2.78% | 0 of 6 | TPFRAC | #484 |
 | A | srs/frac/weights/uniq/c1S/none/full/base/remove | 0.64855898 | 0.64855898 | +0.00% | 6 of 6 | match |  |
@@ -412,7 +423,7 @@ cause.
 | A | strat/size/weights/uniq/rS2/none/full/base/remove | 0.75806388 | 0.75816688 | -0.01% | 0 of 6 | TPFULLNH | PR #332 |
 | W | clus2/none/probs/uniq/c1S/none/approx/base/remove | 0.56784222 | 0.56725127 | +0.10% | 0 of 6 | TP341 | #341 |
 | W | clus2/none/probs/uniq/c1S/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| W | clus2/none/probs/uniq/rS2/none/approx/base/remove | 0.62495382 | 0.63033215 | -0.85% | 0 of 6 | TP341 | #341 |
+| W | clus2/none/probs/uniq/rS2/none/approx/base/remove | 0.66475015 | 0.63033215 | +5.46% | 0 of 6 | TPUSU2 | #526 |
 | W | clus2/none/probs/uniq/rS2/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
 | W | sclus1/size/probs/uniq/c1S/none/approx/base/remove | 0.54837498 | 0.54837498 | +0.00% | 2 of 6 | match |  |
 | W | sclus1/size/probs/uniq/c1S/none/full/base/remove | 0.58031256 | 0.57858799 | +0.30% | 0 of 6 | TPFULLNH | PR #332 |
@@ -436,51 +447,51 @@ cause.
 | B | clus2/none/weights/uniq/c1S/probs2/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
 | B | clus2/none/weights/uniq/c1S/size/approx/base/remove | 0.56784222 | 0.56725127 | +0.10% | 0 of 6 | TP341 | #341 |
 | B | clus2/none/weights/uniq/c1S/size/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/c2/frac/approx/base/remove | 0.66096571 | 0.65624274 | +0.72% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/c2/frac/approx/base/remove | 0.75722326 | 0.65624274 | +15.39% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/c2/frac/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/c2/none/approx/base/remove | 0.66096571 | 0.65624274 | +0.72% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/c2/none/approx/base/remove | 0.75722326 | 0.65624274 | +15.39% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/c2/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/c2/probs2/approx/base/remove | 0.66096571 | 0.65624274 | +0.72% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/c2/probs2/approx/base/remove | 0.75722326 | 0.65624274 | +15.39% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/c2/probs2/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/c2/size/approx/base/remove | 0.66096571 | 0.65624274 | +0.72% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/c2/size/approx/base/remove | 0.75722326 | 0.65624274 | +15.39% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/c2/size/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/c2S/frac/approx/base/remove | 0.67691163 | 0.6755129 | +0.21% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/c2S/frac/approx/base/remove | 0.79233133 | 0.6755129 | +17.29% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/c2S/frac/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/c2S/none/approx/base/remove | 0.67691163 | 0.6755129 | +0.21% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/c2S/none/approx/base/remove | 0.79233133 | 0.6755129 | +17.29% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/c2S/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/c2S/probs2/approx/base/remove | 0.67691163 | 0.6755129 | +0.21% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/c2S/probs2/approx/base/remove | 0.79233133 | 0.6755129 | +17.29% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/c2S/probs2/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/c2S/size/approx/base/remove | 0.67691163 | 0.6755129 | +0.21% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/c2S/size/approx/base/remove | 0.79233133 | 0.6755129 | +17.29% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/c2S/size/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/r0/frac/approx/base/remove | 0.64832871 | 0.64076932 | +1.18% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/r0/frac/approx/base/remove | 0.65647473 | 0.64076932 | +2.45% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/r0/frac/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/r0/none/approx/base/remove | 0.64832871 | 0.64076932 | +1.18% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/r0/none/approx/base/remove | 0.65647473 | 0.64076932 | +2.45% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/r0/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/r0/probs2/approx/base/remove | 0.64832871 | 0.64076932 | +1.18% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/r0/probs2/approx/base/remove | 0.65647473 | 0.64076932 | +2.45% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/r0/probs2/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/r0/size/approx/base/remove | 0.64832871 | 0.64076932 | +1.18% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/r0/size/approx/base/remove | 0.65647473 | 0.64076932 | +2.45% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/r0/size/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/rS1/frac/approx/base/remove | 0.62658904 | 0.63161926 | -0.80% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/rS1/frac/approx/base/remove | 0.66351425 | 0.63161926 | +5.05% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/rS1/frac/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/rS1/none/approx/base/remove | 0.62658904 | 0.63161926 | -0.80% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/rS1/none/approx/base/remove | 0.66351425 | 0.63161926 | +5.05% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/rS1/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/rS1/probs2/approx/base/remove | 0.62658904 | 0.63161926 | -0.80% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/rS1/probs2/approx/base/remove | 0.66351425 | 0.63161926 | +5.05% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/rS1/probs2/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/rS1/size/approx/base/remove | 0.62658904 | 0.63161926 | -0.80% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/rS1/size/approx/base/remove | 0.66351425 | 0.63161926 | +5.05% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/rS1/size/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/rS2/frac/approx/base/remove | 0.62495382 | 0.63033215 | -0.85% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/rS2/frac/approx/base/remove | 0.66475015 | 0.63033215 | +5.46% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/rS2/frac/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/rS2/probs2/approx/base/remove | 0.62495382 | 0.63033215 | -0.85% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/rS2/probs2/approx/base/remove | 0.66475015 | 0.63033215 | +5.46% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/rS2/probs2/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/rS2/size/approx/base/remove | 0.62495382 | 0.63033215 | -0.85% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/rS2/size/approx/base/remove | 0.66475015 | 0.63033215 | +5.46% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/rS2/size/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/rX/frac/approx/base/remove | 0.52626347 | 0.52298726 | +0.63% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/rX/frac/approx/base/remove | 0.60761202 | 0.52298726 | +16.18% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/rX/frac/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/rX/none/approx/base/remove | 0.52626347 | 0.52298726 | +0.63% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/rX/none/approx/base/remove | 0.60761202 | 0.52298726 | +16.18% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/rX/none/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/rX/probs2/approx/base/remove | 0.52626347 | 0.52298726 | +0.63% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/rX/probs2/approx/base/remove | 0.60761202 | 0.52298726 | +16.18% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/rX/probs2/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
-| B | clus2/none/weights/uniq/rX/size/approx/base/remove | 0.52626347 | 0.52298726 | +0.63% | 0 of 6 | TP341 | #341 |
+| B | clus2/none/weights/uniq/rX/size/approx/base/remove | 0.60761202 | 0.52298726 | +16.18% | 0 of 6 | TPUSU2 | #526 |
 | B | clus2/none/weights/uniq/rX/size/full/base/remove |  |  |  | 0 of 6 | SV2STAGE |  |
 | B | sclus1/none/weights/uniq/c1S/frac/approx/base/remove | 0.57623108 | 0.57623108 | +0.00% | 2 of 6 | match |  |
 | B | sclus1/none/weights/uniq/c1S/frac/full/base/remove | 0.55363788 | 0.55363788 | -0.00% | 6 of 6 | match |  |
@@ -639,8 +650,8 @@ cause.
 | B | srs/none/weights/uniq/rX/size/approx/base/remove | 0.77207375 | 0.77207375 | -0.00% | 4 of 6 | match |  |
 | B | srs/none/weights/uniq/rX/size/full/base/remove | 0.7584595 | 0.7584595 | +0.00% | 6 of 6 | match |  |
 | S | clus2/none/weights/uniq/c1S/none/simple/base/remove | 0.56784222 | 0.56725127 | +0.10% | 0 of 6 | TP341 | #341 |
-| S | clus2/none/weights/uniq/c2S/none/simple/base/remove | 0.67691163 | 0.6755129 | +0.21% | 0 of 6 | TP341 | #341 |
-| S | clus2/none/weights/uniq/rS2/none/simple/base/remove | 0.62495382 | 0.63033215 | -0.85% | 0 of 6 | TP341 | #341 |
+| S | clus2/none/weights/uniq/c2S/none/simple/base/remove | 0.79233133 | 0.6755129 | +17.29% | 0 of 6 | TPUSU2 | #526 |
+| S | clus2/none/weights/uniq/rS2/none/simple/base/remove | 0.66475015 | 0.63033215 | +5.46% | 0 of 6 | TPUSU2 | #526 |
 | S | sclus1/size/weights/uniq/c1S/none/simple/base/remove | 0.54837498 | 0.54837498 | +0.00% | 2 of 6 | match |  |
 | S | sclus1/size/weights/uniq/c2S/none/simple/base/remove | 0.60231618 | 0.60196839 | +0.06% | 0 of 6 | TP341 | #341 |
 | S | sclus1/size/weights/uniq/rS2/none/simple/base/remove | 0.63929992 | 0.63929992 | +0.00% | 6 of 6 | match |  |

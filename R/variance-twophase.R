@@ -255,22 +255,27 @@
 # (survey's `usu`): a matrix with one column per stage. Column j counts the
 # stage j units with a phase 2 row over all stage j units, within the row's
 # phase 2 stratum when strata2 is given and within its stage j stratum
-# otherwise. Every column takes the last stage's fraction, as
-# survey::twophase() does: it counts the last-stage clusters of phase 1
-# (issue #526).
+# otherwise. Each stage reads its own column.
+#
+# Deliberately not survey's rule at stage 1. survey::twophase() takes every
+# stage's fraction from the last-stage units (issue #526). With no phase 1
+# fpc a two-stage phase 1 is the same design as its one-stage form, and
+# survey's SE then changes with the stage declaration alone; the PSU fraction
+# keeps it the same. Where phase 2 takes whole PSUs, the two fractions agree.
 #' @noRd
 .twophase_usu <- function(design, clusters, strata, subset) {
   strata2_var <- design@variables$phase2$strata
-  k <- ncol(clusters)
   every_row <- rep(TRUE, length(subset))
-  group <- if (is.null(strata2_var)) {
-    as.character(strata[, k])
-  } else {
-    as.character(design@data[[strata2_var]])
-  }
-  frac <- .count_units(clusters[, k], group, subset)[subset] /
-    .count_units(clusters[, k], group, every_row)[subset]
-  matrix(frac, nrow = length(frac), ncol = k)
+  fracs <- lapply(seq_len(ncol(clusters)), function(j) {
+    group <- if (is.null(strata2_var)) {
+      as.character(strata[, j])
+    } else {
+      as.character(design@data[[strata2_var]])
+    }
+    .count_units(clusters[, j], group, subset)[subset] /
+      .count_units(clusters[, j], group, every_row)[subset]
+  })
+  matrix(unlist(fracs), ncol = ncol(clusters))
 }
 
 
