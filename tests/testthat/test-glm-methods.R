@@ -695,22 +695,58 @@ test_that("hatvalues() with fit_ = NULL errors surveycore_error_predict_no_fit",
 # Item 32: logLik()
 # ---------------------------------------------------------------------------
 
-test_that("logLik() returns same value as logLik(fit@fit_)", {
+test_that("logLik() returns -deviance / 2 and warns (#456)", {
   fit <- .fit_gaussian()
-  expect_equal(logLik(fit), stats::logLik(fit@fit_))
+  expect_warning(
+    ll <- logLik(fit),
+    class = "surveycore_warning_glm_loglik_not_ml"
+  )
+  expect_identical(ll, deviance(fit) / -2)
 })
 
 # ---------------------------------------------------------------------------
 # Item 33: logLik() with fit_ = NULL
 # ---------------------------------------------------------------------------
 
-test_that("logLik() with fit_ = NULL errors surveycore_error_predict_no_fit", {
+test_that("logLik() with fit_ = NULL still returns -deviance / 2", {
+  # logLik() reads only @deviance, which survives serialization.
   fit_null <- .strip_fit(.fit_gaussian())
-  expect_error(
-    logLik(fit_null),
-    class = "surveycore_error_predict_no_fit"
+  expect_warning(
+    ll <- logLik(fit_null),
+    class = "surveycore_warning_glm_loglik_not_ml"
   )
-  expect_snapshot(error = TRUE, logLik(fit_null))
+  expect_identical(ll, deviance(fit_null) / -2)
+})
+
+test_that("survey_glm() fits glm() on the weights divided by their mean", {
+  fit <- .fit_gaussian()
+  w <- fit@weights
+  expect_equal(fit@fit_$prior.weights, w / mean(w), ignore_attr = TRUE)
+  # The design-based results do not depend on the scale of the weights.
+  d10 <- .glm_taylor()
+  d10@data$wt <- d10@data$wt * 1000
+  fit10 <- survey_glm(d10, y1 ~ y2 + y3)
+  expect_equal(coef(fit10), coef(fit), tolerance = 1e-10)
+  expect_equal(vcov(fit10), vcov(fit), tolerance = 1e-8)
+  expect_equal(deviance(fit10), deviance(fit), tolerance = 1e-10)
+  expect_equal(
+    summary(fit10)$dispersion,
+    summary(fit)$dispersion,
+    tolerance = 1e-10
+  )
+})
+
+test_that("summary() dispersion is the svyvar() of the Pearson residuals", {
+  fit <- .fit_gaussian()
+  r <- stats::residuals(fit, type = "response")
+  w <- fit@weights
+  n <- length(r)
+  rbar <- sum(w * r) / sum(w)
+  expect_equal(
+    summary(fit)$dispersion,
+    n / (n - 1) * sum(w * (r - rbar)^2) / sum(w),
+    tolerance = 1e-12
+  )
 })
 
 # ---------------------------------------------------------------------------

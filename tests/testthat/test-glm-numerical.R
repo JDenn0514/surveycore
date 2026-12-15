@@ -1193,3 +1193,202 @@ test_that("survey_glm() refuses a calibrated design with rows removed", {
     class = "surveycore_error_caldata_projection_dimension_mismatch"
   )
 })
+
+# Issue #456: survey_glm() passes glm() the weights divided by their mean,
+# as svyglm() does, so the deviance, the dispersion and logLik() match.
+.expect_glm_scale_outputs <- function(fit_sc, fit_sv, lbl) {
+  expect_equal(
+    deviance(fit_sc),
+    stats::deviance(fit_sv),
+    tolerance = 1e-10,
+    label = paste("deviance,", lbl)
+  )
+  expect_equal(
+    fit_sc@null_deviance,
+    fit_sv$null.deviance,
+    tolerance = 1e-10,
+    label = paste("null deviance,", lbl)
+  )
+  expect_equal(
+    summary(fit_sc)$dispersion,
+    as.numeric(summary(fit_sv)$dispersion),
+    tolerance = 1e-10,
+    label = paste("dispersion,", lbl)
+  )
+  expect_warning(
+    ll <- logLik(fit_sc),
+    class = "surveycore_warning_glm_loglik_not_ml"
+  )
+  expect_equal(
+    ll,
+    -stats::deviance(fit_sv) / 2,
+    tolerance = 1e-10,
+    label = paste("logLik,", lbl)
+  )
+}
+
+test_that("survey_glm() deviance, dispersion, logLik match svyglm(): Taylor", {
+  skip_if_not_installed("survey")
+  df <- make_survey_data(n = 400L, n_psu = 40L, n_strata = 4L, seed = 456L)
+  df$g <- factor(c("a", "b", "c"))[(seq_len(nrow(df)) %% 3L) + 1L]
+  df$dom <- df$y2 > -0.5
+  d_sc <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+  d_sv <- survey::svydesign(
+    ids = ~psu,
+    strata = ~strata,
+    weights = ~wt,
+    data = df,
+    nest = TRUE
+  )
+  # svyglm() warns that logLik() is not a likelihood; the oracle is
+  # -deviance / 2, which it returns.
+  .expect_glm_scale_outputs(
+    survey_glm(d_sc, y1 ~ g + y2),
+    survey::svyglm(y1 ~ g + y2, design = d_sv),
+    "gaussian whole sample"
+  )
+  .expect_glm_scale_outputs(
+    survey_glm(d_sc, y3 ~ g + y2, family = stats::quasibinomial()),
+    survey::svyglm(
+      y3 ~ g + y2,
+      design = d_sv,
+      family = stats::quasibinomial()
+    ),
+    "quasibinomial whole sample"
+  )
+  d_dom <- d_sc
+  d_dom@data[[SURVEYCORE_DOMAIN_COL]] <- df$dom
+  .expect_glm_scale_outputs(
+    survey_glm(d_dom, y1 ~ g + y2),
+    survey::svyglm(y1 ~ g + y2, design = subset(d_sv, dom)),
+    "gaussian domain"
+  )
+})
+
+test_that("survey_glm() deviance and dispersion match svyglm(): BRR", {
+  skip_if_not_installed("survey")
+  df_rep <- make_survey_data(design = "replicate", type = "BRR", seed = 456L)
+  repwt_cols <- grep("^repwt_", names(df_rep), value = TRUE)
+  r_sc <- as_survey_replicate(
+    df_rep,
+    weights = wt,
+    repweights = tidyselect::all_of(repwt_cols),
+    type = "BRR",
+    mse = FALSE
+  )
+  r_sv <- survey::svrepdesign(
+    data = df_rep,
+    weights = ~wt,
+    repweights = df_rep[, repwt_cols],
+    type = "BRR",
+    mse = FALSE
+  )
+  fit_sc <- survey_glm(r_sc, y3 ~ y1 + y2, family = stats::quasibinomial())
+  fit_sv <- survey::svyglm(
+    y3 ~ y1 + y2,
+    design = r_sv,
+    family = stats::quasibinomial()
+  )
+  .expect_glm_scale_outputs(fit_sc, fit_sv, "BRR quasibinomial")
+  # The replicate refits now normalise their weights and start where
+  # svyglm() starts them, so the SEs agree with no tight stop rule.
+  expect_equal(
+    unname(sqrt(diag(vcov(fit_sc)))),
+    as.numeric(survey::SE(fit_sv)),
+    tolerance = 1e-8
+  )
+})
+
+test_that("survey_glm() deviance on a full two-phase domain matches svyglm()", {
+  skip_if_not_installed("survey")
+  # A subset() of a method = "full" two-phase survey design keeps the
+  # phase-2 rows outside the domain at weight 0, so svyglm() divides the
+  # weights by the domain total over all phase-2 rows.
+  df <- make_survey_data(
+    n = 400L,
+    n_psu = 40L,
+    n_strata = 4L,
+    design = "twophase",
+    seed = 7L
+  )
+  df$dom <- df$y2 > -0.3
+  df$rid <- seq_len(nrow(df))
+  ph1 <- as_survey(df, ids = psu, weights = wt, strata = strata, fpc = fpc)
+  d_sc <- as_survey_twophase(
+    ph1,
+    ids2 = rid,
+    probs2 = phase2_prob,
+    subset = subset,
+    method = "full"
+  )
+  d_sc@data[[SURVEYCORE_DOMAIN_COL]] <- df$dom
+  d_sv <- survey::twophase(
+    id = list(~psu, ~rid),
+    strata = list(~strata, NULL),
+    # method = "full" takes no weights: phase 1 enters as 1 / wt.
+    probs = list(~ I(1 / wt), ~phase2_prob),
+    fpc = list(~fpc, NULL),
+    subset = ~subset,
+    data = df,
+    method = "full"
+  )
+  zero_wt <- "observations with zero weight not used"
+  for (fam in list(stats::gaussian(), stats::quasibinomial())) {
+    fml <- if (fam$family == "gaussian") y1 ~ y2 + y3 else y3 ~ y1 + y2
+    expect_warning(
+      expect_warning(
+        fit_sv <- survey::svyglm(fml, design = subset(d_sv, dom), family = fam),
+        zero_wt
+      ),
+      zero_wt
+    )
+    fit_sc <- survey_glm(d_sc, fml, family = fam)
+    .expect_glm_scale_outputs(fit_sc, fit_sv, paste("full", fam$family))
+    expect_equal(coef(fit_sc), coef(fit_sv), tolerance = 1e-10)
+    expect_equal(
+      unname(sqrt(diag(vcov(fit_sc)))),
+      as.numeric(survey::SE(fit_sv)),
+      tolerance = 1e-8
+    )
+  }
+})
+
+test_that("survey_glm() quasibinomial converges with large weights", {
+  skip_if_not_installed("survey")
+  # With the raw weights times 10, glm() on this fixture diverges (largest
+  # coefficient about 5e15); with the weights divided by their mean it
+  # converges, as svyglm() does.
+  df <- make_survey_data(
+    n = 400L,
+    n_psu = 40L,
+    n_ssu = 3L,
+    n_strata = 4L,
+    seed = 456L
+  )
+  set.seed(457L)
+  df$g <- factor(
+    sample(c("a", "b", "c"), nrow(df), TRUE, prob = c(0.5, 0.3, 0.2))
+  )
+  df$wk <- df$wt * 10
+  d_sc <- as_survey(df, ids = psu, strata = strata, weights = wk, nest = TRUE)
+  d_sv <- survey::svydesign(
+    ids = ~psu,
+    strata = ~strata,
+    weights = ~wk,
+    data = df,
+    nest = TRUE
+  )
+  fit_sc <- survey_glm(d_sc, y3 ~ g * group, family = stats::quasibinomial())
+  fit_sv <- survey::svyglm(
+    y3 ~ g * group,
+    design = d_sv,
+    family = stats::quasibinomial()
+  )
+  expect_true(fit_sc@converged)
+  expect_equal(coef(fit_sc), coef(fit_sv), tolerance = 1e-10)
+  expect_equal(
+    unname(sqrt(diag(vcov(fit_sc)))),
+    as.numeric(survey::SE(fit_sv)),
+    tolerance = 1e-8
+  )
+})

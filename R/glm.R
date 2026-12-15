@@ -29,7 +29,9 @@
 #' @param vcov `p x p` design-based variance-covariance matrix.
 #' @param fitted_values Numeric vector of length `n` (response scale).
 #' @param residuals Working residuals from IRLS, length `n`.
-#' @param weights Survey weights used in fitting, length `n`.
+#' @param weights Survey weights of the rows used in fitting, length `n`,
+#'   on their own scale. [survey_glm()] passes them to [stats::glm()] divided
+#'   by their mean, as `survey::svyglm()` does.
 #' @param design The original [survey_base] survey design object.
 #' @param degf Raw design degrees of freedom (positive scalar). For
 #'   `survey_taylor` designs (including SRS, which is absorbed into Taylor):
@@ -49,8 +51,9 @@
 #'   `degf - (p - 1)` where `p` is the number of model coefficients.
 #' @param family GLM family object (e.g. `gaussian()`, `binomial()`).
 #' @param formula Model formula.
-#' @param null_deviance Null model deviance.
-#' @param deviance Residual deviance.
+#' @param null_deviance Null model deviance, on the scale of the weights
+#'   divided by their mean.
+#' @param deviance Residual deviance, on the same scale.
 #' @param df_null Classical null df (`fit$df.null` from `stats::glm()`).
 #' @param df_residual Classical residual df (`fit$df.residual`, i.e. `n - p`).
 #'   Used for the deviance display; **not** the design-based residual df.
@@ -221,6 +224,45 @@ survey_glm_fit <- S7::new_class(
     cal_wt
   } else {
     design@data[[design@variables$weights]]
+  }
+}
+
+
+# ── .glm_weight_scale() ───────────────────────────────────────────────────────
+#
+# The divisor survey_glm() applies to the weights it passes to stats::glm()
+# (#456): the one survey::svyglm() applies on the matching survey design,
+# mean(1 / prob) over the rows of that design.
+#   - Every design: the mean weight over the in-domain rows, rows with an NA
+#     in the model included. A subset() of a survey design removes the rows
+#     outside the domain, and svyglm() divides before it drops the NA rows.
+#   - A calibrated survey_taylor design: the in-domain weight total over all
+#     rows. A subset() of a calibrated survey design keeps the rows outside
+#     the domain at weight 0, so svyglm()'s mean counts them.
+#   - A two-phase design with method "full": the in-domain weight total over
+#     the phase-2 rows. as_svydesign() makes it a twophase2 object, and its
+#     subset() keeps the phase-2 rows outside the domain at weight 0.
+# For a two-phase design the weights are the phase-2 weights of
+# .get_glm_weights(); with method "approx" or "simple" the rows are the
+# in-domain phase-2 rows, because a subset() of a twophase object drops rows.
+#
+# @param design     Survey design object.
+# @param wt_all     Numeric, full length: .get_glm_weights(design).
+# @param domain_idx Integer: the in-domain rows passed to stats::glm().
+# @return Numeric(1), positive.
+#' @noRd
+.glm_weight_scale <- function(design, wt_all, domain_idx) {
+  w_dom <- wt_all[domain_idx]
+  is_calibrated <- S7::S7_inherits(design, survey_taylor) &&
+    length(design@calibration) > 0L
+  is_twophase_full <- S7::S7_inherits(design, survey_twophase) &&
+    identical(design@variables$method %||% "full", "full")
+  if (is_calibrated) {
+    sum(w_dom) / length(wt_all)
+  } else if (is_twophase_full) {
+    sum(w_dom) / sum(design@data[[design@variables$subset]])
+  } else {
+    mean(w_dom)
   }
 }
 
@@ -402,6 +444,9 @@ survey_glm_fit <- S7::new_class(
   rep_coefs <- matrix(NA_real_, nrow = n_rep, ncol = p)
 
   for (r in seq_len(n_rep)) {
+    # Each refit gets its replicate weights divided by their sum, starts at
+    # the full-sample coefficients and uses the full fit's control, as
+    # survey::svyglm() refits a replicate design (#456).
     wr <- rep_mat[fit_rows, r]
     fit_r <- tryCatch(
       suppressWarnings(
@@ -411,7 +456,9 @@ survey_glm_fit <- S7::new_class(
             formula = stats::formula(fit),
             family = stats::family(fit),
             data = fit_data,
-            weights = wr,
+            weights = wr / sum(wr),
+            start = coef_0,
+            control = fit$control,
             na.action = stats::na.omit
           )
         )
@@ -694,6 +741,14 @@ survey_glm_fit <- S7::new_class(
 #' **`binomial()` family:** Wraps the `stats::glm()` call in
 #' `suppressWarnings()` to suppress the "non-integer #successes" warning
 #' that fires for every survey-weighted binomial model.
+#'
+#' **Weights:** `stats::glm()` gets the survey weights divided by their mean
+#' over the fitted domain, as in `survey::svyglm()`. The coefficients and
+#' their variance do not depend on the scale of the weights. The deviance,
+#' the null deviance, the dispersion in [summary()][base::summary] and
+#' [logLik()][stats::logLik] are on that scale and match `survey::svyglm()`.
+#' The fit is not maximum likelihood, so `logLik()` returns
+#' `-deviance / 2` with a warning.
 #'
 #' **Domain estimation:** Use `surveytidy::filter()` before calling
 #' `survey_glm()`. The GLM is fit on in-domain rows only; variance
@@ -1128,11 +1183,17 @@ survey_glm <- function(
   # stats::glm() uses model.frame.default which evaluates the weights argument
   # in environment(formula), not in survey_glm()'s local frame. do.call()
   # embeds the vector value directly, bypassing the symbol-lookup failure.
+  # stats::glm() gets the weights divided by their mean, as survey::svyglm()
+  # passes them (#456). The coefficients and the sandwich variance do not
+  # depend on the scale of the weights, but the IRLS stop rule, the deviance,
+  # the Pearson residuals and the likelihood do: with raw weights in the
+  # hundreds a binomial fit can diverge where svyglm() converges.
+  wt_scale <- .glm_weight_scale(design, wt_all, domain_idx)
   glm_args <- list(
     formula = formula,
     family = fam,
     data = fit_data,
-    weights = wt_fit,
+    weights = wt_fit / wt_scale,
     na.action = na.action,
     start = start,
     etastart = etastart,

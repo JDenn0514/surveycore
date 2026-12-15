@@ -955,3 +955,13 @@ number of refused attributes; `{dropped}` = each one as `column (attribute)`;
 | # | Function | Condition | Level | Error Class | cli Message Template |
 |---|---|---|---|---|---|
 | CA-1 | `as_survey()`, `as_survey_replicate()`, `as_survey_nonprob()` via `.promote_column_flags()` | A column's `higher_is` attribute is not one of `"better"`, `"worse"` or `"neutral"`; or its `reverse_coded` or `sata` attribute is not a single non-NA logical. The value is not copied, the attribute is still removed, and one warning names every refused attribute | WARN | `surveycore_warning_column_attr_dropped` | `"!" = "{n_dropped} column attribute{?s} {?was/were} invalid and not copied: {.field {dropped}}.", "i" = "{.code higher_is} must be {.or {.val {allowed}}}. {.code reverse_coded} and {.code sata} must be {.code TRUE} or {.code FALSE}.", "v" = "Fix or remove {cli::qty(n_dropped)}{?that/those} attribute{?s}."` |
+
+### survey_glm() weight scale (issue #456, 2026-12-14)
+
+`survey_glm()` fits `stats::glm()` on the weights divided by their mean, as
+`survey::svyglm()` does. The fit is not maximum likelihood, so `logLik()`
+returns `-deviance / 2` with a warning, as `survey:::logLik.svyglm()` does.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| GW-1 | `logLik()` on a `survey_glm_fit` | Always: the fit is not maximum likelihood | WARN | `surveycore_warning_glm_loglik_not_ml` | `"!" = "A {.cls survey_glm_fit} is not fitted by maximum likelihood.", "i" = "{.fn logLik} returns {.code -deviance / 2}, as {.fn survey::svyglm} does."` |

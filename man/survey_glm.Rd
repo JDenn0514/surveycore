@@ -86,6 +86,14 @@ Poisson.
 \code{suppressWarnings()} to suppress the "non-integer #successes" warning
 that fires for every survey-weighted binomial model.
 
+\strong{Weights:} \code{stats::glm()} gets the survey weights divided by their mean
+over the fitted domain, as in \code{survey::svyglm()}. The coefficients and
+their variance do not depend on the scale of the weights. The deviance,
+the null deviance, the dispersion in \link[base:summary]{summary()} and
+\link[stats:logLik]{logLik()} are on that scale and match \code{survey::svyglm()}.
+The fit is not maximum likelihood, so \code{logLik()} returns
+\code{-deviance / 2} with a warning.
+
 \strong{Domain estimation:} Use \code{surveytidy::filter()} before calling
 \code{survey_glm()}. The GLM is fit on in-domain rows only; variance
 estimation uses the full design for correct design-based SEs. The design

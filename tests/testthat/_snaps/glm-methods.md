@@ -27,7 +27,7 @@
       
       Deviance Residuals:
            Min       1Q   Median       3Q      Max 
-      -93.3797 -18.7253  -0.4633  22.9540  75.4878 
+      -29.1994  -5.8553  -0.1449   7.1776  23.6047 
       
       Coefficients:
                   Estimate Std. Error t value Pr(>|t|)    
@@ -37,10 +37,10 @@
       ---
       Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
       
-      (Dispersion parameter for gaussian family taken to be 986.9)
+      (Dispersion parameter for gaussian family taken to be 95.52)
       
-          Null deviance: 197426 on 199 degrees of freedom
-      Residual deviance: 194412 on 197 degrees of freedom
+          Null deviance: 19304 on 199 degrees of freedom
+      Residual deviance: 19009 on 197 degrees of freedom
       AIC: 1492
       
       Design df: 16 (taylor)
@@ -138,15 +138,6 @@
 
     Code
       hatvalues(fit_null)
-    Condition
-      Error in `.glm_check_fit_()`:
-      x The internal fit_ slot is NULL. This can happen after serialization.
-      v Refit the model to restore prediction support.
-
-# logLik() with fit_ = NULL errors surveycore_error_predict_no_fit
-
-    Code
-      logLik(fit_null)
     Condition
       Error in `.glm_check_fit_()`:
       x The internal fit_ slot is NULL. This can happen after serialization.
