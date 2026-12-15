@@ -90,7 +90,16 @@ Values before and after, against `survey` 4.5 (issue #447 fixture):
   `survey::svydesign()` with no weights on either side (SRS population and
   fraction fpc, stratified, two-stage, two-stage by group)
 
+## Changes
+
+- fix(constructors): derive as_survey() weights from fpc when none are given
+- fix(constructors): fpc-derived weights in update_design(), infinite fpc, stage-2 checks
+- test: shorten fpc-weight test titles to 80 characters
+
 ## Verification
 
 - The new constructor and oracle blocks fail on `develop` and pass with the
   fix
+- The review pass defects each have a block that fails before its fix
+- Gates: `devtools::test()` 0 failures and 0 warnings (13840 passes);
+  R CMD check 0 errors, 0 warnings, the two known notes; lintr clean
