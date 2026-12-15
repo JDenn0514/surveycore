@@ -38,6 +38,8 @@ The per-PSU fraction is still the mean over the PSU's rows (#341), not
 - `fix(variance)`: the new `.twophase_usu()` gives each phase 2 row the phase
   2 fraction of the last-stage units of its stratum (`strata2` when given).
 - `fix(variance)`: the lonely-PSU error names the stage it occurs at.
+- `docs`: `plans/survey-parity/twophase-sweep.md` and the sweep script's
+  rules record the rerun; `scripts/sweep-twophase-table.R` is new.
 - `test(variance)`: five blocks in `tests/testthat/test-variance-twophase.R`.
 - `test(variance)`: `tests/testthat/test-oracle-twophase-shapes.R` gains the
   two-stage approx and simple shapes, stage 2 lonely units under each
@@ -51,6 +53,9 @@ The per-PSU fraction is still the mean over the PSU's rows (#341), not
 - `tests/testthat/test-variance-twophase.R`
 - `tests/testthat/test-oracle-twophase-shapes.R`
 - `tests/testthat/helper-oracle-twophase.R`
+- `plans/survey-parity/twophase-sweep.md`
+- `plans/survey-parity/scripts/sweep-twophase.R`
+- `plans/survey-parity/scripts/sweep-twophase-table.R`
 - `changelog/fix-twophase-approx-two-stage-phase1.md`
 
 ## Published numbers that move
@@ -91,6 +96,35 @@ Two behaviours follow `survey` and are new here:
   first row (#341); surveycore takes the mean. Given the per-PSU mean of its
   own `usu`, `survey` returns surveycore's SE (0.526263465 on the sweep's
   `clus2/none/.../rX` shape).
+- A phase 1 of three or more stages: the last-stage fraction varies inside a
+  PSU at every SSU, so the same #341 rule applies to every shape. On the
+  fixture above with `ids = c(psu, ssu, row)`, the SE of the total is
+  19970.70 against `survey`'s 23001.29 (-13%), with no `fpc`. Switching
+  surveycore to the first-row rule gives `survey`'s value for all four `fpc`
+  forms, so the whole gap is that rule. The old code differed here too.
+
+## Two-phase shape sweep
+
+`plans/survey-parity/scripts/sweep-twophase.R`, rerun with this change and
+PR #529 (#527) on `develop`: match 1,058 → 1,098, surveycore defect 338 → 0,
+`survey` defect 662 → 960, no reference 288 → 288, unexplained 0. No cell
+outside the four fixed causes changed class. Of the 338 fixed cells, 40
+match and 298 differ only by a recorded `survey` defect: 154 `TP341`, 90
+`TPSUBSET`, 36 `TPFRAC` and 18 `TPFULLNH`. The script's rules for the four
+fixed causes are gone, so a regression shows as unexplained.
+`plans/survey-parity/twophase-sweep.md` has the new counts and shape table;
+`scripts/sweep-twophase-table.R` writes the table.
+
+## Review
+
+One review pass (opus, fresh context) found no numerical defect. It
+checked the three `fpc` forms, SSU labels that repeat across PSUs, an
+unstratified phase 1, stage 2 lonely units under every option, a stage 1
+`fpc` of `Inf`, domains, groups, a single-level group, an empty domain,
+`NA` in y, `get_freqs()` and `get_ratios()`. It found one defect in the
+tests: the shape helper let `survey`'s "stages without fpc were treated as
+with replacement" warning through unasserted, 60 times. The helper now
+asserts it. It also measured the three-stage difference above.
 
 ## Decision
 

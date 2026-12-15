@@ -10,7 +10,8 @@
 #     leaves out units of that stage: survey reads the fraction against the
 #     phase 2 count (#484)
 #   - strata2 that cuts across phase 1 PSUs under approx (#341); on a
-#     two-stage phase 1 the same holds for strata2 that cuts across SSUs
+#     two-stage phase 1 the same holds for strata2 that cuts across SSUs,
+#     and on a phase 1 of three or more stages for every shape
 # Fixtures: helper-oracle-twophase.R.
 
 skip_on_cran()

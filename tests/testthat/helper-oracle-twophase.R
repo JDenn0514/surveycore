@@ -300,7 +300,9 @@ tpo_pair <- function(sh, df) {
 }
 
 # Does as_survey() raise surveycore_warning_fpc_partial_stages for this
-# shape? It does for a two-stage phase 1 with an fpc on stage 1 only.
+# shape? It does for a two-stage phase 1 with an fpc on stage 1 only, and
+# survey's svydesign() then warns too, once for each of the two phase 1
+# designs survey::twophase() builds.
 tpo_warns_partial_fpc <- function(sh) {
   sh$p1 %in% c("clus2", "sclus2") && sh$fpc %in% c("size", "frac")
 }
@@ -315,9 +317,16 @@ tpo_build <- function(sh, frames) {
       class = "surveycore_warning_twophase_full_no_fpc"
     )
   } else if (tpo_warns_partial_fpc(sh)) {
+    no_fpc_msg <- "stages without fpc were treated as with replacement"
     testthat::expect_warning(
-      pair <- tpo_pair(sh, df),
-      class = "surveycore_warning_fpc_partial_stages"
+      testthat::expect_warning(
+        testthat::expect_warning(
+          pair <- tpo_pair(sh, df),
+          class = "surveycore_warning_fpc_partial_stages"
+        ),
+        no_fpc_msg
+      ),
+      no_fpc_msg
     )
   } else {
     testthat::expect_no_warning(pair <- tpo_pair(sh, df))

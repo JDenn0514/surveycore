@@ -746,7 +746,7 @@ TWO_STAGE <- c("clus2", "sclus2")
   twin_shape <- vapply(
     strsplit(x$shape, "/", fixed = TRUE),
     function(p) {
-      p[[2L]] <- "size"
+      p[[2L]] <- sub("frac", "size", p[[2L]], fixed = TRUE)
       p[[3L]] <- "weights"
       paste(p, collapse = "/")
     },
@@ -770,25 +770,11 @@ SWEEP_RULES <- list(
     }
   ),
   list(
-    cause = "TPFPC12",
-    class = "surveycore defect",
-    when = function(x) {
-      x$status == "sc_error" & x$fpc %in% c("s12size", "s12frac")
-    }
-  ),
-  list(
-    cause = "TPFULLREQ",
-    class = "surveycore defect",
-    when = function(x) {
-      x$status == "sc_error" & x$method == "full" & x$p2 == "r0"
-    }
-  ),
-  list(
     cause = "TP341",
     class = "survey defect",
     when = function(x) {
       x$method != "full" &
-        (x$pad_status %in% "match" | (x$p2 == "rX" & !x$p1 %in% TWO_STAGE))
+        (x$pad_status %in% "match" | x$p2 == "rX")
     }
   ),
   list(
@@ -799,24 +785,12 @@ SWEEP_RULES <- list(
     }
   ),
   list(
-    cause = "TPFPC1ONLY",
-    class = "surveycore defect",
-    when = function(x) {
-      x$p1 %in% TWO_STAGE & x$method != "full" & x$fpc %in% c("size", "frac")
-    }
-  ),
-  list(
-    cause = "TPUSU2",
-    class = "surveycore defect",
-    when = function(x) {
-      x$p1 %in% TWO_STAGE & x$method != "full" & x$fpc == "none"
-    }
-  ),
-  list(
     cause = "TPFRAC",
     class = "survey defect",
     when = function(x) {
-      x$method != "full" & x$fpc == "frac" & .frac_twin_agrees(x)
+      x$method != "full" &
+        x$fpc %in% c("frac", "s12frac") &
+        .frac_twin_agrees(x)
     }
   ),
   list(
@@ -833,10 +807,6 @@ SWEEP_RULES <- list(
 # Issue for each cause; filled when the issue is filed.
 SWEEP_ISSUES <- c(
   SV2STAGE = "",
-  TPFPC12 = "#512",
-  TPFULLREQ = "#527",
-  TPFPC1ONLY = "#513",
-  TPUSU2 = "#526",
   TP341 = "#341",
   TPSUBSET = "",
   TPFRAC = "#484",
@@ -865,7 +835,7 @@ sweep_classify <- function(cells) {
 # Evidence for the rules
 # ---------------------------------------------------------------------------
 
-# Prints the checks behind TP341, TPFULLNH, TPFULLREQ and TPUSU2:
+# Prints the checks behind TP341 and TPFULLNH:
 #   Rscript plans/survey-parity/scripts/sweep-twophase.R evidence
 sweep_evidence <- function() {
   shapes <- sweep_shapes()
@@ -879,16 +849,6 @@ sweep_evidence <- function() {
       sc_total = get_totals(pr$sc, y1, variance = "se")$se,
       sv_total = SE(svytotal(~y1, pr$sv))
     )
-  }
-  # The influence of the whole-sample mean, as both packages build it.
-  mean_infl <- function(pr) {
-    d <- pr$sc@data
-    s <- d$subset
-    w <- d[[pr$sc@variables$phase1$weights]] /
-      surveycore:::.compute_phase2_probs(pr$sc, s)
-    w[!s] <- 0
-    mu <- sum(w * d$y1) / sum(w)
-    ifelse(s, w * (d$y1 - mu) / sum(w), 0)
   }
   cat("TP341: survey's SE moves with the PSU labels; surveycore's does not\n")
   for (id in c(
@@ -948,66 +908,21 @@ sweep_evidence <- function() {
       b[4]
     ))
   }
-  cat(
-    "TPFULLREQ: surveycore's full engine, check bypassed, gives survey's SE\n"
-  )
-  for (id in c(
-    "srs/none/weights/uniq/r0/none/full/base/remove",
-    "srs/none/weights/uniq/r0/size/full/base/remove"
-  )) {
-    pr <- sweep_try_pair(shapes[shapes$id == id, ], fr)
-    v <- surveycore:::.twophase_full_var(mean_infl(pr), pr$sc)
-    cat(sprintf(
-      "  %-52s engine %.10g sv %.10g\n",
-      id,
-      sqrt(v),
-      SE(svymean(~y1, pr$sv))
-    ))
-  }
-  cat(
-    "TPUSU2: survey's phase 1 term with PSU-level fractions is surveycore's\n"
-  )
-  for (id in c(
-    "clus2/none/weights/uniq/rS2/none/approx/base/remove",
-    "clus2/none/weights/uniq/c2S/none/approx/base/remove",
-    "sclus2/none/weights/uniq/rS2/none/approx/base/remove"
-  )) {
+  cat(paste0(
+    "TP341, two-stage rX: survey's SE with each PSU's mean fraction ",
+    "is surveycore's\n"
+  ))
+  for (id in "clus2/none/weights/uniq/rX/none/approx/base/remove") {
     pr <- sweep_try_pair(shapes[shapes$id == id, ], frp)
-    d <- pr$sc@data
-    s <- d$subset
-    x <- mean_infl(pr)
-    v1 <- surveycore:::.twophase_phase1_var(x, pr$sc, "remove")
-    v2 <- surveycore:::.twophase_phase2_var(x, pr$sc, s, "remove")
-    ph <- attr(survey:::twophasevar(x[s], pr$sv), "phases")
-    st2 <- if (is.null(pr$sc@variables$phase2$strata)) {
-      rep("1", nrow(d))
-    } else {
-      d$s2
-    }
-    nunique <- function(z) length(unique(z))
-    n2 <- tapply(d$psu[s], st2[s], nunique)
-    n1 <- tapply(d$psu, st2, nunique)
-    usu_psu <- as.numeric(n2[st2[s]] / n1[st2[s]])
-    d1 <- pr$sv$phase1$sample
-    alt <- survey:::svyrecvar.phase1(
-      x[s],
-      d1$cluster,
-      d1$strata,
-      d1$fpc,
-      ph2prob = usu_psu,
-      nPSUfull = pr$sv$phase1$full$fpc$sampsize[pr$sv$subset, , drop = FALSE]
-    )
+    sv <- pr$sv
+    sv_first <- SE(svymean(~y1, sv))
+    sv$usu <- ave(sv$usu, sv$phase1$sample$cluster[, 1L], FUN = mean)
     cat(sprintf(
-      paste0(
-        "  %-52s phase 1: sc %.8g sv %.8g sv with PSU fractions %.8g",
-        " | phase 2: sc %.8g sv %.8g\n"
-      ),
+      "  %-52s sc %.10g sv %.10g sv with PSU mean %.10g\n",
       id,
-      v1,
-      ph$phase1,
-      alt,
-      v2,
-      ph$phase2
+      get_means(pr$sc, y1, variance = "se")$se,
+      sv_first,
+      SE(svymean(~y1, sv))
     ))
   }
   invisible(NULL)
