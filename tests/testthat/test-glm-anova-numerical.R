@@ -527,8 +527,9 @@ test_that("get_anova() LRT on a calibrated domain matches regTermTest() after as
   )
 
   # The statistic depends on the weights and the divisor only. `deff` and
-  # the p-value also depend on the variance, which differs on this route
-  # once survey_glm() applies the calibration projection (#453).
+  # the p-value also depend on the variance, which differs on this route:
+  # survey_glm() applies the calibration projection (#453) and survey,
+  # which sees no calibration after as_svydesign(), does not.
   expect_equal(r_sc$chisq, r_sv$chisq, tolerance = 1e-8)
 })
 
@@ -557,13 +558,8 @@ test_that("get_anova() LRT on a calibrated domain differs from postStratify() + 
 
   factor <- sum(nh$dom) / nrow(nh)
   expect_equal(r_sc$chisq / r_sv$chisq, rep(factor, 2L), tolerance = 1e-8)
-  # The tolerances on `deff` and the p-value cover a variance difference
-  # that is not the divisor: until #453 lands, survey_glm() leaves out the
-  # calibration projection, which moves `deff` by up to 0.13% and the
-  # p-value by 8.7e-5 on this fixture. Tighten both to 1e-8 and 1e-6 when
-  # #453 is in develop.
-  expect_equal(r_sc$deff / r_sv$deff, rep(factor, 2L), tolerance = 5e-3)
-  expect_equal(r_sc$p, r_sv$p, tolerance = 1e-3)
+  expect_equal(r_sc$deff / r_sv$deff, rep(factor, 2L), tolerance = 1e-8)
+  expect_equal(r_sc$p, r_sv$p, tolerance = 1e-6)
 })
 
 # A clustered, stratified phase 1 and a phase 2 drawn within the phase-1

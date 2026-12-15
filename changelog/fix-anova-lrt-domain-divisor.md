@@ -38,27 +38,30 @@ the mean eigenvalue, so it changes.
 ## Measured ratios
 
 NHANES 2017 (`wtmec2yr > 0`, 8,704 rows), domain `ridageyr >= 40`
-(3,676 rows), model `bpxsy1 ~ ridageyr + riagendr`.
+(3,676 rows), model `bpxsy1 ~ ridageyr + riagendr`. Measured on `develop`
+at `5b68d003`, which has #478 and #482. The ratio is the statistic
+ratio; `deff` moves by the same ratio except where the next paragraph says.
 
 | Design | `survey` reference | Before: surveycore / `survey` | After |
 |---|---|---|---|
 | Taylor | `subset()` of `svydesign()` | 1.12522 | 1 |
-| Post-stratified, `@calibration` set | `as_svydesign()`, then `subset()` | 1.12497 | 1 |
+| Post-stratified, `@calibration` set | `as_svydesign()`, then `subset()` | 1.12497 | 1 (statistic only) |
 | Post-stratified, `@calibration` set | `subset()` of `postStratify()` | 0.47511 | 0.42233 = 3,676 / 8,704 |
 | Two-phase `"full"` (synthetic, 167 phase 2 rows, 97 in the domain) | `subset()` of `twophase(method = "full")` | 0.58084 | 0.58084 = 97 / 167 |
 | Two-phase `"simple"` (same frame) | `subset()` of `twophase(method = "simple")` | 1 | 1 |
 
-The statistic and `deff` move by the same ratio. After the change, the
-largest p-value change on any design is 5e-13. On the replicate (JKn from
+The change moves the statistic and `deff` by the same ratio. The largest
+p-value change on any design is 5e-13. On the replicate (JKn from
 `as.svrepdesign()`) and non-probability designs, the domain statistic moves
 by the same 0.88871 as the Taylor design, and no-domain results are
 unchanged.
 
-On `postStratify()` designs, `deff` and the p-value also differ from `survey`
-by a variance difference that is not the divisor: `survey_glm()` leaves out
-the calibration projection (#453). On this fixture that is 0.13% on `deff`
-and 8.7e-5 on the p-value. With PR #478 applied, both agree to 1e-14 and
-4e-13.
+On the `postStratify()` route, `deff` and the p-value agree with `survey`
+to 1e-14 and 4e-13. On the `as_svydesign()` route only the statistic is
+equal. `survey_glm()` applies the calibration projection (#453, PR #478),
+and `survey` sees no calibration after `as_svydesign()`, so `deff` differs
+by 0.02% and 0.13% and the p-value by 8.7e-5. That difference is not the
+divisor.
 
 ## Files Modified
 
@@ -105,5 +108,5 @@ and 8.7e-5 on the p-value. With PR #478 applied, both agree to 1e-14 and
 - One opus review pass found the two-phase NA case, which the first draft
   of this entry said did not change. The code was right; this entry and a
   new test were corrected.
-- The test file passes on this branch and on PR #478's head with this
-  change applied.
+- The branch is rebased on `develop` with #478 and #482. The test file
+  passes there with the `postStratify()` assertions at 1e-8 and 1e-6.
