@@ -1234,3 +1234,78 @@
       i Expected a single non-NA character string; got <numeric> of length 1.
       v Fix the attribute on the data frame, or set the key later with `set_dataset_metadata()`.
 
+# as_survey() refuses a factor weight column
+
+    Code
+      as_survey(df, weights = wt)
+    Condition
+      Error in `.validate_weights()`:
+      x Weight column wt must be numeric.
+      i Got <factor>.
+      v Convert with `as.numeric(wt)`.
+
+# as_survey() refuses a stage-1 fpc below the stratum's PSU count
+
+    Code
+      as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc)
+    Condition
+      Error in `as_survey()`:
+      x Stage-1 FPC column fpc has population sizes smaller than the observed cluster count in 1 parent group(s).
+      i Population size must be >= the number of sampled units within each parent cluster.
+
+# as_survey() refuses an fpc that mixes sizes and fractions
+
+    Code
+      as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc)
+    Condition
+      Error in `as_survey()`:
+      x `fpc` column fpc mixes values > 1 (population sizes) and values ≤ 1 (sampling fractions). All FPC values must be consistently one type.
+      i Use all values > 1 for population sizes, or all values in (0, 1] for sampling fractions.
+
+# as_survey() refuses a zero stage-1 fpc
+
+    Code
+      as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc)
+    Condition
+      Error in `as_survey()`:
+      x `fpc` column fpc has 29 non-positive value(s). FPC values must be > 0.
+      i FPC must be either population sizes (> 1) or sampling fractions (0 < f ≤ 1).
+
+# as_survey() refuses a negative stage-1 fpc
+
+    Code
+      as_survey(df, ids = psu, strata = strata, weights = wt, fpc = fpc)
+    Condition
+      Error in `as_survey()`:
+      x `fpc` column fpc has 33 non-positive value(s). FPC values must be > 0.
+      i FPC must be either population sizes (> 1) or sampling fractions (0 < f ≤ 1).
+
+# as_survey_nonprob() refuses a weight column of zeros
+
+    Code
+      as_survey_nonprob(df, weights = wt)
+    Condition
+      Error in `.validate_weights()`:
+      x All values in weight column wt are zero or missing.
+      i No valid (non-NA, positive) weights found.
+      v Check wt for data issues or supply a different column.
+
+# as_survey_nonprob() refuses a factor weight column
+
+    Code
+      as_survey_nonprob(df, weights = wt)
+    Condition
+      Error in `.validate_weights()`:
+      x Weight column wt must be numeric.
+      i Got <factor>.
+      v Convert with `as.numeric(wt)`.
+
+# as_survey_replicate() refuses a character replicate weight column
+
+    Code
+      as_survey_replicate(df, weights = wt, repweights = r1, type = "JK1")
+    Condition
+      Error in `.validate_repweights()`:
+      x 1 replicate weight column(s) are not numeric: r1.
+      i Classes: <character>.
+
