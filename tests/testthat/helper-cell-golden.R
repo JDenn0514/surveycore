@@ -349,6 +349,10 @@ expect_warning_count <- function(expr, class, n) {
 # Core calls and the domain cross-check
 # ------------------------------------------------------------------------------
 
+# Issue #448 changed the SRS variance in deff to the weighted variance over n
+# (survey's deff = "replace"). The deff column of every freqs, means, totals
+# and ratios entry, and the n_eff and deff columns of effn/tay, were copied
+# from a recording on that commit. No other column and no warning changed.
 .cg_variance <- c("se", "ci", "var", "cv", "moe", "deff")
 
 cell_core_calls <- function(d, freqs_x = "f5", min_cell_n = 0L) {

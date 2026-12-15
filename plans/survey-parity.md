@@ -641,8 +641,8 @@ Differs, with an issue (`D`):
 | Cause | Issue | Cells | What differs |
 |---|---|---|---|
 | `FPC` | #447 | 212 | `as_survey()` with `fpc` and no weights uses weight 1; survey derives the weights from `fpc`. SRS total 27 against 270. |
-| `DEFF` | #448 | 105 | `deff` uses the unweighted SRS variance and no `1 - n/N`: about 8% from `svymean(deff = TRUE)` on every design. |
-| `DEFFN` | #448 | 29 | `get_effective_n(method = "deff")` is `n / deff`, so it inherits DEFF. |
+| `DEFF` | #448 | 105 | `deff` uses the unweighted SRS variance and no `1 - n/N`: about 8% from `svymean(deff = TRUE)` on every design. Fixed by #448: `deff` now uses the weighted variance (`svyvar()`) over n with no `1 - n/N`, which is `svymean(deff = "replace")`, the reference these cells now take. It agrees to 1e-14 on Taylor, replicate and calibrated designs. One difference stays: on a replicate design, `svyratio(deff = TRUE)` puts the replicate variance of the linearized total `y - R x` in the numerator, and surveycore puts the ratio's own replicate variance there, so ratio `deff` differs by about 1.3%. `survey` 4.5's replicate `svyratio(deff = "replace")` stops with an error, so those cells are pinned by golden values in `tests/testthat/test-analysis-deff.R`. |
+| `DEFFN` | #448 | 29 | `get_effective_n(method = "deff")` is `n / deff`, so it inherits DEFF. Fixed with DEFF by #448. |
 | `CALVAR` | #449 | 116 | `get_variance()`, `get_covariance()`, `get_corr()` skip the calibration projection: SE 0.04% to 4.7%. |
 | `CORRCI` | #450 | 356 | Pearson CI uses the SE of r on the Fisher-z scale; it needs `se / (1 - r^2)`. |
 | `NP443` | #443 | 253 | Nonprob model df is `Inf` where `svyglm()` has `degf - p + 1`. Fix in progress. |

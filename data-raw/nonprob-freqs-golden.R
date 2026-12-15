@@ -12,7 +12,9 @@
 # tree's tests/testthat/helper-nonprob-freqs.R. The #389 fixture was
 # recorded against 6034ebb, before the change, with R/ unchanged. Issue #437
 # re-recorded it against the commit that took the n/(n-1) factor from the
-# full sample; provenance$base_sha names that commit.
+# full sample. Issue #448 re-recorded it against the commit that changed the
+# deff SRS variance, and only the deff column moved; provenance$base_sha
+# names that commit.
 
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) != 2L) {
