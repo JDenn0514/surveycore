@@ -439,6 +439,11 @@ as_survey <- function(
     )
   }
 
+  # PSUs not nested in strata with nest = FALSE (issue #518), after the
+  # one-PSU check, as in survey::svydesign(). The survey_taylor validator
+  # runs the same check. It runs here too, so the error names as_survey().
+  .validate_psu_strata(ids_vars, strata_var, nest, data)
+
   # ── Multi-stage FPC validation ──────────────────────────────────────────────
 
   if (!is.null(fpc_vars)) {

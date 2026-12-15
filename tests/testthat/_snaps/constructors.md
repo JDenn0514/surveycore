@@ -141,6 +141,16 @@
       ! Dropped 1 row with a missing weight in column wt.
       i The design keeps the other 4 rows.
 
+# as_survey() refuses a PSU in two strata with nest = FALSE (#518)
+
+    Code
+      as_survey(df, ids = psu, weights = wt, strata = strata)
+    Condition
+      Error in `as_survey()`:
+      x psu has 1 PSU in more than one stratum: "1".
+      i With `nest = FALSE`, a PSU id names one cluster in the whole design, so it must sit in one stratum.
+      v Set `nest = TRUE` if PSU ids restart within each stratum.
+
 # as_survey_replicate() refuses JKn with no rscales
 
     Code

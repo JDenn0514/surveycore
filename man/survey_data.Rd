@@ -95,7 +95,13 @@ head(survey_data(d))
 
 # Read the data back with the labelled class rebuilt. gss_2024 carries
 # value labels, so the class comes back on the columns that had one.
-g <- as_survey(gss_2024, ids = vpsu, weights = wtssps, strata = vstrat)
+g <- as_survey(
+  gss_2024,
+  ids = vpsu,
+  weights = wtssps,
+  strata = vstrat,
+  nest = TRUE
+)
 class(survey_data(g)$happy)
 class(survey_data(g, haven_class = TRUE)$happy)
 

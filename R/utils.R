@@ -367,7 +367,13 @@
 #'
 #' # Read the data back with the labelled class rebuilt. gss_2024 carries
 #' # value labels, so the class comes back on the columns that had one.
-#' g <- as_survey(gss_2024, ids = vpsu, weights = wtssps, strata = vstrat)
+#' g <- as_survey(
+#'   gss_2024,
+#'   ids = vpsu,
+#'   weights = wtssps,
+#'   strata = vstrat,
+#'   nest = TRUE
+#' )
 #' class(survey_data(g)$happy)
 #' class(survey_data(g, haven_class = TRUE)$happy)
 #'
@@ -1803,9 +1809,8 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 # stored without being evaluated.
 #
 # `check = FALSE` skips the class validator. The constructor has just run it,
-# and a second run would raise its warnings twice (for example
-# surveycore_warning_psu_multi_strata). S7 0.2.2 and 1.0.0 both take the
-# argument.
+# and a second run would repeat its work and raise any warning twice. S7
+# 0.2.2 and 1.0.0 both take the argument.
 #
 # Remove this helper, and pass `call =` to the constructor again, once
 # surveycore requires an S7 version with that fix. Call sites: as_survey(),

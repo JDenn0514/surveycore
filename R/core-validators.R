@@ -546,12 +546,26 @@ NULL
 
 # ── .validate_psu_strata ──────────────────────────────────────────────────────
 
-# Issues a warning if any PSU (first stage of `ids`) appears in more than one
-# stratum. Pass `ids = NULL` or `strata = NULL` to no-op. This check is skipped
-# when `nest = TRUE` (caller responsibility — this function does not take nest).
+# Refuses a first-stage PSU id that appears in more than one stratum when
+# nest = FALSE, as survey::svydesign() does ("Clusters not nested in strata at
+# top level; you may want nest=TRUE."). Issue #518; until then this was the
+# warning surveycore_warning_psu_multi_strata. as_survey() (Layer 3) and the
+# survey_taylor validator (Layer 1) call it. No-op with no ids, no strata, or
+# nest = TRUE, and for a column not in `data`.
 #' @noRd
-.validate_psu_strata <- function(ids, strata, data) {
-  if (is.null(ids) || length(ids) == 0L || is.null(strata)) {
+.validate_psu_strata <- function(
+  ids,
+  strata,
+  nest,
+  data,
+  call = rlang::caller_env()
+) {
+  if (
+    length(ids) == 0L ||
+      is.null(strata) ||
+      isTRUE(nest) ||
+      !all(c(ids[[1L]], strata) %in% names(data))
+  ) {
     return(invisible(TRUE))
   }
 
@@ -562,15 +576,21 @@ NULL
   multi_strata_psus <- names(psu_n_strata)[psu_n_strata > 1L]
 
   if (length(multi_strata_psus) > 0L) {
-    cli::cli_warn(
+    n_multi <- length(multi_strata_psus)
+    cli::cli_abort(
       c(
-        "!" = paste0(
-          "Some PSUs appear in more than one stratum: ",
-          "{.val {head(multi_strata_psus, 5L)}}. ",
-          "If PSUs are nested within strata, set {.code nest = TRUE}."
-        )
+        "x" = paste0(
+          "{.field {ids[[1L]]}} has {n_multi} PSU{?s} in more than one ",
+          "stratum: {.val {utils::head(multi_strata_psus, 5L)}}."
+        ),
+        "i" = paste0(
+          "With {.code nest = FALSE}, a PSU id names one cluster in the ",
+          "whole design, so it must sit in one stratum."
+        ),
+        "v" = "Set {.code nest = TRUE} if PSU ids restart within each stratum."
       ),
-      class = "surveycore_warning_psu_multi_strata"
+      class = "surveycore_error_psu_multi_strata",
+      call = call
     )
   }
 
