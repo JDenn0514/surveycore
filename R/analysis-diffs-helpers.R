@@ -144,6 +144,18 @@
   p <- length(stats::coef(fit))
   res_df <- max(1, fit@degf - (p - 1L))
   me_type <- if (scale == "link") "link" else "response"
+
+  # marginaleffects cannot find the training data of a survey_glm_fit, so it
+  # rebuilt it from the model frame and warned (#452). Attach the design
+  # rows the fit used, in fit order, so they line up with fit@weights. The
+  # raw columns keep a covariate such as log(x) as x, which marginaleffects
+  # needs to vary.
+  model_data <- fit@design@data[
+    .glm_used_rows(fit),
+    all.vars(fit@formula),
+    drop = FALSE
+  ]
+  fit <- marginaleffects::set_modeldata(fit, model_data)
   has_group <- length(group_names) > 0L
 
   # avg_slopes — by argument genuinely absent in the no-group case
