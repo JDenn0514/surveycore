@@ -1439,3 +1439,149 @@
       i Got <character>.
       v Convert fpc to a numeric column.
 
+# as_survey() refuses a weights column not in data [row CR-11]
+
+    Code
+      as_survey(df, ids = psu, weights = nope)
+    Condition
+      Error in `as_survey()`:
+      x `weights` selects a column that is not in `data`.
+      Caused by error:
+      ! Can't select columns that don't exist.
+      x Column `nope` doesn't exist.
+
+# as_survey() refuses an ids column not in data [row CR-11]
+
+    Code
+      as_survey(df, ids = nope, weights = wt)
+    Condition
+      Error in `as_survey()`:
+      x `ids` selects a column that is not in `data`.
+      Caused by error:
+      ! Can't select columns that don't exist.
+      x Column `nope` doesn't exist.
+
+# as_survey() refuses a strata column not in data [row CR-11]
+
+    Code
+      as_survey(df, ids = psu, strata = nope, weights = wt)
+    Condition
+      Error in `as_survey()`:
+      x `strata` selects a column that is not in `data`.
+      Caused by error:
+      ! Can't select columns that don't exist.
+      x Column `nope` doesn't exist.
+
+# as_survey() refuses an fpc column not in data [row CR-11]
+
+    Code
+      as_survey(df, ids = psu, weights = wt, fpc = nope)
+    Condition
+      Error in `as_survey()`:
+      x `fpc` selects a column that is not in `data`.
+      Caused by error:
+      ! Can't select columns that don't exist.
+      x Column `nope` doesn't exist.
+
+# as_survey_replicate() refuses a missing weights name [row CR-11]
+
+    Code
+      as_survey_replicate(df, weights = nope, repweights = starts_with("repwt_"),
+      type = "BRR")
+    Condition
+      Error in `as_survey_replicate()`:
+      x `weights` selects a column that is not in `data`.
+      Caused by error:
+      ! Can't select columns that don't exist.
+      x Column `nope` doesn't exist.
+
+# as_survey_replicate() refuses c(repwt_1, nope) [row CR-11]
+
+    Code
+      as_survey_replicate(df, weights = wt, repweights = c(repwt_1, nope), type = "BRR")
+    Condition
+      Error in `as_survey_replicate()`:
+      x `repweights` selects a column that is not in `data`.
+      Caused by error:
+      ! Can't select columns that don't exist.
+      x Column `nope` doesn't exist.
+
+# as_survey_twophase() refuses a missing subset column [row CR-11]
+
+    Code
+      as_survey_twophase(phase1, subset = nope, method = "approx")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `subset` selects a column that is not in `data`.
+      Caused by error:
+      ! Can't select columns that don't exist.
+      x Column `nope` doesn't exist.
+
+# as_survey_twophase() refuses a missing strata2 column [row CR-11]
+
+    Code
+      as_survey_twophase(phase1, strata2 = nope, subset = subset, method = "approx")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `strata2` selects a column that is not in `data`.
+      Caused by error:
+      ! Can't select columns that don't exist.
+      x Column `nope` doesn't exist.
+
+# as_survey_nonprob() refuses a missing weights column [row CR-11]
+
+    Code
+      as_survey_nonprob(df, weights = nope)
+    Condition
+      Error in `as_survey_nonprob()`:
+      x `weights` selects a column that is not in `data`.
+      Caused by error:
+      ! Can't select columns that don't exist.
+      x Column `nope` doesn't exist.
+
+# as_survey_replicate() refuses an unknown type [row CR-12]
+
+    Code
+      as_survey_replicate(df, weights = wt, repweights = starts_with("repwt_"), type = "foo")
+    Condition
+      Error in `as_survey_replicate()`:
+      x `type` must be one of "JK1", "JK2", "JKn", "BRR", "Fay", "bootstrap", "ACS", "successive-difference", or "other".
+      i Got "foo".
+
+# as_survey_twophase() refuses an unknown method [row CR-13]
+
+    Code
+      as_survey_twophase(phase1, subset = subset, method = "foo")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `method` must be one of "full", "approx", or "simple".
+      i Got "foo".
+
+# as_survey() refuses an unknown na_weights [row CR-14]
+
+    Code
+      as_survey(df, ids = psu, weights = wt, na_weights = "foo")
+    Condition
+      Error in `as_survey()`:
+      x `na_weights` must be one of "fail", "warn", or "allow".
+      i Got "foo".
+
+# as_survey_replicate() refuses an unknown na_weights [row CR-14]
+
+    Code
+      as_survey_replicate(df, weights = wt, repweights = starts_with("repwt_"), type = "BRR",
+      na_weights = "foo")
+    Condition
+      Error in `as_survey_replicate()`:
+      x `na_weights` must be one of "fail", "warn", or "allow".
+      i Got "foo".
+
+# as_survey_nonprob() refuses an unknown na_weights [row CR-14]
+
+    Code
+      as_survey_nonprob(df, weights = wt, na_weights = "foo")
+    Condition
+      Error in `as_survey_nonprob()`:
+      x `na_weights` must be one of "fail", "warn", or "allow".
+      i Got "foo".
+

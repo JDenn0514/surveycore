@@ -47,7 +47,7 @@ against the messages defined here.
 | 15 | `as_survey()` | `nest = TRUE` with no `strata` | ERROR | `surveycore_error_nest_without_strata` | `"{.arg nest = TRUE} requires {.arg strata} to be specified"` |
 | 16 | `as_survey_replicate()` | `repweights` selects 0 columns | ERROR | `surveycore_error_repweights_empty` | `"{.arg repweights} must select at least one column"` |
 | 17 | `as_survey_replicate()` | `scale`/`rscales` length mismatch | ERROR | `surveycore_error_rscales_length` | `"Length of {.arg rscales} ({length(rscales)}) must equal number of replicate weights ({n_rep})"` |
-| 18 | `as_survey_replicate()` | `type` not in valid set | ERROR | *(handled by match.arg)* | `"'{type}' is not a valid replicate type. Choose from: {.val {valid_types}}"` |
+| 18 | `as_survey_replicate()` | `type` not in valid set | ERROR | `surveycore_error_type_invalid` | See row CR-12. Until issue #524 `match.arg()` raised an untyped error here. |
 | 19 | `as_survey_twophase()` | `phase1` is not a survey design object | ERROR | `surveycore_error_phase1_class` | `"x" = "{.arg phase1} must be a survey design object ({.cls survey_base}), not {.cls {class(phase1)[[1L]]}}.", "i" = "Create it first with {.fn as_survey}."` |
 | 20 | `as_survey_twophase()` | `subset` not provided (missing) | ERROR | `surveycore_error_subset_missing` | `"{.arg subset} is required: a logical column indicating Phase 2 membership"` |
 | 21 | `as_survey_twophase()` | `subset` selects >1 column | ERROR | `surveycore_error_subset_multiple` | `"{.arg subset} must select exactly one column, not {length(subset_cols)}"` |
@@ -1052,3 +1052,27 @@ and `{fpc2_var}` = the column names; `{n_na}` and `{n_bad}` = row counts;
 | CR-8 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | A phase 2 row has an `fpc2` of zero or below | ERROR | `surveycore_error_fpc_nonpositive` | `"x" = "{.arg fpc2} column {.field {fpc2_var}} has {n_bad} non-positive value{?s} in phase 2 rows.", "i" = "{.arg fpc2} must be population sizes (> 1) or sampling fractions (0 < f ≤ 1).", "v" = "Remove or replace the phase 2 rows where {.field {fpc2_var}} is 0 or negative."` |
 | CR-9 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | `fpc2` holds population sizes, and a phase 2 row's value is below its `strata2` stratum's count of phase 2 units (`ids2` clusters, or rows with no `ids2`) | ERROR | `surveycore_error_fpc_smaller_than_n` | `"x" = "{.arg fpc2} column {.field {fpc2_var}} is below the phase 2 unit count of its stratum in {n_bad} phase 2 row{?s}.", "i" = "A population size must be at least the number of phase 2 units sampled from it.", "v" = "Give each stratum's population size in {.field {fpc2_var}}."` |
 | CR-10 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | The `fpc2` column is not numeric | ERROR | `surveycore_error_fpc_not_numeric` | `"x" = "{.arg fpc2} column {.field {v}} must be numeric.", "i" = "Got {.cls {class(col)}}.", "v" = "Convert {.field {v}} to a numeric column."` |
+
+### Constructor error classes (issues #523, #524, 2026-12-15)
+
+The constructor refusal sweep (`plans/survey-parity/constructor-refusals.md`)
+found two groups of untyped constructor errors. A tidy-select argument that
+names a column not in the data raised tidyselect's
+`vctrs_error_subscript_oob` (rows T08, T20, T22, T32, R43, R45, W22, W23,
+N08). Now `.eval_select_typed()` in `R/utils.R` raises the class of row C10,
+with tidyselect's error as `parent`. It runs for every tidy-select argument
+of the four constructors, through `.resolve_single_col()` or directly. The
+zero-match classes (`surveycore_error_weights_not_found` and the others) stay
+for a selection that matches no column. An unknown `type`, `method` or
+`na_weights` raised `match.arg()`'s untyped error (rows R12, W20, T36, R44,
+N36). Now `.match_arg_typed()` in `R/utils.R` raises a class, with the same
+matching rules as `match.arg()`: an exact match or a unique prefix. CR-12
+reuses the class of row NB-1. `{arg_nm}` = the argument name; `{choices}` =
+the valid values; `{arg}` = the value given.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| CR-11 | `as_survey()`, `as_survey_replicate()`, `as_survey_twophase()`, `as_survey_nonprob()` | A tidy-select argument names a column not in the data | ERROR | `surveycore_error_variable_not_found` | `"x" = "{.arg {arg_nm}} selects a column that is not in {.arg data}."` with `parent` = tidyselect's `vctrs_error_subscript_oob`, whose message names the column |
+| CR-12 | `as_survey_replicate()` | `type` is not one of the nine types, or a unique prefix of one | ERROR | `surveycore_error_type_invalid` | `"x" = "{.arg {arg_nm}} must be one of {.or {.val {choices}}}.", "i" = "Got {.val {arg}}."` |
+| CR-13 | `as_survey_twophase()` | `method` is not `"full"`, `"approx"` or `"simple"`, or a unique prefix of one | ERROR | `surveycore_error_method_invalid` | Template of row CR-12 |
+| CR-14 | `as_survey()`, `as_survey_replicate()`, `as_survey_nonprob()` | `na_weights` is not `"fail"`, `"warn"` or `"allow"`, or a unique prefix of one | ERROR | `surveycore_error_na_weights_invalid` | Template of row CR-12 |

@@ -3916,7 +3916,8 @@ test_that("as_survey_replicate() errors when rscales length doesn't match n_rep 
   )
 })
 
-# Row 18: invalid type (handled by match.arg)
+# Row 18: invalid type. match.arg() raised an untyped error until issue #524;
+# .match_arg_typed() now raises the class of row CR-12.
 test_that("as_survey_replicate() errors when type is not a valid replicate method [row 18]", {
   df <- make_survey_data(n = 50, n_psu = 10L, design = "replicate", seed = 19L)
   expect_error(
@@ -3926,7 +3927,7 @@ test_that("as_survey_replicate() errors when type is not a valid replicate metho
       repweights = starts_with("repwt_"),
       type = "invalid_type"
     ),
-    regexp = "should be one of"
+    class = "surveycore_error_type_invalid"
   )
 })
 
@@ -7992,5 +7993,294 @@ test_that("as_survey() refuses a character fpc that would give the weights", {
   expect_error(
     as_survey(df, ids = psu, strata = strata, fpc = fpc),
     class = "surveycore_error_fpc_not_numeric"
+  )
+})
+
+# =============================================================================
+# Constructor error classes (issues #523, #524)
+# =============================================================================
+#
+# Rows CR-11 to CR-14 of plans/error-messages.md. A tidy-select argument that
+# names a missing column raised tidyselect's vctrs_error_subscript_oob, and an
+# unknown type, method or na_weights raised match.arg()'s untyped error. Each
+# block names its sweep row in plans/survey-parity/constructor-refusals.md.
+
+test_that("as_survey() refuses a weights column not in data [row CR-11]", {
+  # Sweep row T08. survey: "object 'nope' not found".
+  df <- make_survey_data(n = 60L, n_psu = 12L, n_strata = 3L, seed = 731L)
+  expect_error(
+    as_survey(df, ids = psu, weights = nope),
+    class = "surveycore_error_variable_not_found"
+  )
+  expect_snapshot(error = TRUE, as_survey(df, ids = psu, weights = nope))
+})
+
+test_that("as_survey() refuses an ids column not in data [row CR-11]", {
+  # Sweep row T20.
+  df <- make_survey_data(n = 60L, n_psu = 12L, n_strata = 3L, seed = 732L)
+  expect_error(
+    as_survey(df, ids = nope, weights = wt),
+    class = "surveycore_error_variable_not_found"
+  )
+  expect_snapshot(error = TRUE, as_survey(df, ids = nope, weights = wt))
+})
+
+test_that("as_survey() refuses a strata column not in data [row CR-11]", {
+  # Sweep row T22.
+  df <- make_survey_data(n = 60L, n_psu = 12L, n_strata = 3L, seed = 733L)
+  expect_error(
+    as_survey(df, ids = psu, strata = nope, weights = wt),
+    class = "surveycore_error_variable_not_found"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, ids = psu, strata = nope, weights = wt)
+  )
+})
+
+test_that("as_survey() refuses an fpc column not in data [row CR-11]", {
+  # Sweep row T32.
+  df <- make_survey_data(n = 60L, n_psu = 12L, n_strata = 3L, seed = 734L)
+  expect_error(
+    as_survey(df, ids = psu, weights = wt, fpc = nope),
+    class = "surveycore_error_variable_not_found"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, ids = psu, weights = wt, fpc = nope)
+  )
+})
+
+test_that("as_survey() still names a selection that matches no column", {
+  # The zero-match class stays for a selection with no missing name.
+  df <- make_survey_data(n = 60L, n_psu = 12L, n_strata = 3L, seed = 735L)
+  expect_error(
+    as_survey(df, ids = psu, weights = starts_with("zzz")),
+    class = "surveycore_error_weights_not_found"
+  )
+})
+
+test_that("as_survey_replicate() refuses a missing weights name [row CR-11]", {
+  # Sweep row R43.
+  df <- make_survey_data(n = 60L, design = "replicate", seed = 736L)
+  expect_error(
+    as_survey_replicate(
+      df,
+      weights = nope,
+      repweights = starts_with("repwt_"),
+      type = "BRR"
+    ),
+    class = "surveycore_error_variable_not_found"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_replicate(
+      df,
+      weights = nope,
+      repweights = starts_with("repwt_"),
+      type = "BRR"
+    )
+  )
+})
+
+test_that("as_survey_replicate() refuses c(repwt_1, nope) [row CR-11]", {
+  # Sweep row R45.
+  df <- make_survey_data(n = 60L, design = "replicate", seed = 737L)
+  expect_error(
+    as_survey_replicate(
+      df,
+      weights = wt,
+      repweights = c(repwt_1, nope),
+      type = "BRR"
+    ),
+    class = "surveycore_error_variable_not_found"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_replicate(
+      df,
+      weights = wt,
+      repweights = c(repwt_1, nope),
+      type = "BRR"
+    )
+  )
+})
+
+test_that("as_survey_twophase() refuses a missing subset column [row CR-11]", {
+  # Sweep row W22.
+  df <- make_survey_data(n = 100L, design = "twophase", seed = 738L)
+  phase1 <- as_survey(df, weights = wt, strata = strata)
+  expect_error(
+    as_survey_twophase(phase1, subset = nope, method = "approx"),
+    class = "surveycore_error_variable_not_found"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(phase1, subset = nope, method = "approx")
+  )
+})
+
+test_that("as_survey_twophase() refuses a missing strata2 column [row CR-11]", {
+  # Sweep row W23.
+  df <- make_survey_data(n = 100L, design = "twophase", seed = 739L)
+  phase1 <- as_survey(df, weights = wt, strata = strata)
+  expect_error(
+    as_survey_twophase(
+      phase1,
+      strata2 = nope,
+      subset = subset,
+      method = "approx"
+    ),
+    class = "surveycore_error_variable_not_found"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(
+      phase1,
+      strata2 = nope,
+      subset = subset,
+      method = "approx"
+    )
+  )
+})
+
+test_that("as_survey_twophase() refuses an ids2 column not in data", {
+  df <- make_survey_data(n = 100L, design = "twophase", seed = 740L)
+  phase1 <- as_survey(df, weights = wt, strata = strata)
+  expect_error(
+    as_survey_twophase(phase1, ids2 = nope, subset = subset, method = "approx"),
+    class = "surveycore_error_variable_not_found"
+  )
+})
+
+test_that("as_survey_nonprob() refuses a missing weights column [row CR-11]", {
+  # Sweep row N08.
+  df <- data.frame(x = 1:5, wt = c(1, 2, 2, 3, 1))
+  expect_error(
+    as_survey_nonprob(df, weights = nope),
+    class = "surveycore_error_variable_not_found"
+  )
+  expect_snapshot(error = TRUE, as_survey_nonprob(df, weights = nope))
+})
+
+test_that("as_survey_nonprob() refuses a repweights name not in data", {
+  df <- data.frame(x = 1:5, wt = c(1, 2, 2, 3, 1), r1 = c(1, 2, 1, 2, 1))
+  expect_error(
+    as_survey_nonprob(df, weights = wt, repweights = c(r1, nope)),
+    class = "surveycore_error_variable_not_found"
+  )
+})
+
+test_that("as_survey_replicate() refuses an unknown type [row CR-12]", {
+  # Sweep row R12. survey refuses with match.arg()'s untyped error.
+  df <- make_survey_data(n = 60L, design = "replicate", seed = 741L)
+  expect_error(
+    as_survey_replicate(
+      df,
+      weights = wt,
+      repweights = starts_with("repwt_"),
+      type = "foo"
+    ),
+    class = "surveycore_error_type_invalid"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_replicate(
+      df,
+      weights = wt,
+      repweights = starts_with("repwt_"),
+      type = "foo"
+    )
+  )
+})
+
+test_that("as_survey_twophase() refuses an unknown method [row CR-13]", {
+  # Sweep row W20. survey refuses with match.arg()'s untyped error.
+  df <- make_survey_data(n = 100L, design = "twophase", seed = 742L)
+  phase1 <- as_survey(df, weights = wt, strata = strata)
+  expect_error(
+    as_survey_twophase(phase1, subset = subset, method = "foo"),
+    class = "surveycore_error_method_invalid"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(phase1, subset = subset, method = "foo")
+  )
+})
+
+test_that("as_survey() refuses an unknown na_weights [row CR-14]", {
+  # Sweep row T36. survey refuses with match.arg()'s untyped error.
+  df <- make_survey_data(n = 60L, n_psu = 12L, n_strata = 3L, seed = 743L)
+  expect_error(
+    as_survey(df, ids = psu, weights = wt, na_weights = "foo"),
+    class = "surveycore_error_na_weights_invalid"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey(df, ids = psu, weights = wt, na_weights = "foo")
+  )
+})
+
+test_that("as_survey_replicate() refuses an unknown na_weights [row CR-14]", {
+  # Sweep row R44. svrepdesign() has no na_weights argument.
+  df <- make_survey_data(n = 60L, design = "replicate", seed = 744L)
+  expect_error(
+    as_survey_replicate(
+      df,
+      weights = wt,
+      repweights = starts_with("repwt_"),
+      type = "BRR",
+      na_weights = "foo"
+    ),
+    class = "surveycore_error_na_weights_invalid"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_replicate(
+      df,
+      weights = wt,
+      repweights = starts_with("repwt_"),
+      type = "BRR",
+      na_weights = "foo"
+    )
+  )
+})
+
+test_that("as_survey_nonprob() refuses an unknown na_weights [row CR-14]", {
+  # Sweep row N36. survey has no non-probability design.
+  df <- data.frame(x = 1:5, wt = c(1, 2, 2, 3, 1))
+  expect_error(
+    as_survey_nonprob(df, weights = wt, na_weights = "foo"),
+    class = "surveycore_error_na_weights_invalid"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_nonprob(df, weights = wt, na_weights = "foo")
+  )
+})
+
+test_that("constructors still match a unique prefix, as match.arg() did", {
+  df <- make_survey_data(n = 60L, design = "replicate", seed = 745L)
+  d <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = starts_with("repwt_"),
+    type = "boot"
+  )
+  expect_identical(d@variables$type, "bootstrap")
+
+  df_na <- data.frame(x = 1:5, wt = c(1, NA, 2, 3, 1))
+  expect_warning(
+    d2 <- as_survey(df_na, weights = wt, na_weights = "w"),
+    class = "surveycore_warning_na_weights_dropped"
+  )
+  expect_identical(nrow(d2@data), 4L)
+})
+
+test_that("constructors refuse a na_weights vector longer than one", {
+  df <- data.frame(x = 1:5, wt = c(1, 2, 2, 3, 1))
+  expect_error(
+    as_survey(df, weights = wt, na_weights = c("fail", "warn")),
+    class = "surveycore_error_na_weights_invalid"
   )
 })

@@ -593,6 +593,78 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   )
 }
 
+# tidyselect::eval_select() with a surveycore class for a column that is not
+# in `data` (issue #523). tidyselect raises vctrs_error_subscript_oob, a class
+# no surveycore caller can name. This raises
+# surveycore_error_variable_not_found (row C10) with tidyselect's error as
+# `parent`, so the message still names the missing column. The constructors
+# call it for every tidy-select argument, through .resolve_single_col() or
+# directly.
+#
+# @param expr   A quosure (from rlang::enquo()).
+# @param data   A data.frame to evaluate the selection against.
+# @param arg_nm Character(1). Argument name shown in the error message.
+# @return The named integer vector tidyselect::eval_select() returns.
+#' @noRd
+.eval_select_typed <- function(
+  expr,
+  data,
+  arg_nm,
+  call = rlang::caller_env()
+) {
+  tryCatch(
+    tidyselect::eval_select(expr, data),
+    vctrs_error_subscript_oob = function(cnd) {
+      # tidyselect's call is this helper's frame, an internal name; the
+      # message names the user's function once, in the outer error.
+      cnd$call <- NULL
+      cli::cli_abort(
+        c("x" = "{.arg {arg_nm}} selects a column that is not in {.arg data}."),
+        class = "surveycore_error_variable_not_found",
+        parent = cnd,
+        call = call
+      )
+    }
+  )
+}
+
+# match.arg() with a typed error (issue #524). The same rules: `arg` left at
+# its default vector, or NULL, gives the first choice; one string matches a
+# choice exactly or by a unique prefix. Anything else raises `class`, with
+# the valid choices in the message.
+#
+# @param arg     The argument value.
+# @param choices Character vector of valid values.
+# @param arg_nm  Character(1). Argument name shown in the error message.
+# @param class   Character(1). Error class.
+# @return Character(1), the matched choice.
+#' @noRd
+.match_arg_typed <- function(
+  arg,
+  choices,
+  arg_nm,
+  class,
+  call = rlang::caller_env()
+) {
+  if (is.null(arg) || identical(arg, choices)) {
+    return(choices[[1L]])
+  }
+  if (is.character(arg) && length(arg) == 1L && !is.na(arg)) {
+    i <- pmatch(arg, choices, nomatch = 0L)
+    if (i > 0L) {
+      return(choices[[i]])
+    }
+  }
+  cli::cli_abort(
+    c(
+      "x" = "{.arg {arg_nm}} must be one of {.or {.val {choices}}}.",
+      "i" = "Got {.val {arg}}."
+    ),
+    class = class,
+    call = call
+  )
+}
+
 # Resolve a tidy-select quosure that must select EXACTLY ONE column.
 # Returns the single column name on success, or NULL if expr is a NULL
 # quosure (i.e., the argument was omitted / defaulted to NULL).
@@ -630,7 +702,7 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
     return(NULL)
   }
 
-  cols <- tidyselect::eval_select(expr, data)
+  cols <- .eval_select_typed(expr, data, arg_nm, call = call)
 
   if (length(cols) == 0L) {
     cli::cli_abort(
