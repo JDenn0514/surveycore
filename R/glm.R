@@ -546,36 +546,6 @@ survey_glm_fit <- S7::new_class(
 }
 
 
-# ── .glm_degf() ───────────────────────────────────────────────────────────────
-#
-# The design df a GLM fit stores. For every class but survey_nonprob this is
-# .degf(). For survey_nonprob, .degf() returns Inf, which the other analysis
-# functions keep so that their CIs match confint.svystat() (df = Inf). A GLM
-# instead counts the df that survey::svyglm() uses on the equivalent survey
-# design (issue #443):
-#   - with replicate weights, svrepdesign(): the rank of the replicate
-#     weights over `rows`, minus 1, as for a survey_replicate design;
-#   - without, svydesign(ids = ~1, weights = ~wt): the rows in `rows` with a
-#     nonzero weight, minus 1. survey::degf() counts the rows whose sampling
-#     weight is not 0; the constructor refuses a weight of 0, and a row with
-#     an NA weight never reaches the fit.
-#
-# @param design Survey design object.
-# @param rows   Logical, full length: the rows the df counts.
-# @return Numeric(1), at least 1.
-#' @noRd
-.glm_degf <- function(design, rows) {
-  if (!S7::S7_inherits(design, survey_nonprob)) {
-    return(.degf(design, rows = rows))
-  }
-  if (.nonprob_has_repweights(design)) {
-    return(.degf_repweights(design, rows))
-  }
-  w <- design@data[[design@variables$weights]]
-  max(1, sum(rows & !is.na(w) & w != 0) - 1)
-}
-
-
 # ── .glm_check_predictor_levels() ─────────────────────────────────────────────
 #
 # Refuse a factor or character predictor with fewer than 2 levels among the
@@ -658,7 +628,7 @@ survey_glm_fit <- S7::new_class(
 #   .degf(design, rows) - (p - 1) is clamped in .glm_confint().
 #' @noRd
 .glm_degrees_of_freedom <- function(design, n_coef, rows) {
-  degf_raw <- .glm_degf(design, rows = rows)
+  degf_raw <- .degf(design, rows = rows)
   df_resid <- degf_raw - (n_coef - 1L)
   if (df_resid <= 0) {
     cli::cli_warn(

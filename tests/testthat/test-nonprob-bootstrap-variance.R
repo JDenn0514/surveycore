@@ -3,7 +3,7 @@
 # Tests for bootstrap variance dispatch in survey_nonprob. Covers:
 #   - Replicate path activated when repweights present
 #   - SRS fallback warning when no repweights
-#   - degf = Inf for all survey_nonprob objects
+#   - degf of the design built from the same weights (#451)
 #   - domain_replicates_na warning for >5% NA replicates
 #   - Agreement with survey_replicate using same data: the point estimate
 #     is bitwise identical, and the SE differs by the scale both
@@ -33,24 +33,24 @@
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Section 1: .degf() returns Inf for survey_nonprob
+# Section 1: .degf() for survey_nonprob (#451)
 # ══════════════════════════════════════════════════════════════════════════════
 
-test_that(".degf() returns Inf for survey_nonprob WITHOUT repweights", {
+test_that(".degf() returns n - 1 for survey_nonprob WITHOUT repweights", {
   df <- make_survey_data(n = 50L, n_psu = 6L, n_strata = 1L, seed = 14L)
   d <- as_survey_nonprob(df, weights = wt)
   test_invariants(d)
-  expect_equal(.degf(d), Inf)
+  expect_identical(.degf(d), nrow(df) - 1)
 })
 
-test_that(".degf() returns Inf for survey_nonprob WITH repweights", {
+test_that(".degf() returns the replicate rank - 1 WITH repweights", {
   df_rep <- .make_nonprob_rep(n = 100L, R = 10L, seed = 1L)
   d <- as_survey_nonprob(
     df_rep,
     weights = wt,
     repweights = starts_with("repwt_")
   )
-  expect_equal(.degf(d), Inf)
+  expect_identical(.degf(d), 9)
 })
 
 
@@ -282,10 +282,10 @@ test_that("get_means() with domain filter emits no srs_fallback when repweights 
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Section 7: degf = Inf leads to normal CI approximation in get_quantiles()
+# Section 7: get_quantiles() takes the t critical value at the design df
 # ══════════════════════════════════════════════════════════════════════════════
 
-test_that("get_quantiles() uses normal approximation (degf=Inf) for survey_nonprob", {
+test_that("get_quantiles() takes the replicate df for survey_nonprob", {
   df_rep <- .make_nonprob_rep(n = 300L, R = 30L, seed = 55L)
   d <- as_survey_nonprob(
     df_rep,
@@ -294,8 +294,9 @@ test_that("get_quantiles() uses normal approximation (degf=Inf) for survey_nonpr
   )
 
   result <- get_quantiles(d, y1, probs = 0.5)
-  # degf = Inf → CI uses qt(0.975, Inf) = qnorm(0.975)
-  # Just verify it returns a non-NA estimate without crashing
+  # The Woodruff interval uses qt() at the replicate rank minus 1, 29 here,
+  # as a survey_replicate design does (#451)
+  expect_identical(.degf(d), 29)
   expect_true(nrow(result) >= 1L)
   expect_true(!is.na(result$estimate[[1L]]))
 })

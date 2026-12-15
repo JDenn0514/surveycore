@@ -1762,3 +1762,140 @@ test_that("get_quantiles() na.rm = TRUE CI matches svyquantile(na.rm = TRUE) [or
   expect_equal(result$ci_low, unname(sv_ci[, 1]), tolerance = 1e-6)
   expect_equal(result$ci_high, unname(sv_ci[, 2]), tolerance = 1e-6)
 })
+
+# ── Nonprob quantile df (issue #451) ─────────────────────────────────────────
+# survey has no nonprob class, so it cannot be an oracle here. The reference
+# is surveycore's survey_replicate or survey_taylor design on the same data
+# and weights, which the oracle blocks above check against svyquantile().
+# The golden values were measured on survey 4.5 (`svyquantile()` on the
+# equivalent survey design gives the same numbers) and pin the nonprob
+# result itself.
+
+.np_quantile_jk1_frame <- function() {
+  make_survey_data(
+    n = 400L,
+    n_psu = 40L,
+    n_strata = 4L,
+    design = "replicate",
+    type = "JK1",
+    seed = 1L
+  )
+}
+
+.expect_quantiles_agree <- function(np_res, ref_res) {
+  expect_identical(np_res$quantile, ref_res$quantile)
+  expect_equal(np_res$estimate, ref_res$estimate, tolerance = 1e-10)
+  expect_equal(np_res$se, ref_res$se, tolerance = 1e-8)
+  expect_equal(np_res$ci_low, ref_res$ci_low, tolerance = 1e-6)
+  expect_equal(np_res$ci_high, ref_res$ci_high, tolerance = 1e-6)
+}
+
+test_that("get_quantiles() nonprob JK1 agrees with survey_replicate", {
+  df <- .np_quantile_jk1_frame()
+  rc <- grep("^repwt_", names(df), value = TRUE)
+  np <- as_survey_nonprob(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(rc),
+    type = "JK1"
+  )
+  rp <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(rc),
+    type = "JK1"
+  )
+  np_res <- get_quantiles(np, y1, variance = c("se", "ci"), min_cell_n = 0L)
+  rp_res <- get_quantiles(rp, y1, variance = c("se", "ci"), min_cell_n = 0L)
+  .expect_quantiles_agree(np_res, rp_res)
+  # Golden values; before #451 the p50 SE was 0.407100597477 and ci_high
+  # 50.0490879581, from a normal critical value in place of qt(0.975, 39)
+  expect_equal(
+    np_res$se,
+    c(0.567758821914, 0.418789123102, 0.414827692001),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    np_res$ci_low,
+    c(41.4509244865, 48.4532829398, 56.4764599437),
+    tolerance = 1e-6
+  )
+  expect_equal(
+    np_res$ci_high,
+    c(43.7477257142, 50.1474448532, 58.1545963557),
+    tolerance = 1e-6
+  )
+})
+
+test_that("get_quantiles() nonprob without repweights agrees with Taylor", {
+  local_nonprob_srs_armed()
+  df <- .np_quantile_jk1_frame()
+  np <- as_survey_nonprob(df, weights = wt)
+  tw <- as_survey(df, weights = wt)
+  expect_warning(
+    np_res <- get_quantiles(np, y1, variance = c("se", "ci"), min_cell_n = 0L),
+    class = "surveycore_warning_nonprob_srs_fallback"
+  )
+  tw_res <- get_quantiles(tw, y1, variance = c("se", "ci"), min_cell_n = 0L)
+  .expect_quantiles_agree(np_res, tw_res)
+  # Golden values; before #451 the p50 SE was 0.643303834247, which is
+  # 0.641352479747 * qt(0.975, 399) / qnorm(0.975)
+  expect_equal(
+    np_res$se,
+    c(0.880988221005, 0.641352479747, 0.768881121534),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    np_res$ci_low,
+    c(40.7314184330, 47.8750451047, 55.8407712448),
+    tolerance = 1e-6
+  )
+  expect_equal(
+    np_res$ci_high,
+    c(44.1953360151, 50.3967497972, 58.8639000131),
+    tolerance = 1e-6
+  )
+})
+
+test_that("get_quantiles() nonprob by group agrees with Taylor", {
+  local_nonprob_srs_armed()
+  df <- .np_quantile_jk1_frame()
+  df$g <- ifelse(df$y2 > stats::median(df$y2), "hi", "lo")
+  np <- as_survey_nonprob(df, weights = wt)
+  tw <- as_survey(df, weights = wt)
+  expect_warning(
+    np_res <- get_quantiles(
+      np,
+      y1,
+      group = g,
+      variance = c("se", "ci"),
+      min_cell_n = 0L
+    ),
+    class = "surveycore_warning_nonprob_srs_fallback"
+  )
+  tw_res <- get_quantiles(
+    tw,
+    y1,
+    group = g,
+    variance = c("se", "ci"),
+    min_cell_n = 0L
+  )
+  expect_identical(np_res$g, tw_res$g)
+  .expect_quantiles_agree(np_res, tw_res)
+})
+
+test_that("get_quantiles() nonprob on a domain agrees with Taylor", {
+  local_nonprob_srs_armed()
+  df <- .np_quantile_jk1_frame()
+  in_domain <- df$y2 > stats::quantile(df$y2, 0.3)
+  np <- as_survey_nonprob(df, weights = wt)
+  tw <- as_survey(df, weights = wt)
+  np@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- in_domain
+  tw@data[[surveycore::SURVEYCORE_DOMAIN_COL]] <- in_domain
+  expect_warning(
+    np_res <- get_quantiles(np, y1, variance = c("se", "ci"), min_cell_n = 0L),
+    class = "surveycore_warning_nonprob_srs_fallback"
+  )
+  tw_res <- get_quantiles(tw, y1, variance = c("se", "ci"), min_cell_n = 0L)
+  .expect_quantiles_agree(np_res, tw_res)
+})

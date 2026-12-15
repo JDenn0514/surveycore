@@ -496,10 +496,14 @@ test_that(".degf() oracle: Twophase design returns positive value [RELAXED — k
   expect_gt(.degf(d_sc), 0)
 })
 
-test_that(".degf() oracle: survey_nonprob always returns Inf (no design-based df)", {
+test_that(".degf() oracle: survey_nonprob matches svydesign() on its weights", {
   df <- make_survey_data(seed = 42)
   d_sc <- as_survey_nonprob(df, weights = wt)
-  expect_equal(.degf(d_sc), Inf)
+  # The df of the survey design on the same weights (#443, #451)
+  skip_if_not_installed("survey")
+  d_sv <- survey::svydesign(ids = ~1, weights = ~wt, data = df)
+  expect_equal(.degf(d_sc), survey::degf(d_sv))
+  expect_identical(.degf(d_sc), nrow(df) - 1)
 })
 
 # ===========================================================================

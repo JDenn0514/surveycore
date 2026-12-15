@@ -873,16 +873,16 @@ test_that(".degf() returns design-based finite df for SRS-style design", {
   expect_equal(.degf(d), nrow(df) - 1L)
 })
 
-test_that(".degf() returns Inf for survey_nonprob without repweights", {
-  # survey_nonprob always returns Inf — no design-based df available
+test_that(".degf() returns n - 1 for survey_nonprob without repweights", {
+  # The df of svydesign(ids = ~1, weights = ~wt) on the same rows (#451)
   df <- make_survey_data(n = 50L, n_psu = 6L, n_strata = 1L, seed = 14L)
   d <- as_survey_nonprob(df, weights = wt)
   test_invariants(d)
 
-  expect_equal(.degf(d), Inf)
+  expect_identical(.degf(d), nrow(df) - 1)
 })
 
-test_that(".degf() returns Inf for survey_nonprob with repweights", {
+test_that(".degf() returns the replicate rank - 1 for survey_nonprob", {
   df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 77L)
   R <- 10L
   set.seed(77L)
@@ -907,7 +907,8 @@ test_that(".degf() returns Inf for survey_nonprob with repweights", {
     repweights = starts_with("repwt_")
   )
 
-  expect_equal(.degf(d), Inf)
+  # The replicate rank minus 1, as for survey_replicate (#451)
+  expect_identical(.degf(d), 9)
 })
 
 test_that(".degf() throws surveycore_error_unsupported_class for non-design object", {

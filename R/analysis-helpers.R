@@ -1070,9 +1070,13 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 #'   `rows`, as `survey::degf()` takes `degf(design$phase2)`. With no `ids2`
 #'   each phase-2 row is its own cluster; with no `strata2` there is one
 #'   stratum. Phase-1 clustering does not enter.
-#' - Non-probability (`survey_nonprob`): `Inf` — no design-based df. A
-#'   `survey_glm()` fit counts its own df for this class (issue #443); see
-#'   `.glm_degf()` in `R/glm.R`.
+#' - Non-probability (`survey_nonprob`): the df `survey` uses on the design
+#'   built from the same weights (issues #443 and #451). With replicate
+#'   weights it is the replicate rank over `rows`, minus 1, as for a
+#'   `survey_replicate` design and `svrepdesign()`. Without them it is the
+#'   rows in `rows` with a nonzero weight, minus 1, as `survey::degf()`
+#'   returns for `svydesign(ids = ~1, weights = ~wt)`. The constructor
+#'   refuses a weight of 0, and a row with an `NA` weight is not stored.
 #'
 #' @param design A survey design object inheriting from `survey_base`.
 #' @param rows Logical vector of length `nrow(design@data)`: the rows that
@@ -1112,7 +1116,11 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
     }
     max(1, n_clusters - n_strata)
   } else if (S7::S7_inherits(design, survey_nonprob)) {
-    Inf
+    if (.nonprob_has_repweights(design)) {
+      return(.degf_repweights(design, rows))
+    }
+    w <- design@data[[design@variables$weights]]
+    max(1, sum(rows & !is.na(w) & w != 0) - 1)
   } else {
     max(1L, sum(rows) - 1L)
   }
@@ -1125,8 +1133,8 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 # minus 1. The replicate columns are combined weights, so they are the
 # analysis weights. survey removes the rows outside a subset from a replicate
 # design, so only the rows in `rows` count (#399). Used by .degf() for a
-# survey_replicate design and by .glm_degf() for a survey_nonprob design
-# with replicate weights (#443).
+# survey_replicate design and for a survey_nonprob design with replicate
+# weights (#443, #451).
 #
 # @param design A design whose @variables$repweights names the columns.
 # @param rows   Logical, full length: the rows that count.
