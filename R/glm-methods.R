@@ -327,6 +327,26 @@ vcov.survey_glm_fit <- function(object, ...) {
 # 5.5  predict.survey_glm_fit
 # ===========================================================================
 
+# ── .glm_predict_glm() ────────────────────────────────────────────────────────
+#
+# stats::predict.glm() on the inner fit. With no new data, newdata is left
+# missing and not passed as NULL: predict.glm() and predict.lm() pad the
+# rows na.exclude dropped only when newdata is missing (#536).
+#
+# @param fit_     The inner stats::glm() fit.
+# @param new_data New data, or NULL for the rows used in the fit.
+# @param ...      Passed to stats::predict.glm().
+# @return What stats::predict.glm() returns.
+#' @noRd
+.glm_predict_glm <- function(fit_, new_data, ...) {
+  if (is.null(new_data)) {
+    stats::predict.glm(fit_, ...)
+  } else {
+    stats::predict.glm(fit_, newdata = new_data, ...)
+  }
+}
+
+
 # ── .glm_predict_se() ─────────────────────────────────────────────────────────
 #
 # Design-based standard errors of predictions from a survey_glm_fit (#454).
@@ -373,9 +393,9 @@ vcov.survey_glm_fit <- function(object, ...) {
     se <- stats::napredict(na_act, sqrt(rowSums((x %*% vc) * x)))
     if (type == "response") {
       # The link-scale prediction carries the same padding as se.
-      eta <- stats::predict.glm(
+      eta <- .glm_predict_glm(
         fit_,
-        newdata = new_data,
+        new_data,
         type = "link",
         na.action = na_action
       )
@@ -418,9 +438,9 @@ predict.survey_glm_fit <- function(
   # predict.glm() accepts a partial type; the SE below needs the full one.
   type <- match.arg(type, c("link", "response", "terms"))
 
-  result <- stats::predict.glm(
+  result <- .glm_predict_glm(
     object@fit_,
-    newdata = new_data,
+    new_data,
     type = type,
     se.fit = se_fit,
     na.action = na_action,
@@ -451,7 +471,9 @@ predict.survey_glm_fit <- function(
 
 #' @exportS3Method
 fitted.survey_glm_fit <- function(object, ...) {
-  object@fitted_values
+  # With na.exclude the dropped rows come back as NA, as in
+  # stats::fitted() (#536). Without fit_ there is no na.action to read.
+  stats::napredict(object@fit_$na.action, object@fitted_values)
 }
 
 
@@ -460,7 +482,8 @@ fitted.survey_glm_fit <- function(object, ...) {
 # ===========================================================================
 
 # The types and the default follow survey::residuals.svyglm() (#490): the
-# default is "deviance", and "pearson" carries no weight.
+# default is "deviance", and "pearson" carries no weight. Every type pads
+# the rows na.exclude dropped with NA, as stats::residuals.glm() does (#536).
 #' @exportS3Method
 residuals.survey_glm_fit <- function(
   object,
@@ -469,22 +492,20 @@ residuals.survey_glm_fit <- function(
 ) {
   type <- match.arg(type)
   if (type == "working") {
-    return(object@residuals)
+    # Without fit_ there is no na.action to read, and nothing is padded.
+    return(stats::naresid(object@fit_$na.action, object@residuals))
   }
 
   .glm_check_fit_(object, "residuals")
-
-  if (type == "response") {
-    y <- stats::model.response(stats::model.frame(object@fit_))
-    return(as.numeric(y - object@fitted_values))
-  }
 
   if (type == "pearson") {
     r <- .glm_pearson_residuals(object@fit_)
     return(stats::naresid(object@fit_$na.action, r))
   }
 
-  # "deviance", "partial" — delegate to fit_
+  # "deviance", "response", "partial": delegate to fit_. The response
+  # residual is fit_$y - mu, so a factor response enters as its 0/1 coding,
+  # as in residuals.svyglm() (#537).
   stats::residuals(object@fit_, type = type, ...)
 }
 

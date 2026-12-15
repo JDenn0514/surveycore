@@ -1521,6 +1521,7 @@ test_that("AIC() matches AIC.svyglm() on a BRR design", {
   df$fac <- factor(c("a", "b", "c"))[(seq_len(nrow(df)) %% 3L) + 1L]
   df$x_na <- df$y2
   df$x_na[c(3L, 50L, 77L, 200L)] <- NA
+  df$yf <- factor(df$y3, levels = c(0L, 1L), labels = c("lo", "hi"))
   df
 }
 
@@ -1583,69 +1584,56 @@ test_that("AIC() matches AIC.svyglm() on a BRR design", {
   }
 }
 
-test_that("residuals() of every type matches svyglm(): Taylor", {
-  skip_if_not_installed("survey")
+# The three designs of the residual oracles, as a surveycore and survey pair:
+# Taylor, BRR, and a Taylor design post-stratified on `fac`. `w` is the
+# weight svyglm() uses; `calibrated` says which form .resid_k() takes.
+.resid_pair <- function(kind) {
+  if (kind == "BRR") {
+    df <- .resid_frame(
+      make_survey_data(design = "replicate", type = "BRR", seed = 490L),
+      seed = 491L
+    )
+    rc <- grep("^repwt_", names(df), value = TRUE)
+    sc <- as_survey_replicate(
+      df,
+      weights = wt,
+      repweights = tidyselect::all_of(rc),
+      type = "BRR",
+      mse = FALSE
+    )
+    sv <- survey::svrepdesign(
+      data = df,
+      weights = ~wt,
+      repweights = df[, rc],
+      type = "BRR",
+      mse = FALSE
+    )
+    return(list(sc = sc, sv = sv, w = df$wt, calibrated = FALSE))
+  }
   df <- .resid_frame(
     make_survey_data(n = 400L, n_psu = 40L, n_strata = 4L, seed = 490L),
-    seed = 490L
+    seed = if (kind == "Taylor") 490L else 492L
   )
-  d_sc <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
-  d_sv <- survey::svydesign(
+  sv <- survey::svydesign(
     ids = ~psu,
     strata = ~strata,
     weights = ~wt,
     data = df,
     nest = TRUE
   )
-  .expect_glm_resid_design(d_sc, d_sv, df$wt, FALSE, "Taylor")
-})
-
-test_that("residuals() of every type matches svyglm(): BRR", {
-  skip_if_not_installed("survey")
-  df <- .resid_frame(
-    make_survey_data(design = "replicate", type = "BRR", seed = 490L),
-    seed = 491L
-  )
-  rc <- grep("^repwt_", names(df), value = TRUE)
-  d_sc <- as_survey_replicate(
-    df,
-    weights = wt,
-    repweights = tidyselect::all_of(rc),
-    type = "BRR",
-    mse = FALSE
-  )
-  d_sv <- survey::svrepdesign(
-    data = df,
-    weights = ~wt,
-    repweights = df[, rc],
-    type = "BRR",
-    mse = FALSE
-  )
-  .expect_glm_resid_design(d_sc, d_sv, df$wt, FALSE, "BRR")
-})
-
-test_that("residuals() of every type matches svyglm(): calibrated", {
-  skip_if_not_installed("survey")
-  df <- .resid_frame(
-    make_survey_data(n = 400L, n_psu = 40L, n_strata = 4L, seed = 490L),
-    seed = 492L
-  )
-  sv0 <- survey::svydesign(
-    ids = ~psu,
-    strata = ~strata,
-    weights = ~wt,
-    data = df,
-    nest = TRUE
-  )
+  if (kind == "Taylor") {
+    sc <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+    return(list(sc = sc, sv = sv, w = df$wt, calibrated = FALSE))
+  }
   pop <- data.frame(fac = c("a", "b", "c"), Freq = c(3000, 2500, 2000))
-  d_sv <- survey::postStratify(sv0, ~fac, pop)
-  df$cal_wt <- stats::weights(d_sv)
+  sv <- survey::postStratify(sv, ~fac, pop)
+  df$cal_wt <- stats::weights(sv)
   cd <- as_caldata(
     df$wt,
     df$cal_wt / df$wt,
     stats::model.matrix(~fac, df)
   )
-  d_sc <- as_survey(
+  sc <- as_survey(
     df,
     ids = psu,
     strata = strata,
@@ -1653,5 +1641,196 @@ test_that("residuals() of every type matches svyglm(): calibrated", {
     nest = TRUE,
     calibration = list(cd)
   )
-  .expect_glm_resid_design(d_sc, d_sv, df$cal_wt, TRUE, "calibrated")
+  list(sc = sc, sv = sv, w = df$cal_wt, calibrated = TRUE)
+}
+
+test_that("residuals() of every type matches svyglm(): Taylor", {
+  skip_if_not_installed("survey")
+  p <- .resid_pair("Taylor")
+  .expect_glm_resid_design(p$sc, p$sv, p$w, p$calibrated, "Taylor")
+})
+
+test_that("residuals() of every type matches svyglm(): BRR", {
+  skip_if_not_installed("survey")
+  p <- .resid_pair("BRR")
+  .expect_glm_resid_design(p$sc, p$sv, p$w, p$calibrated, "BRR")
+})
+
+test_that("residuals() of every type matches svyglm(): calibrated", {
+  skip_if_not_installed("survey")
+  p <- .resid_pair("calibrated")
+  .expect_glm_resid_design(p$sc, p$sv, p$w, p$calibrated, "calibrated")
+})
+
+# Issue #536: with na.action = na.exclude, survey_glm() fits as svyglm()
+# does, and residuals(), fitted() and predict() pad the dropped rows with
+# NA, as stats does. svyglm() pads its residuals and fitted values too, so
+# those are compared with it. Three are compared with the na.omit fits
+# instead. predict.svyglm() returns the kept rows only. On a calibrated
+# design residuals.svyglm() pads the Pearson residual twice, so summary()
+# of that svyglm() fit stops with "incorrect length for 'group'"; the df,
+# intervals and p-values are checked against the na.omit svyglm() fit, whose
+# coefficients and SEs the na.exclude fit equals.
+.expect_glm_na_exclude <- function(pair, lbl) {
+  dropped <- which(is.na(pair$sc@data$x_na))
+  for (nm in c("gaussian", "quasibinomial")) {
+    fam <- .resid_families[[nm]]$family
+    fml <- stats::as.formula(paste(.resid_families[[nm]]$y, "~ fac + x_na"))
+    l <- paste(lbl, nm)
+    fit_ex <- survey_glm(
+      pair$sc,
+      fml,
+      family = fam,
+      na.action = stats::na.exclude
+    )
+    fit_om <- survey_glm(pair$sc, fml, family = fam)
+    fit_sv <- do.call(
+      survey::svyglm,
+      list(fml, design = pair$sv, family = fam, na.action = stats::na.exclude)
+    )
+    fit_sv_om <- do.call(
+      survey::svyglm,
+      list(fml, design = pair$sv, family = fam)
+    )
+    expect_equal(
+      unname(stats::coef(fit_ex)),
+      unname(stats::coef(fit_sv)),
+      tolerance = 1e-10,
+      label = paste("coef,", l)
+    )
+    expect_equal(
+      unname(sqrt(diag(stats::vcov(fit_ex)))),
+      as.numeric(survey::SE(fit_sv)),
+      tolerance = 1e-8,
+      label = paste("se,", l)
+    )
+    .glm_oracle_check(fit_ex, fit_sv_om, l)
+    for (tp in c("deviance", "working", "response")) {
+      expect_equal(
+        unname(residuals(fit_ex, type = tp)),
+        unname(stats::residuals(fit_sv, type = tp)),
+        tolerance = 1e-8,
+        label = paste(tp, "residuals,", l)
+      )
+    }
+    expect_equal(
+      unname(fitted(fit_ex)),
+      unname(stats::fitted(fit_sv)),
+      tolerance = 1e-10,
+      label = paste("fitted,", l)
+    )
+    r_p <- residuals(fit_ex, type = "pearson")
+    expect_identical(
+      unname(which(is.na(r_p))),
+      dropped,
+      label = paste("pearson", l)
+    )
+    expect_equal(
+      unname(r_p[-dropped]),
+      unname(residuals(fit_om, type = "pearson")),
+      tolerance = 1e-12,
+      label = paste("pearson residuals,", l)
+    )
+    r_part <- residuals(fit_ex, type = "partial")
+    r_part_om <- residuals(fit_om, type = "partial")
+    attr(r_part_om, "constant") <- NULL
+    expect_identical(unname(which(is.na(r_part[, 1L]))), dropped)
+    # The na.omit matrix carries a "constant" attribute and the na.exclude
+    # one does not, as with stats::glm(): napredict() rebuilds the matrix.
+    # The attribute is removed above, so only the values are compared.
+    expect_equal(
+      unname(r_part[-dropped, , drop = FALSE]),
+      unname(r_part_om),
+      tolerance = 1e-12,
+      label = paste("partial residuals,", l)
+    )
+    for (tp in c("link", "response")) {
+      p_ex <- predict(fit_ex, type = tp, se_fit = TRUE)
+      p_om <- predict(fit_om, type = tp, se_fit = TRUE)
+      expect_identical(unname(which(is.na(p_ex$fit))), dropped)
+      expect_identical(unname(which(is.na(p_ex$se_fit))), dropped)
+      expect_equal(
+        unname(p_ex$fit[-dropped]),
+        unname(p_om$fit),
+        tolerance = 1e-12,
+        label = paste(tp, "predict,", l)
+      )
+      expect_equal(
+        unname(p_ex$se_fit[-dropped]),
+        unname(p_om$se_fit),
+        tolerance = 1e-12,
+        label = paste(tp, "predict SE,", l)
+      )
+    }
+    expect_identical(stats::nobs(fit_ex), stats::nobs(fit_om))
+  }
+}
+
+test_that("survey_glm() with na.exclude matches svyglm(): Taylor", {
+  skip_if_not_installed("survey")
+  .expect_glm_na_exclude(.resid_pair("Taylor"), "Taylor")
+})
+
+test_that("survey_glm() with na.exclude matches svyglm(): BRR", {
+  skip_if_not_installed("survey")
+  .expect_glm_na_exclude(.resid_pair("BRR"), "BRR")
+})
+
+test_that("survey_glm() with na.exclude matches svyglm(): calibrated", {
+  skip_if_not_installed("survey")
+  .expect_glm_na_exclude(.resid_pair("calibrated"), "calibrated")
+})
+
+# Issue #537: a two-level factor response is coded 0/1 by the fit, and the
+# response residual is that 0/1 value minus the fitted mean, as in
+# residuals.svyglm(). The x_na model also pads the dropped rows with NA.
+.expect_glm_factor_response <- function(pair, lbl) {
+  for (x in c("y2", "x_na")) {
+    fml <- stats::as.formula(paste("yf ~ fac +", x))
+    na_act <- if (x == "x_na") stats::na.exclude else stats::na.omit
+    l <- paste(lbl, x)
+    fit_sc <- survey_glm(
+      pair$sc,
+      fml,
+      family = stats::quasibinomial(),
+      na.action = na_act
+    )
+    fit_sv <- do.call(
+      survey::svyglm,
+      list(
+        fml,
+        design = pair$sv,
+        family = stats::quasibinomial(),
+        na.action = na_act
+      )
+    )
+    r_sc <- residuals(fit_sc, type = "response")
+    r_sv <- stats::residuals(fit_sv, type = "response")
+    expect_identical(
+      unname(which(is.na(r_sc))),
+      unname(which(is.na(r_sv))),
+      label = l
+    )
+    expect_equal(
+      unname(r_sc),
+      unname(r_sv),
+      tolerance = 1e-8,
+      label = paste("response residuals,", l)
+    )
+  }
+}
+
+test_that("response residuals match svyglm(), factor response: Taylor", {
+  skip_if_not_installed("survey")
+  .expect_glm_factor_response(.resid_pair("Taylor"), "Taylor")
+})
+
+test_that("response residuals match svyglm(), factor response: BRR", {
+  skip_if_not_installed("survey")
+  .expect_glm_factor_response(.resid_pair("BRR"), "BRR")
+})
+
+test_that("response residuals match svyglm(), factor response: calibrated", {
+  skip_if_not_installed("survey")
+  .expect_glm_factor_response(.resid_pair("calibrated"), "calibrated")
 })

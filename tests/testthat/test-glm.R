@@ -1305,6 +1305,25 @@ test_that("survey_glm() with non-contiguous na.omit matches clean-data fit", {
   expect_equal(fit_na@weights, fit_clean@weights, tolerance = 1e-10)
 })
 
+test_that("survey_glm() with na.exclude fits as na.omit: two-phase, nonprob", {
+  # Issue #536. The score of the two-phase and the SRS nonprob variance
+  # reads the working residuals of the rows kept, not the padded ones.
+  df <- make_survey_data(n = 200L, design = "twophase", seed = 7L)
+  df$y2[c(4L, 30L, 101L)] <- NA
+  phase1 <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  d_2p <- as_survey_twophase(phase1, subset = subset, method = "approx")
+  d_np <- as_survey_nonprob(df, weights = wt)
+  # setup-nonprob-srs.R marks the nonprob SRS warning as raised, so the
+  # nonprob fits raise no warning here.
+  for (d in list(d_2p, d_np)) {
+    fit_ex <- survey_glm(d, y1 ~ y2, na.action = na.exclude)
+    fit_om <- survey_glm(d, y1 ~ y2, na.action = na.omit)
+    expect_equal(fit_ex@coefficients, fit_om@coefficients, tolerance = 1e-12)
+    expect_equal(fit_ex@vcov, fit_om@vcov, tolerance = 1e-12)
+    expect_identical(fit_ex@fitted_values, fit_om@fitted_values)
+  }
+})
+
 # ---------------------------------------------------------------------------
 # survey_nonprob with repweights — GLM variance dispatch
 # ---------------------------------------------------------------------------

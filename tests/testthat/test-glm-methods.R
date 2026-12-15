@@ -356,7 +356,7 @@ test_that("residuals(type = 'response') returns y - fitted_values", {
   fit <- .fit_gaussian()
   resids <- residuals(fit, type = "response")
   y <- stats::model.response(stats::model.frame(fit@fit_))
-  expect_equal(resids, as.numeric(y - fit@fitted_values))
+  expect_equal(unname(resids), as.numeric(y - fit@fitted_values))
 })
 
 # ---------------------------------------------------------------------------
@@ -390,14 +390,36 @@ test_that("residuals() with no type returns the deviance residuals", {
   expect_identical(residuals(fit), residuals(fit, type = "deviance"))
 })
 
-test_that("residuals(type = 'pearson') pads NA rows under na.exclude", {
-  # survey_glm() with na.exclude and NA rows does not build today, so the
-  # fit's na.action is set by hand to reach the stats::naresid() step.
-  fit <- .fit_gaussian()
-  fit@fit_$na.action <- structure(c("2" = 2L), class = "exclude")
-  r <- residuals(fit, type = "pearson")
-  expect_length(r, length(fit@fitted_values) + 1L)
-  expect_identical(r[[2L]], NA_real_)
+test_that("residuals(), fitted() and predict() pad NA rows under na.exclude", {
+  # Issue #536: as stats::glm() pads them.
+  df <- make_survey_data(n = 200L, n_psu = 20L, n_strata = 4L, seed = 1L)
+  df$y2[c(2L, 9L)] <- NA
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  fit <- survey_glm(d, y1 ~ y2, na.action = na.exclude)
+  expect_identical(stats::nobs(fit), 198L)
+  for (tp in c("deviance", "pearson", "working", "response")) {
+    r <- residuals(fit, type = tp)
+    expect_length(r, 200L)
+    expect_identical(unname(which(is.na(r))), c(2L, 9L), label = tp)
+  }
+  expect_identical(unname(which(is.na(fitted(fit)))), c(2L, 9L))
+  expect_identical(unname(which(is.na(predict(fit)))), c(2L, 9L))
+})
+
+test_that("fitted() and working residuals need no fit_ slot", {
+  fit <- .strip_fit(.fit_gaussian())
+  expect_identical(fitted(fit), fit@fitted_values)
+  expect_identical(residuals(fit, type = "working"), fit@residuals)
+})
+
+test_that("residuals(type = 'response') codes a binomial factor response 0/1", {
+  # Issue #537: y - mu on the 0/1 response the fit stores, with no warning.
+  df <- make_survey_data(n = 200L, n_psu = 20L, n_strata = 4L, seed = 1L)
+  df$yf <- factor(df$y3, levels = c(0L, 1L), labels = c("lo", "hi"))
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  fit <- survey_glm(d, yf ~ y2, family = binomial())
+  expect_no_warning(r <- residuals(fit, type = "response"))
+  expect_equal(unname(r), df$y3 - fit@fitted_values, tolerance = 1e-12)
 })
 
 # ---------------------------------------------------------------------------
@@ -474,7 +496,7 @@ test_that("residuals(type = 'partial') with fit_ = NULL errors surveycore_error_
 })
 
 # Item 16a: residuals(type = "response") binomial — values in [-1, 1]
-test_that("residuals(type = 'response') binomial uses model frame response (0/1)", {
+test_that("residuals(type = 'response') binomial uses the 0/1 response", {
   fit_bin <- .fit_binomial()
   resids <- residuals(fit_bin, type = "response")
   # Response is 0/1 so residuals are in [-1, 1]
