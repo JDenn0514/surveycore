@@ -55,7 +55,7 @@ against the messages defined here.
 | 23 | `as_survey_twophase()` | `subset` is all TRUE or all FALSE (among non-NA) | ERROR | `surveycore_error_subset_degenerate` | `"{.arg subset} column {.field {subset_var}} must contain both TRUE and FALSE values (non-NA). Found {n_true} TRUE and {n_false} FALSE (non-NA) value(s)."` |
 | 23b | `as_survey_twophase()` | `subset` column contains NA values | ERROR | `surveycore_error_subset_na` | `"x" = "{.arg subset} column {.field {subset_var}} contains {n_na} NA value(s).", "i" = "The phase 2 membership indicator must be fully observed for all phase 1 units.", "v" = "Remove rows with missing {.arg subset} values before calling {.fn as_survey_twophase}."` |
 | 24 | `as_survey_twophase()` | *Retired by issue #330.* `method = "simple"` is `method = "approx"`, as in `survey::twophase()`, so the variance no longer ignores the Phase 1 clusters and the warning no longer fires | — | ~~`surveycore_warning_simple_clustered`~~ | — |
-| 26 | `as_survey_twophase()` (validator) | Phase 2 design var all-NA within Phase 2 subset | WARN | `surveycore_warning_phase2_all_na` | `"Phase 2 design variable {.field {var}} is all NA within the Phase 2 subset. Check rows where {.field {subset_var}} is TRUE."` |
+| 26 | `as_survey_twophase()` (validator) | *Retired by issue #516.* `.validate_phase2_fpc_strata()` and `.validate_probs2()` refuse an `NA` in every phase 2 column on a phase 2 row (rows TP-4, TP-6, TP-7, CR-6), so no phase 2 column can be all `NA` there and the warning no longer fires | — | ~~`surveycore_warning_phase2_all_na`~~ | — |
 | 27 | `set_var_label()` | Variable not found in data | ERROR | `surveycore_error_var_not_found` | `"Variable {.field {var_name}} not found in {.arg x}. Available: {.field {names(x@data)}}"` |
 | 28 | `set_variable_labels()` | One or more variables not found | ERROR | `surveycore_error_vars_not_found` | `"Variable(s) not found in {.arg x}: {.field {missing}}"` |
 | 29 | `set_val_labels()` | `labels` is not a named vector | ERROR | `surveycore_error_labels_unnamed` | `"{.arg labels} must be a fully named vector. All elements must have names."` |
@@ -68,7 +68,7 @@ against the messages defined here.
 | 36 | `update_design()` | Any design variable update | WARN | *(inform, not warn)* | `"Survey design updated. This may affect statistical validity. Updated: {.field {changed_vars}}"` |
 | 37 | S7 validator (`survey_replicate`) | Replicate weight column not numeric | ERROR | `surveycore_error_repweights_not_numeric` | `"Replicate weight column {.field {rw}} must be numeric, not {.cls {class(rw_col)}}"` |
 | 38 | S7 validator (`survey_twophase`) | Subset column is not logical | ERROR | `surveycore_error_subset_not_logical` | `"Subset column {.field {subset_var}} must be logical, not {.cls {col_class}}"` |
-| 39 | S7 validator (`survey_twophase`) | Phase 2 design var all-NA within Phase 2 subset | WARN | `surveycore_warning_phase2_all_na` | `"Phase 2 design variable {.field {v}} is all NA within the Phase 2 subset. Check rows where {.field {subset_var}} is TRUE."` |
+| 39 | S7 validator (`survey_twophase`) | *Retired by issue #516.* See row 26 | — | ~~`surveycore_warning_phase2_all_na`~~ | — |
 | 40 | `filter()` (surveytidy) | filter() produces all-FALSE domain | WARN | `surveycore_warning_empty_domain` | `"filter() produced an empty domain — no rows match the supplied condition. Variance estimation on this domain will fail."` |
 | 41 | `mutate()` (surveytidy) | mutate() modifies the weight column | WARN | `surveycore_warning_weight_modified` | `"mutate() modified the weight column {.field {wt_var}}. This changes the survey design. Use {.fn update_design} to update the weight column explicitly."` |
 | 42 | `subset()` (surveytidy) | subset() physically removes rows | WARN | `surveycore_warning_physical_subset` | `"subset() physically removes rows from the survey data. This is different from filter(), which preserves all rows for correct variance estimation. Subpopulation analyses should use filter() instead."` |
@@ -1029,3 +1029,26 @@ of `NA`.
 | CR-3 | `as_survey()` | The first `ids` stage holds one distinct value, and not both `nest = TRUE` and `strata` (the `survey::svydesign()` rule) | ERROR | `surveycore_error_single_psu` | `"x" = "{.arg ids} column {.field {ids_vars[[1L]]}} holds one value on every row, so the design has one primary sampling unit.", "i" = "A variance estimate needs at least two primary sampling units.", "v" = "Supply the column that names each row's cluster, or set {.code ids = NULL} when each row is its own unit."` |
 | CR-4 | `as_survey()` | The `probs` column is not numeric | ERROR | `surveycore_error_probs_not_numeric` | `"x" = "{.arg probs} column {.field {v}} must be numeric.", "i" = "Got {.cls {class(col)}}.", "v" = "Convert {.field {v}} to a numeric column."` |
 | CR-5 | `as_survey()` | An `fpc` column is not numeric | ERROR | `surveycore_error_fpc_not_numeric` | `"x" = "{.arg fpc} column {.field {v}} must be numeric.", "i" = "Got {.cls {class(col)}}.", "v" = "Convert {.field {v}} to a numeric column."` |
+
+### as_survey_twophase() inputs that survey refuses (issues #516, #520, #521, #522, 2026-12-15)
+
+The constructor refusal sweep (`plans/survey-parity/constructor-refusals.md`,
+rows W06 and W15 to W19) found six `as_survey_twophase()` inputs that
+`survey::twophase()` refuses and surveycore built. All run in
+`as_survey_twophase()` (Layer 3) and in the `survey_twophase` validator
+(Layer 1), through `.validate_phase2_fpc_strata()` in `R/utils.R`, the helper
+of rows TP-6 to TP-8. Only phase 2 rows are checked, except CR-7, which reads
+the `strata2` values of every row. An `NA` `strata2` on a phase 1-only row is
+not a stratum for CR-7 (issue #515 is open on it). CR-6, CR-8, CR-9 and CR-10
+reuse the classes of rows CR-1, 57, 90 and CR-5. The validator also runs
+CR-1 and CR-2 on the phase 1 `ids` and `strata`. `{ids2_var}`, `{strata2_var}`
+and `{fpc2_var}` = the column names; `{n_na}` and `{n_bad}` = row counts;
+`{empty}` = the `strata2` values with no phase 2 row.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| CR-6 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | A phase 2 row has an `NA` `ids2` | ERROR | `surveycore_error_ids_na` | `"x" = "{.arg ids2} column {.field {ids2_var}} has {n_na} {.code NA} value{?s} in phase 2 rows.", "i" = "Every phase 2 row needs a phase 2 cluster.", "v" = "Remove or replace the phase 2 rows where {.field {ids2_var}} is {.code NA}."` |
+| CR-7 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | A non-`NA` `strata2` value is held by phase 1 rows and by no phase 2 row (survey: "Some phase-2 strata have zero sampling fraction") | ERROR | `surveycore_error_phase2_stratum_empty` | `"x" = "{.arg strata2} column {.field {strata2_var}} has {n_empty} strat{?um/a} with no phase 2 row: {.val {utils::head(empty, 5L)}}.", "i" = "Each phase 2 stratum needs a phase 2 row to represent its phase 1 rows.", "v" = "Merge each empty stratum into one that holds phase 2 rows."` |
+| CR-8 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | A phase 2 row has an `fpc2` of zero or below | ERROR | `surveycore_error_fpc_nonpositive` | `"x" = "{.arg fpc2} column {.field {fpc2_var}} has {n_bad} non-positive value{?s} in phase 2 rows.", "i" = "{.arg fpc2} must be population sizes (> 1) or sampling fractions (0 < f ≤ 1).", "v" = "Remove or replace the phase 2 rows where {.field {fpc2_var}} is 0 or negative."` |
+| CR-9 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | `fpc2` holds population sizes, and a phase 2 row's value is below its `strata2` stratum's count of phase 2 units (`ids2` clusters, or rows with no `ids2`) | ERROR | `surveycore_error_fpc_smaller_than_n` | `"x" = "{.arg fpc2} column {.field {fpc2_var}} is below the phase 2 unit count of its stratum in {n_bad} phase 2 row{?s}.", "i" = "A population size must be at least the number of phase 2 units sampled from it.", "v" = "Give each stratum's population size in {.field {fpc2_var}}."` |
+| CR-10 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | The `fpc2` column is not numeric | ERROR | `surveycore_error_fpc_not_numeric` | `"x" = "{.arg fpc2} column {.field {v}} must be numeric.", "i" = "Got {.cls {class(col)}}.", "v" = "Convert {.field {v}} to a numeric column."` |

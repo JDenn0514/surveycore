@@ -1111,40 +1111,21 @@ survey_twophase <- S7::new_class(
     # finite, wrong estimate. The constructor runs the same check.
     .validate_probs2(phase2_vars$probs, subset_var, self@data)
 
-    # ── strata2 and fpc2 (#486, rows TP-6 to TP-8) ───────────────────────────
+    # ── Phase 1 ids and strata (issues #514, #516, rows CR-1 and CR-2) ───────
+    # as_survey() checked them when phase 1 was built; this check covers a
+    # write to @data after construction.
+    .validate_ids_strata_not_na(
+      self@variables$phase1$ids,
+      self@variables$phase1$strata,
+      self@data,
+      call = NULL
+    )
+
+    # ── ids2, strata2 and fpc2 (rows TP-6 to TP-8, CR-6 to CR-10) ────────────
+    # Warning 26 (surveycore_warning_phase2_all_na) was retired here: this
+    # check and .validate_probs2() refuse an NA in every phase 2 column on a
+    # phase 2 row, so no column can be all NA there.
     .validate_phase2_fpc_strata(phase2_vars, subset_var, self@data, call = NULL)
-
-    # ── Warning 26: phase 2 design var all-NA within phase 2 subset ──────────
-    if (
-      !is.null(subset_var) &&
-        subset_var %in% names(self@data) &&
-        !is.null(phase2_vars)
-    ) {
-      subset_col <- self@data[[subset_var]]
-      phase2_rows <- which(!is.na(subset_col) & subset_col)
-
-      if (length(phase2_rows) > 0L) {
-        non_null_p2 <- phase2_vars[!vapply(phase2_vars, is.null, logical(1L))]
-        phase2_cols <- unlist(non_null_p2, use.names = FALSE)
-        for (v in phase2_cols) {
-          if (v %in% names(self@data)) {
-            col_p2 <- self@data[[v]][phase2_rows]
-            if (length(col_p2) > 0L && all(is.na(col_p2))) {
-              cli::cli_warn(
-                c(
-                  "!" = paste0(
-                    "Phase 2 design variable {.field {v}} is all NA ",
-                    "within the Phase 2 subset. Check rows where ",
-                    "{.field {subset_var}} is TRUE."
-                  )
-                ),
-                class = "surveycore_warning_phase2_all_na"
-              )
-            }
-          }
-        }
-      }
-    }
 
     NULL
   }

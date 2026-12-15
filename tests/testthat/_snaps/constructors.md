@@ -595,6 +595,56 @@
       i A column holds population sizes or fractions, not both.
       v Use population sizes in every phase 2 row, or sampling fractions in every phase 2 row.
 
+# as_survey_twophase() refuses NA ids2 in phase 2 [row CR-6]
+
+    Code
+      as_survey_twophase(phase1, ids2 = psu, subset = subset, method = "full")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `ids2` column psu has 1 `NA` value in phase 2 rows.
+      i Every phase 2 row needs a phase 2 cluster.
+      v Remove or replace the phase 2 rows where psu is `NA`.
+
+# as_survey_twophase() refuses an empty strata2 stratum [row CR-7]
+
+    Code
+      as_survey_twophase(phase1, strata2 = s2, subset = subset, method = "full")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `strata2` column s2 has 1 stratum with no phase 2 row: "zz".
+      i Each phase 2 stratum needs a phase 2 row to represent its phase 1 rows.
+      v Merge each empty stratum into one that holds phase 2 rows.
+
+# as_survey_twophase() refuses a zero fpc2 in phase 2 [row CR-8]
+
+    Code
+      as_survey_twophase(phase1, strata2 = s2, fpc2 = N2, subset = subset, method = "full")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `fpc2` column N2 has 1 non-positive value in phase 2 rows.
+      i `fpc2` must be population sizes (> 1) or sampling fractions (0 < f ≤ 1).
+      v Remove or replace the phase 2 rows where N2 is 0 or negative.
+
+# as_survey_twophase() refuses fpc2 below the count [row CR-9]
+
+    Code
+      as_survey_twophase(phase1, strata2 = s2, fpc2 = N2, subset = subset, method = "full")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `fpc2` column N2 is below the phase 2 unit count of its stratum in 23 phase 2 rows.
+      i A population size must be at least the number of phase 2 units sampled from it.
+      v Give each stratum's population size in N2.
+
+# as_survey_twophase() refuses a character fpc2 [row CR-10]
+
+    Code
+      as_survey_twophase(phase1, strata2 = s2, fpc2 = N2, subset = subset, method = "full")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `fpc2` column N2 must be numeric.
+      i Got <character>.
+      v Convert N2 to a numeric column.
+
 # as_survey_twophase() refuses a multi-stage ids2
 
     Code

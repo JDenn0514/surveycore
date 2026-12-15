@@ -4327,8 +4327,9 @@ test_that("as_survey_twophase() full-no-fpc warning fires at construction, not o
   expect_no_warning(get_means(d2, y1))
 })
 
-# Warning 26: phase-2 design column all NA within the phase-2 subset
-test_that("as_survey_twophase() warns when a phase-2 design column is all NA in the subset", {
+# Warning 26 (surveycore_warning_phase2_all_na) is retired (issue #516): an
+# all-NA phase 2 design column is now refused, here for ids2 [row CR-6].
+test_that("as_survey_twophase() refuses an ids2 that is all NA in the subset", {
   df <- data.frame(
     wt = rep(1, 10),
     ph2 = c(rep(TRUE, 5), rep(FALSE, 5)),
@@ -4336,13 +4337,11 @@ test_that("as_survey_twophase() warns when a phase-2 design column is all NA in 
     y = 1:10,
     stringsAsFactors = FALSE
   )
-  phase1 <- suppressWarnings(as_survey(df, weights = wt))
-  expect_warning(
-    d2 <- as_survey_twophase(phase1, ids2 = ph2_id, subset = ph2),
-    class = "surveycore_warning_phase2_all_na"
+  phase1 <- as_survey(df, weights = wt)
+  expect_error(
+    as_survey_twophase(phase1, ids2 = ph2_id, subset = ph2),
+    class = "surveycore_error_ids_na"
   )
-  expect_true(S7::S7_inherits(d2, survey_twophase))
-  expect_identical(d2@variables$phase2$ids, "ph2_id")
 })
 
 
@@ -4840,6 +4839,215 @@ test_that("as_survey_twophase() does not check fpc2 in phase 1-only rows", {
     )
     expect_identical(d2@variables$phase2$fpc, "N2")
   }
+})
+
+# Issues #516, #520, #521 and #522 (rows CR-6 to CR-10): the two-phase inputs
+# of the constructor refusal sweep. Each block names its row in
+# plans/survey-parity/constructor-refusals.md and survey's message.
+# phase2_cols_phase1() leaves the `psu` column out of phase 1, so it can serve
+# as ids2.
+
+test_that("as_survey_twophase() refuses NA ids2 in phase 2 [row CR-6]", {
+  # Sweep row W19. survey: "missing values in `id'".
+  phase1 <- phase2_cols_phase1("psu", NA)
+  expect_error(
+    as_survey_twophase(phase1, ids2 = psu, subset = subset, method = "full"),
+    class = "surveycore_error_ids_na"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(phase1, ids2 = psu, subset = subset, method = "full")
+  )
+})
+
+test_that("as_survey_twophase() does not check ids2 in phase 1-only rows", {
+  phase1 <- phase2_cols_phase1("psu", NA, in_phase2 = FALSE)
+  d2 <- as_survey_twophase(
+    phase1,
+    ids2 = psu,
+    subset = subset,
+    method = "approx"
+  )
+  expect_identical(d2@variables$phase2$ids, "psu")
+})
+
+test_that("as_survey_twophase() refuses an empty strata2 stratum [row CR-7]", {
+  # Sweep row W06. survey: "Some phase-2 strata have zero sampling fraction".
+  phase1 <- phase2_cols_phase1("s2", "zz", in_phase2 = FALSE)
+  expect_error(
+    as_survey_twophase(phase1, strata2 = s2, subset = subset, method = "full"),
+    class = "surveycore_error_phase2_stratum_empty"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(phase1, strata2 = s2, subset = subset, method = "full")
+  )
+})
+
+test_that("as_survey_twophase() refuses an empty strata2 stratum (approx)", {
+  phase1 <- phase2_cols_phase1("s2", "zz", in_phase2 = FALSE)
+  expect_error(
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      subset = subset,
+      method = "approx"
+    ),
+    class = "surveycore_error_phase2_stratum_empty"
+  )
+})
+
+test_that("as_survey_twophase() leaves NA strata2 in phase 1-only rows alone", {
+  # Issue #515 is open on this input: survey refuses it, and this check does
+  # not count NA as a stratum.
+  phase1 <- phase2_cols_phase1("s2", NA, in_phase2 = FALSE)
+  d2 <- as_survey_twophase(
+    phase1,
+    strata2 = s2,
+    subset = subset,
+    method = "approx"
+  )
+  expect_identical(d2@variables$phase2$strata, "s2")
+})
+
+test_that("as_survey_twophase() refuses a zero fpc2 in phase 2 [row CR-8]", {
+  # Sweep row W17. survey: "Must have all fpc>=1 or all fpc<=1".
+  phase1 <- phase2_cols_phase1("N2", 0)
+  expect_error(
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = N2,
+      subset = subset,
+      method = "full"
+    ),
+    class = "surveycore_error_fpc_nonpositive"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = N2,
+      subset = subset,
+      method = "full"
+    )
+  )
+})
+
+test_that("as_survey_twophase() refuses a negative fpc2 [row CR-8]", {
+  # Sweep row W16. survey: "Must have all fpc>=1 or all fpc<=1".
+  phase1 <- phase2_cols_phase1("N2", -10)
+  expect_error(
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = N2,
+      subset = subset,
+      method = "full"
+    ),
+    class = "surveycore_error_fpc_nonpositive"
+  )
+})
+
+test_that("as_survey_twophase() refuses fpc2 below the count [row CR-9]", {
+  # Sweep row W15. survey: "FPC implies >100% sampling in some strata".
+  df <- make_survey_data(
+    n = 100L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "twophase",
+    seed = 41L
+  )
+  df$s2 <- df$strata
+  df$N2 <- as.numeric(stats::ave(df$subset, df$strata, FUN = length))
+  df$N2[df$strata == df$strata[[1L]]] <- 2
+  phase1 <- as_survey(df, weights = wt, strata = strata)
+  expect_error(
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = N2,
+      subset = subset,
+      method = "full"
+    ),
+    class = "surveycore_error_fpc_smaller_than_n"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = N2,
+      subset = subset,
+      method = "full"
+    )
+  )
+})
+
+test_that("as_survey_twophase() counts ids2 clusters, not rows, against fpc2", {
+  df <- make_survey_data(
+    n = 100L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "twophase",
+    seed = 41L
+  )
+  df$s2 <- df$strata
+  # The population size is the stratum's count of phase 2 clusters, which is
+  # below its count of phase 2 rows.
+  n_clusters <- tapply(df$psu[df$subset], df$strata[df$subset], function(p) {
+    length(unique(p))
+  })
+  n_rows <- tapply(df$psu[df$subset], df$strata[df$subset], length)
+  expect_true(all(n_clusters < n_rows))
+  df$N2 <- as.numeric(n_clusters[as.character(df$strata)])
+  phase1 <- as_survey(df, weights = wt, strata = strata)
+  d2 <- as_survey_twophase(
+    phase1,
+    ids2 = psu,
+    strata2 = s2,
+    fpc2 = N2,
+    subset = subset,
+    method = "approx"
+  )
+  expect_identical(d2@variables$phase2$fpc, "N2")
+  expect_error(
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = N2,
+      subset = subset,
+      method = "approx"
+    ),
+    class = "surveycore_error_fpc_smaller_than_n"
+  )
+})
+
+test_that("as_survey_twophase() refuses a character fpc2 [row CR-10]", {
+  # Sweep row W18. survey: "Weights not supplied and can't be computed from
+  # fpc."
+  phase1 <- phase2_cols_phase1("N2", "50")
+  expect_error(
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = N2,
+      subset = subset,
+      method = "full"
+    ),
+    class = "surveycore_error_fpc_not_numeric"
+  )
+  expect_snapshot(
+    error = TRUE,
+    as_survey_twophase(
+      phase1,
+      strata2 = s2,
+      fpc2 = N2,
+      subset = subset,
+      method = "full"
+    )
+  )
 })
 
 
