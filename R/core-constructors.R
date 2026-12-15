@@ -1880,6 +1880,12 @@ as_survey_twophase <- function(
     fpc = fpc2_var
   )
 
+  # ── Errors TP-6 to TP-8: strata2 and fpc2 that survey refuses (#486) ────────
+  # The survey_twophase validator runs the same check. It runs here too, so
+  # the error names as_survey_twophase() and not the validator.
+
+  .validate_phase2_fpc_strata(phase2_vars, subset_var, data)
+
   variables <- list(
     phase1 = phase1@variables,
     phase2 = phase2_vars,

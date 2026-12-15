@@ -38,8 +38,10 @@ effective-N formula. Matched via \code{match.arg()}.}
 dropped. If \code{FALSE}, \code{NA} forms its own group.
 \item an \code{NA} weight in a phase 2 row of a \code{survey_twophase} design.
 That weight is the phase 1 weight divided by the phase 2 inclusion
-probability, and an \code{NA} \code{fpc2} value gives an \code{NA} weight. If
-\code{TRUE}, those rows are dropped. If \code{FALSE}, \code{n_eff} is \code{NA}.
+probability, and an \code{NA} \code{fpc2} value gives an \code{NA} weight.
+\code{\link[=as_survey_twophase]{as_survey_twophase()}} refuses an \code{NA} \code{fpc2} in a phase 2 row, so
+only a design saved by an older version can hold one. If \code{TRUE},
+those rows are dropped. If \code{FALSE}, \code{n_eff} is \code{NA}.
 }
 The other design classes cannot hold an \code{NA} weight: the constructors
 refuse it or drop its rows (see \code{na_weights} in \code{\link[=as_survey]{as_survey()}}). For

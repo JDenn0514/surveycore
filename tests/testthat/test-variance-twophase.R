@@ -1186,17 +1186,15 @@ test_that("approx SE is the same for fpc2 as population sizes or fractions", {
   expect_equal(se_for("frac2"), se_for("N2"), tolerance = 1e-10)
 })
 
-# A row whose strata2 is NA has a Phase 2 sample size of 0, so a probability
-# derived as n / (n / f) would be 0 / 0. The fraction itself is the
-# probability, on every Phase 2 row.
-test_that("fpc2 fractions are the phase 2 probabilities with an NA strata2", {
+# The fraction itself is the probability, on every Phase 2 row. An NA strata2
+# on a Phase 2 row, which gave a Phase 2 sample size of 0 and a probability
+# of 0 / 0, is refused at construction since issue #486.
+test_that("fpc2 fractions are the phase 2 probabilities", {
   df <- full_oracle_data()
   df$frac2 <- as.numeric(stats::ave(df$subset, df$strata, FUN = mean))
-  df$s2 <- df$strata
-  df$s2[which(df$subset)[[1L]]] <- NA
   d <- as_survey_twophase(
     as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE),
-    strata2 = s2,
+    strata2 = strata,
     fpc2 = frac2,
     subset = subset,
     method = "approx"

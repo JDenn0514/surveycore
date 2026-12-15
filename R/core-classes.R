@@ -1101,6 +1101,9 @@ survey_twophase <- S7::new_class(
     # finite, wrong estimate. The constructor runs the same check.
     .validate_probs2(phase2_vars$probs, subset_var, self@data)
 
+    # ── strata2 and fpc2 (#486, rows TP-6 to TP-8) ───────────────────────────
+    .validate_phase2_fpc_strata(phase2_vars, subset_var, self@data, call = NULL)
+
     # ── Warning 26: phase 2 design var all-NA within phase 2 subset ──────────
     if (
       !is.null(subset_var) &&

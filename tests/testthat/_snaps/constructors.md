@@ -565,6 +565,36 @@
       i Phase 2 inclusion probabilities must be numbers.
       v Supply a numeric column of phase 2 inclusion probabilities.
 
+# as_survey_twophase() refuses NA strata2 in phase 2 [row TP-6]
+
+    Code
+      as_survey_twophase(phase1, strata2 = s2, subset = subset, method = "approx")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `strata2` column s2 has 1 `NA` value in phase 2 rows.
+      i Every phase 2 row needs a phase 2 stratum.
+      v Remove or replace the phase 2 rows where s2 is `NA`.
+
+# as_survey_twophase() refuses NA fpc2 in phase 2 [row TP-7]
+
+    Code
+      as_survey_twophase(phase1, strata2 = s2, fpc2 = N2, subset = subset, method = "approx")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `fpc2` column N2 has 1 `NA` value in phase 2 rows.
+      i Every phase 2 row needs a population size or a fraction.
+      v Remove or replace the phase 2 rows where N2 is `NA`.
+
+# as_survey_twophase() refuses mixed-form fpc2 [row TP-8]
+
+    Code
+      as_survey_twophase(phase1, strata2 = s2, fpc2 = N2, subset = subset, method = "approx")
+    Condition
+      Error in `as_survey_twophase()`:
+      x `fpc2` column N2 mixes values above 1 (population sizes) and below 1 (sampling fractions) in phase 2 rows.
+      i A column holds population sizes or fractions, not both.
+      v Use population sizes in every phase 2 row, or sampling fractions in every phase 2 row.
+
 # as_survey_twophase() refuses a multi-stage ids2
 
     Code

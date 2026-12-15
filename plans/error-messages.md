@@ -992,3 +992,19 @@ variance that is zero up to rounding is kept. `{v}` = the negative variance.
 | # | Function | Condition | Level | Error Class | cli Message Template |
 |---|---|---|---|---|---|
 | TP-5 | every analysis function on a `survey_twophase`, via `.twophasevar()` | The two-phase variance of one influence vector is below the rounding tolerance | WARN | `surveycore_warning_twophase_negative_variance` | `"!" = "The two-phase variance estimate is negative ({signif(v, 3)}).", "i" = "The phase 1 and phase 2 design information disagree, for example phase 2 probabilities that do not describe the phase 2 sample.", "i" = "The standard error is set to {.code NA}."` |
+
+### Two-phase strata2 and fpc2 that survey refuses (issue #486, 2026-12-15)
+
+`as_survey_twophase()` (Layer 3) and the `survey_twophase` validator
+(Layer 1) refuse three `strata2` and `fpc2` inputs that `survey::twophase()`
+refuses when it builds the phase 2 design. Both call
+`.validate_phase2_fpc_strata()` in `R/utils.R`. Only phase 2 rows are checked.
+TP-7 and TP-8 reuse the classes of rows 14 and 58; TP-6 adds
+`surveycore_error_strata_na`. `{strata2_var}` and `{fpc2_var}` = the column
+names; `{n_na}` = the count of `NA` in phase 2 rows.
+
+| # | Function | Condition | Level | Error Class | cli Message Template |
+|---|---|---|---|---|---|
+| TP-6 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | A phase 2 row has an `NA` `strata2` | ERROR | `surveycore_error_strata_na` | `"x" = "{.arg strata2} column {.field {strata2_var}} has {n_na} {.code NA} value{?s} in phase 2 rows.", "i" = "Every phase 2 row needs a phase 2 stratum.", "v" = "Remove or replace the phase 2 rows where {.field {strata2_var}} is {.code NA}."` |
+| TP-7 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | A phase 2 row has an `NA` `fpc2` | ERROR | `surveycore_error_fpc_na` | `"x" = "{.arg fpc2} column {.field {fpc2_var}} has {n_na} {.code NA} value{?s} in phase 2 rows.", "i" = "Every phase 2 row needs a population size or a fraction.", "v" = "Remove or replace the phase 2 rows where {.field {fpc2_var}} is {.code NA}."` |
+| TP-8 | `as_survey_twophase()` (Layer 3); S7 validator `survey_twophase` (Layer 1) | The phase 2 rows of `fpc2` hold a value above 1 and a value below 1, as `survey::as.fpc()` refuses | ERROR | `surveycore_error_fpc_ambiguous` | `"x" = "{.arg fpc2} column {.field {fpc2_var}} mixes values above 1 (population sizes) and below 1 (sampling fractions) in phase 2 rows.", "i" = "A column holds population sizes or fractions, not both.", "v" = "Use population sizes in every phase 2 row, or sampling fractions in every phase 2 row."` |
