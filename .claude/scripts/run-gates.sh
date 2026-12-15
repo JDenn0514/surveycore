@@ -197,17 +197,26 @@ CHANGED=$(changed_files)
 # the leader a pass or fail before the push, on the tree after the merge
 # of develop. That is where the one real catch of the old gates came from
 # (PR #401, a test that failed only after the merge).
+#
+# A warning that no expect_warning() catches fails the gate: the suite
+# raises none since #374. stop_on_warning = TRUE makes testthat end the run
+# with "Tests generated warnings."; the gate reads the WARN count from the
+# summary line, which testthat prints first, and the log's "Warnings"
+# section names each block.
 if [ "$RUN_TESTS" = "1" ]; then
   log="$LOGDIR/gate-2-test.log"
-  Rscript -e 'devtools::test(stop_on_failure = FALSE)' > "$log" 2>&1
+  Rscript -e 'devtools::test(stop_on_failure = FALSE, stop_on_warning = TRUE)' > "$log" 2>&1
   summary=$(grep -aoE '\[ FAIL [0-9]+ \| WARN [0-9]+ \| SKIP [0-9]+ \| PASS [0-9]+ \]' "$log" | tail -1)
   nfail=$(printf '%s' "$summary" | sed -E 's/^\[ FAIL ([0-9]+).*/\1/')
+  nwarn=$(printf '%s' "$summary" | sed -E 's/^.*\| WARN ([0-9]+) .*/\1/')
   if [ -z "$summary" ]; then
     fail_gate "devtools::test()" "$log" "no test result line found — the run died"
   elif [ "$nfail" != "0" ]; then
     fail_gate "devtools::test()" "$log" "$summary"
+  elif [ "$nwarn" != "0" ]; then
+    fail_gate "devtools::test()" "$log" "$summary — assert each warning with expect_warning()"
   else
-    pass_gate "devtools::test()" "$summary (CI checks the warning count)"
+    pass_gate "devtools::test()" "$summary"
   fi
 else
   row "| devtools::test() | SKIPPED | no --tests (run it once, on the tree you push) |"

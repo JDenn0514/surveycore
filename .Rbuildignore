@@ -32,4 +32,5 @@
 ^implementation\.md$
 ^tools$
 ^\.lintr$
+^tests/\.lintr$
 ^\.editorconfig$
