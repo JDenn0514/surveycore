@@ -36,8 +36,8 @@ on the z scale. `survey` has no correlation function, so the reference is
   bounds are set to `r`, as they were before. A pair within 1e-12 of
   `|r| = 1` with an SE present counts as the same case: a variable and a
   rescaled copy land a few ulps below 1, and the ratio would otherwise widen
-  the interval to `(-1, 1)`. A missing SE keeps missing bounds, as before. The `@param variance` text
-  states the formula.
+  the interval to `(-1, 1)`. A missing SE keeps missing bounds, as before.
+  The `@param variance` text states the formula.
 - `R/analysis-corr-helpers.R` — the comment that gave the old formula now
   gives the new one.
 - `man/get_corr.Rd` — regenerated from the `@param variance` change.
