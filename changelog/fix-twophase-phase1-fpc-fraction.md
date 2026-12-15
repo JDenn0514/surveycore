@@ -9,7 +9,9 @@
 
 On a two-phase design with `method = "approx"` or `"simple"`, a phase 1 `fpc`
 given as sampling fractions now gives the same SE as the same `fpc` given as
-population sizes, as in `survey`. The phase 1 variance read the column as
+population sizes, and both match `survey`'s population-size form. `survey`'s
+own fraction form matches too where every phase 1 PSU has a phase 2 row; see
+"Where survey differs" below. The phase 1 variance read the column as
 population sizes only, so a fraction became a population smaller than the
 sample. The FPC factor `(N - n) / N` went negative, the phase 1 variance went
 negative, and the SE showed as 0. The phase 1 population size is now the
@@ -35,7 +37,7 @@ so its SE does not move.
 - `refactor(variance)`: `.fpc2_is_fraction()` is renamed
   `.fpc_is_fraction()`, because both phases use it.
 - `docs`: row TP-5 in `plans/error-messages.md`.
-- `test(variance)`: six blocks in `tests/testthat/test-variance-twophase.R`.
+- `test(variance)`: seven blocks in `tests/testthat/test-variance-twophase.R`.
 
 ## Files Modified
 
@@ -66,9 +68,30 @@ SEs only. Point estimates do not move.
    `probs2 = 0.4` in every stratum, the variance of the total is -5214526 on
    both sides; `survey` reports `NaN`.
 
+## Where survey differs
+
+`survey` 4.5's fraction form disagrees with its own population-size form when
+phase 2 leaves out some phase 1 PSUs in a stratum: an unclustered phase 1, or
+`ids2` cluster subsampling. `survey:::twophasevar()` reads the population size
+from the phase 1 design rebuilt on the phase 2 rows, so `as.fpc()` divides the
+phase 2 count by the fraction, while the phase 1 term keeps the phase 1 PSU
+count. surveycore divides the phase 1 PSU count by the fraction, so its two
+forms agree, and it matches `survey`'s population-size form. Mean of `y1`,
+approx, on the fixture above:
+
+| Phase 1 design | surveycore, both forms | survey, sizes | survey, fractions |
+|---|---|---|---|
+| unclustered, fraction 0.6 | 0.68108624 | 0.68108624 | 0.50234299 (phase 1 variance -0.11) |
+| `ids2 = psu`, 3 of 5 PSUs kept | 0.66284715 | 0.66284715 | 0.60193196 |
+
+The negative phase 1 variance on the `survey` side is the issue #484 symptom.
+surveycore keeps its reading by design.
+
 ## Tests
 
-`tests/testthat/test-variance-twophase.R` gains six blocks. Three are oracle
+`tests/testthat/test-variance-twophase.R` gains seven blocks. The seventh
+compares both forms on an unclustered phase 1 with `survey`'s
+population-size form. Three are oracle
 blocks against `survey::twophase()`: the phase 1 `fpc` as population sizes and
 as fractions under `"approx"`, and as fractions under `"simple"`. Each
 compares `get_means()` and `get_totals()` on the whole sample and on a domain
@@ -93,3 +116,20 @@ sits in `.twophasevar()`, so it covers every analysis function and
 `survey_glm()` without an edit to the analysis files. The tolerance is the
 rounding error of a quadratic form in the influence with matrix entries of at
 most 1, so a variance that is zero up to rounding is not turned into `NA`.
+
+## Review
+
+One fresh review pass (opus) checked approx, simple and full, census strata,
+weights derived from the `fpc`, lonely PSU options, a domain, `get_freqs()`,
+`survey_glm()`, `NA` responses outside phase 2, and whether the negative
+variance guard can fire on a true variance of zero or more. It cannot under
+approx and simple, and its tolerance stays above the rounding error under
+full. The review found the `survey` difference above; the seventh test block
+pins it. It also found two older defects that this change does not cause:
+
+- A phase 1 `fpc` on two stages (`as_survey(ids = c(psu, ssu), fpc = c(N1,
+  N2))`) makes the approx variance stop with `subscript out of bounds`:
+  `ph1_data[[ph1_vars$fpc]]` indexes with two names. `survey` gives 0.7999912.
+- A two-stage phase 1 with an `fpc` on stage 1 only gives 0.7320710 against
+  `survey`'s 0.81984161: the approx phase 1 term uses stage 1 only, and
+  `survey` recurses through the stages.

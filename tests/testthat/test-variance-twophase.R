@@ -1248,22 +1248,22 @@ approx_oracle_fpc1 <- function(fpc_col, method = "approx") {
   list(sc = sc, sv = sv)
 }
 
-test_that("approx SE with a phase 1 fpc as population sizes matches survey [oracle]", {
+test_that("approx SE with phase 1 fpc sizes matches survey [oracle]", {
   skip_if_not_installed("survey")
   expect_approx_fpc2_oracle(approx_oracle_fpc1("N1"))
 })
 
-test_that("approx SE with a phase 1 fpc as sampling fractions matches survey [oracle]", {
+test_that("approx SE with phase 1 fpc fractions matches survey [oracle]", {
   skip_if_not_installed("survey")
   expect_approx_fpc2_oracle(approx_oracle_fpc1("frac1"))
 })
 
-test_that("simple SE with a phase 1 fpc as sampling fractions matches survey [oracle]", {
+test_that("simple SE with phase 1 fpc fractions matches survey [oracle]", {
   skip_if_not_installed("survey")
   expect_approx_fpc2_oracle(approx_oracle_fpc1("frac1", method = "simple"))
 })
 
-test_that("approx SE is the same for a phase 1 fpc as population sizes or fractions", {
+test_that("approx SE is the same for phase 1 fpc sizes or fractions", {
   skip_if_not_installed("survey")
   se_for <- function(fpc_col) {
     d <- approx_oracle_fpc1(fpc_col)$sc
@@ -1275,6 +1275,45 @@ test_that("approx SE is the same for a phase 1 fpc as population sizes or fracti
   se_frac <- se_for("frac1")
   expect_true(all(se_frac > 0))
   expect_equal(se_frac, se_for("N1"), tolerance = 1e-10)
+})
+
+# survey 4.5's fraction form diverges where phase 2 leaves out some phase 1
+# PSUs, as on an unclustered phase 1. survey rebuilds its phase 1 design on
+# the phase 2 rows, so as.fpc() divides the phase 2 count by the fraction,
+# while the phase 1 term keeps the phase 1 count. Its two forms then
+# disagree, and its fraction form can give a negative phase 1 variance.
+# surveycore reads both forms as the same population, so the oracle is
+# survey's population-size form.
+test_that("unclustered phase 1 fpc fractions match survey's size form [oracle]", {
+  skip_if_not_installed("survey")
+  df <- full_oracle_data()
+  n_h <- as.numeric(stats::ave(seq_len(nrow(df)), df$strata, FUN = length))
+  df$N1 <- 4 * n_h
+  df$frac1 <- 0.25
+  sv <- survey::twophase(
+    id = list(~1, ~1),
+    strata = list(~strata, ~strata),
+    weights = list(~wt, NULL),
+    fpc = list(~N1, NULL),
+    data = df,
+    subset = ~subset,
+    method = "approx"
+  )
+  for (fpc_col in c("N1", "frac1")) {
+    sc <- as_survey_twophase(
+      as_survey(
+        df,
+        weights = wt,
+        strata = strata,
+        fpc = tidyselect::all_of(fpc_col)
+      ),
+      strata2 = strata,
+      subset = subset,
+      method = "approx"
+    )
+    expect_full_mean_oracle(list(sc = sc, sv = sv))
+    expect_full_total_oracle(list(sc = sc, sv = sv))
+  }
 })
 
 # ---------------------------------------------------------------------------
