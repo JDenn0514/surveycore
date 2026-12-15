@@ -935,6 +935,86 @@ test_that("get_diffs() n counts the phase-2 rows (#459)", {
   expect_identical(sum(as.vector(result$n)), sum(df$subset & !is.na(df$dv)))
 })
 
+# The issue #500 frame: a two-phase design whose phase-2 rows carry the
+# phase 1 weight over the phase 2 probability.
+make_twophase_nw_design <- function(method) {
+  df <- make_survey_data(
+    n = 300L,
+    n_psu = 20L,
+    n_strata = 2L,
+    design = "twophase",
+    seed = 1L
+  )
+  df$group <- factor(df$group)
+  phase1 <- as_survey(
+    df,
+    ids = psu,
+    weights = wt,
+    strata = strata,
+    fpc = fpc,
+    nest = TRUE
+  )
+  list(
+    df = df,
+    design = as_survey_twophase(phase1, subset = subset, method = method)
+  )
+}
+
+test_that("two-phase n_weighted agrees across diffs, means, freqs (#500)", {
+  for (method in c("approx", "simple")) {
+    d <- make_twophase_nw_design(method)$design
+    diffs <- get_diffs(d, y1, group, n_weighted = TRUE, min_cell_n = 0L)
+    means <- get_means(d, y1, group = group, n_weighted = TRUE, min_cell_n = 0L)
+    freqs <- get_freqs(d, group, n_weighted = TRUE, min_cell_n = 0L)
+
+    expect_identical(as.character(diffs$group), c("A", "B", "C"))
+    expect_identical(as.character(means$group), c("A", "B", "C"))
+    expect_identical(as.character(freqs$group), c("A", "B", "C"))
+    expect_equal(
+      as.vector(diffs$n_weighted),
+      as.vector(means$n_weighted),
+      tolerance = 1e-10,
+      label = method
+    )
+    expect_equal(
+      as.vector(diffs$n_weighted),
+      as.vector(freqs$n_weighted),
+      tolerance = 1e-10,
+      label = method
+    )
+    expect_true(all(diffs$n_weighted > diffs$n), label = method)
+  }
+})
+
+test_that("get_diffs() two-phase n_weighted matches svytotal() (#500)", {
+  skip_if_not_installed("survey")
+  fx <- make_twophase_nw_design("approx")
+  result <- get_diffs(
+    fx$design,
+    y1,
+    group,
+    n_weighted = TRUE,
+    min_cell_n = 0L
+  )
+
+  d_sv <- survey::twophase(
+    id = list(~psu, ~1),
+    strata = list(~strata, NULL),
+    fpc = list(~fpc, NULL),
+    weights = list(~wt, NULL),
+    subset = ~subset,
+    data = fx$df,
+    method = "approx"
+  )
+  tot_sv <- stats::coef(survey::svytotal(~group, d_sv))
+
+  expect_equal(
+    as.vector(result$n_weighted),
+    unname(tot_sv[paste0("group", c("A", "B", "C"))]),
+    tolerance = 1e-10
+  )
+})
+
 # ═══════════════════════════════════════════════════════════════════════════
 # 5. EDGE CASES
 # ═══════════════════════════════════════════════════════════════════════════

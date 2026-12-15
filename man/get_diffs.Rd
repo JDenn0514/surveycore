@@ -98,7 +98,9 @@ set, or is \code{"neutral"}, both columns are all \code{FALSE}. Default \code{FA
 
 \item{n_weighted}{Logical. If \code{TRUE}, includes an \code{n_weighted} column
 with sum of weights per treatment level, over the same rows that \code{n}
-counts. Default \code{FALSE}.}
+counts. On a two-phase design the weights are the phase 1 weight over
+the phase 2 probability, as for \code{\link[=get_means]{get_means()}} and \code{\link[=get_freqs]{get_freqs()}}.
+Default \code{FALSE}.}
 
 \item{decimals}{Integer(1) or \code{NULL}. If non-NULL, rounds numeric
 output columns. \code{pct_change} is rounded to \code{decimals + 2}. Default

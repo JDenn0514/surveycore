@@ -644,7 +644,7 @@ test_that(".build_diffs_output() no-group clean path: col_vecs has correct struc
   result <- .make_clean_result(design, fit)
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out <- .build_diffs_output(
     result = result,
@@ -653,7 +653,7 @@ test_that(".build_diffs_output() no-group clean path: col_vecs has correct struc
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = TRUE,
     use_marginaleffects = FALSE,
     pval_adj = NULL,
@@ -700,7 +700,7 @@ test_that(".build_diffs_output() no-group ME path: col_vecs has correct structur
   )
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out <- .build_diffs_output(
     result = result,
@@ -709,7 +709,7 @@ test_that(".build_diffs_output() no-group ME path: col_vecs has correct structur
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = TRUE,
     use_marginaleffects = TRUE,
     pval_adj = NULL,
@@ -744,7 +744,7 @@ test_that(".build_diffs_output() grouped path: groups_df has correct columns and
   )
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out <- suppressWarnings(
     .build_diffs_output(
@@ -754,7 +754,7 @@ test_that(".build_diffs_output() grouped path: groups_df has correct columns and
       group_names = "gender",
       ref_level = "Control",
       used_rows = domain_mask,
-      wt_var = wt_var,
+      wt_all = wt_all,
       show_means = TRUE,
       use_marginaleffects = TRUE,
       pval_adj = NULL,
@@ -795,7 +795,7 @@ test_that(".build_diffs_output() small-cell warning fires for rows with 0 < n < 
   fit <- survey_glm(d_tiny, dv ~ treats)
   result <- .extract_clean_estimates(fit, "treats", 0.95)
   domain_mask <- .apply_domain(d_tiny)
-  wt_var <- d_tiny@variables$weights
+  wt_all <- .get_glm_weights(d_tiny)
 
   # Each of the three levels is under 30 rows (Control 3, A 2, B 1), so
   # each raises its own warning.
@@ -809,7 +809,7 @@ test_that(".build_diffs_output() small-cell warning fires for rows with 0 < n < 
           group_names = character(0),
           ref_level = "Control",
           used_rows = domain_mask,
-          wt_var = wt_var,
+          wt_all = wt_all,
           show_means = TRUE,
           use_marginaleffects = FALSE,
           pval_adj = NULL,
@@ -853,7 +853,7 @@ test_that(".build_diffs_output() no small-cell warning when n == 0", {
   fit <- survey_glm(d_zero, dv ~ treats)
   result <- .extract_clean_estimates(fit, "treats", 0.95)
   domain_mask <- .apply_domain(d_zero)
-  wt_var <- d_zero@variables$weights
+  wt_all <- .get_glm_weights(d_zero)
 
   # B level has n = 0; should not trigger small-cell warning for n == 0
   # (small-cell fires only for 0 < n < min_cell_n)
@@ -874,7 +874,7 @@ test_that(".build_diffs_output() no small-cell warning when n == 0", {
       group_names = character(0),
       ref_level = "Control",
       used_rows = domain_mask,
-      wt_var = wt_var,
+      wt_all = wt_all,
       show_means = TRUE,
       use_marginaleffects = FALSE,
       pval_adj = NULL,
@@ -903,7 +903,7 @@ test_that(".build_diffs_output() p-value adjustment: no-group adjusts globally",
   result <- .make_clean_result(design, fit)
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out_unadj <- .build_diffs_output(
     result = result,
@@ -912,7 +912,7 @@ test_that(".build_diffs_output() p-value adjustment: no-group adjusts globally",
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = TRUE,
     use_marginaleffects = FALSE,
     pval_adj = NULL,
@@ -930,7 +930,7 @@ test_that(".build_diffs_output() p-value adjustment: no-group adjusts globally",
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = TRUE,
     use_marginaleffects = FALSE,
     pval_adj = "BH",
@@ -972,7 +972,7 @@ test_that(".build_diffs_output() p-value adjustment with groups: adjusts within 
   )
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out_adj <- suppressWarnings(
     .build_diffs_output(
@@ -982,7 +982,7 @@ test_that(".build_diffs_output() p-value adjustment with groups: adjusts within 
       group_names = "gender",
       ref_level = "Control",
       used_rows = domain_mask,
-      wt_var = wt_var,
+      wt_all = wt_all,
       show_means = TRUE,
       use_marginaleffects = TRUE,
       pval_adj = "bonferroni",
@@ -1007,7 +1007,7 @@ test_that(".build_diffs_output() pct_change: correct value for each treatment ro
   result <- .make_clean_result(design, fit)
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out <- .build_diffs_output(
     result = result,
@@ -1016,7 +1016,7 @@ test_that(".build_diffs_output() pct_change: correct value for each treatment ro
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = TRUE,
     use_marginaleffects = FALSE,
     pval_adj = NULL,
@@ -1049,7 +1049,7 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE: uses fallba
   result <- .make_clean_result(design, fit)
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out_show <- .build_diffs_output(
     result = result,
@@ -1058,7 +1058,7 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE: uses fallba
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = TRUE,
     use_marginaleffects = FALSE,
     pval_adj = NULL,
@@ -1076,7 +1076,7 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE: uses fallba
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = FALSE,
     use_marginaleffects = FALSE,
     pval_adj = NULL,
@@ -1119,7 +1119,7 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE: correct on 
   )
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out_hide <- .build_diffs_output(
     result = result,
@@ -1128,7 +1128,7 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE: correct on 
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = FALSE,
     use_marginaleffects = TRUE,
     pval_adj = NULL,
@@ -1161,7 +1161,7 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE + grouped ME
   )
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   # This is the regression lock-in test per spec §5.2 and §VI exception:
   # show_means = FALSE + grouped ME + show_pct_change = TRUE
@@ -1174,7 +1174,7 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE + grouped ME
       group_names = "gender",
       ref_level = "Control",
       used_rows = domain_mask,
-      wt_var = wt_var,
+      wt_all = wt_all,
       show_means = FALSE,
       use_marginaleffects = TRUE,
       pval_adj = NULL,
@@ -1223,7 +1223,7 @@ test_that(".build_diffs_output() pct_change zero-ref warning fires once per grou
       group_names = character(0),
       ref_level = "Control",
       used_rows = domain_mask_zm,
-      wt_var = d_zm@variables$weights,
+      wt_all = .get_glm_weights(d_zm),
       show_means = TRUE,
       use_marginaleffects = FALSE,
       pval_adj = NULL,
@@ -1243,7 +1243,7 @@ test_that(".build_diffs_output() suppress_mean: mean and pct_change columns abse
   result <- .make_clean_result(design, fit)
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out <- .build_diffs_output(
     result = result,
@@ -1252,7 +1252,7 @@ test_that(".build_diffs_output() suppress_mean: mean and pct_change columns abse
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = TRUE,
     use_marginaleffects = FALSE,
     pval_adj = NULL,
@@ -1273,7 +1273,7 @@ test_that(".build_diffs_output() conditional columns: variance = NULL excludes s
   result <- .make_clean_result(design, fit)
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out <- .build_diffs_output(
     result = result,
@@ -1282,7 +1282,7 @@ test_that(".build_diffs_output() conditional columns: variance = NULL excludes s
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = TRUE,
     use_marginaleffects = FALSE,
     pval_adj = NULL,
@@ -1304,7 +1304,7 @@ test_that(".build_diffs_output() conditional columns: variance = 'se' includes s
   result <- .make_clean_result(design, fit)
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out <- .build_diffs_output(
     result = result,
@@ -1313,7 +1313,7 @@ test_that(".build_diffs_output() conditional columns: variance = 'se' includes s
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = TRUE,
     use_marginaleffects = FALSE,
     pval_adj = NULL,
@@ -1335,7 +1335,7 @@ test_that(".build_diffs_output() conditional columns: n_weighted = TRUE adds n_w
   result <- .make_clean_result(design, fit)
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out_with <- .build_diffs_output(
     result = result,
@@ -1344,7 +1344,7 @@ test_that(".build_diffs_output() conditional columns: n_weighted = TRUE adds n_w
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = TRUE,
     use_marginaleffects = FALSE,
     pval_adj = NULL,
@@ -1362,7 +1362,7 @@ test_that(".build_diffs_output() conditional columns: n_weighted = TRUE adds n_w
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = TRUE,
     use_marginaleffects = FALSE,
     pval_adj = NULL,
@@ -1383,7 +1383,7 @@ test_that(".build_diffs_output() show_means = FALSE excludes reference row", {
   result <- .make_clean_result(design, fit)
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out <- .build_diffs_output(
     result = result,
@@ -1392,7 +1392,7 @@ test_that(".build_diffs_output() show_means = FALSE excludes reference row", {
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = FALSE,
     use_marginaleffects = FALSE,
     pval_adj = NULL,
@@ -1428,7 +1428,7 @@ test_that(".build_diffs_output() ME path with show_means = TRUE and suppress_mea
   )
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out <- .build_diffs_output(
     result = result,
@@ -1437,7 +1437,7 @@ test_that(".build_diffs_output() ME path with show_means = TRUE and suppress_mea
     group_names = character(0),
     ref_level = "Control",
     used_rows = domain_mask,
-    wt_var = wt_var,
+    wt_all = wt_all,
     show_means = TRUE,
     use_marginaleffects = TRUE,
     pval_adj = NULL,
@@ -1473,7 +1473,7 @@ test_that(".build_diffs_output() grouped path with pct_change: group combo loop 
   )
 
   domain_mask <- .apply_domain(design)
-  wt_var <- design@variables$weights
+  wt_all <- .get_glm_weights(design)
 
   out <- suppressWarnings(
     .build_diffs_output(
@@ -1483,7 +1483,7 @@ test_that(".build_diffs_output() grouped path with pct_change: group combo loop 
       group_names = "gender",
       ref_level = "Control",
       used_rows = domain_mask,
-      wt_var = wt_var,
+      wt_all = wt_all,
       show_means = TRUE,
       use_marginaleffects = TRUE,
       pval_adj = NULL,
@@ -1540,7 +1540,7 @@ test_that(".build_diffs_output() grouped path with pct_change: group combo loop 
     group_names = group_names,
     ref_level = "Control",
     used_rows = .apply_domain(design),
-    wt_var = design@variables$weights,
+    wt_all = .get_glm_weights(design),
     show_means = show_means,
     use_marginaleffects = FALSE,
     pval_adj = "bonferroni",
