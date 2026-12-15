@@ -31,6 +31,10 @@ SOPs/
 # Claude Code harness runtime lock (session-local)
 .claude/scheduled_tasks.lock
 
+# Claude Code personal settings (permission mode and allow rules). Shared
+# settings go in .claude/settings.json.
+.claude/settings.local.json
+
 # Local git worktrees
 .worktrees/
 
