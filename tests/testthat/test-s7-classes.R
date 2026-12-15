@@ -972,7 +972,9 @@ test_that("survey_twophase validator: phase2 design col not in data", {
   )
 })
 
-test_that("survey_twophase validator: warning 26 — phase2 col all-NA in ph2", {
+# Warning 26 is retired (issue #516): the validator now refuses the all-NA
+# ids2 it used to warn about [row CR-6].
+test_that("survey_twophase validator rejects an all-NA ids2 [row CR-6]", {
   df <- data.frame(
     wt = rep(1, 10),
     ph2 = c(rep(TRUE, 5), rep(FALSE, 5)),
@@ -980,7 +982,7 @@ test_that("survey_twophase validator: warning 26 — phase2 col all-NA in ph2", 
     y = 1:10,
     stringsAsFactors = FALSE
   )
-  expect_warning(
+  expect_error(
     survey_twophase(
       data = df,
       variables = list(
@@ -995,7 +997,7 @@ test_that("survey_twophase validator: warning 26 — phase2 col all-NA in ph2", 
         method = "full"
       )
     ),
-    class = "surveycore_warning_phase2_all_na"
+    class = "surveycore_error_ids_na"
   )
 })
 
@@ -1327,6 +1329,75 @@ test_that("survey_twophase validator skips phase 1-only strata2 and fpc2", {
     variables = phase2_validator_vars()
   )
   expect_true(S7::S7_inherits(d, survey_twophase))
+})
+
+# Rows CR-6 to CR-10 (issues #516, #520, #521, #522).
+test_that("survey_twophase validator rejects NA ids2 in phase 2 [row CR-6]", {
+  df <- phase2_validator_frame()
+  df$id2 <- c(NA, "u2", "u3", "u4")
+  vars <- phase2_validator_vars()
+  vars$phase2$ids <- "id2"
+  expect_error(
+    survey_twophase(data = df, variables = vars),
+    class = "surveycore_error_ids_na"
+  )
+})
+
+test_that("survey_twophase validator rejects an empty strata2 [row CR-7]", {
+  expect_error(
+    survey_twophase(
+      data = phase2_validator_frame(s2 = c("a", "b", "a", "c")),
+      variables = phase2_validator_vars()
+    ),
+    class = "surveycore_error_phase2_stratum_empty"
+  )
+})
+
+test_that("survey_twophase validator rejects a zero fpc2 [row CR-8]", {
+  expect_error(
+    survey_twophase(
+      data = phase2_validator_frame(f2 = c(0, 0.5, 0.5, 0.5)),
+      variables = phase2_validator_vars()
+    ),
+    class = "surveycore_error_fpc_nonpositive"
+  )
+})
+
+test_that("survey_twophase validator rejects fpc2 below the count [row CR-9]", {
+  # Both phase 2 rows are in stratum "a", so its population must be >= 2.
+  expect_error(
+    survey_twophase(
+      data = phase2_validator_frame(
+        s2 = c("a", "a", "a", "a"),
+        f2 = c(1.5, 1.5, 9, 9)
+      ),
+      variables = phase2_validator_vars()
+    ),
+    class = "surveycore_error_fpc_smaller_than_n"
+  )
+})
+
+test_that("survey_twophase validator rejects a character fpc2 [row CR-10]", {
+  expect_error(
+    survey_twophase(
+      data = phase2_validator_frame(f2 = c("0.5", "0.5", "0.5", "0.5")),
+      variables = phase2_validator_vars()
+    ),
+    class = "surveycore_error_fpc_not_numeric"
+  )
+})
+
+test_that("survey_twophase validator rejects an NA phase 1 strata write", {
+  df <- phase2_validator_frame()
+  df$s1 <- c("x", "x", "y", "y")
+  vars <- phase2_validator_vars()
+  vars$phase1 <- .taylor_vars(weights = "wt", strata = "s1")
+  d <- survey_twophase(data = df, variables = vars)
+  df$s1[[3L]] <- NA
+  expect_error(
+    d@data <- df,
+    class = "surveycore_error_strata_na"
+  )
 })
 
 

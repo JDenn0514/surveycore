@@ -1935,12 +1935,17 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 
 # ── .validate_phase2_fpc_strata() ─────────────────────────────────────────────
 #
-# Refuses the strata2 and fpc2 values that survey::twophase() refuses when it
-# builds the phase 2 design from the phase 2 rows (issue #486): NA in strata2,
-# NA in fpc2, and an fpc2 that mixes sampling fractions (< 1) and population
-# sizes (> 1), as survey::as.fpc() does. Rows outside phase 2 are not checked;
-# survey does not read them there. as_survey_twophase() and the
-# survey_twophase validator both call it.
+# Refuses the ids2, strata2 and fpc2 values that survey::twophase() refuses
+# when it builds the phase 2 design from the phase 2 rows. Issue #486: NA in
+# strata2, NA in fpc2, and an fpc2 that mixes sampling fractions (< 1) and
+# population sizes (> 1), as survey::as.fpc() does. Issue #516: NA in ids2.
+# Issue #520: a strata2 value that phase 1 rows hold and no phase 2 row holds.
+# Issue #521: an fpc2 of zero or below, and an fpc2 population below the
+# stratum's phase 2 unit count. Issue #522: an fpc2 that is not numeric.
+# Otherwise rows outside phase 2 are not checked; survey does not read them
+# there. An NA strata2 on a phase 1-only row is not a stratum here (issue
+# #515 is open on it). as_survey_twophase() and the survey_twophase validator
+# both call it.
 #' @noRd
 .validate_phase2_fpc_strata <- function(
   phase2_vars,
@@ -1953,9 +1958,32 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   }
   in_ph2 <- data[[subset_var]] %in% TRUE
 
+  ids2_var <- phase2_vars$ids
+  if (!is.null(ids2_var) && ids2_var %in% names(data)) {
+    n_na <- sum(is.na(data[[ids2_var]][in_ph2]))
+    if (n_na > 0L) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "{.arg ids2} column {.field {ids2_var}} has {n_na} ",
+            "{.code NA} value{?s} in phase 2 rows."
+          ),
+          "i" = "Every phase 2 row needs a phase 2 cluster.",
+          "v" = paste0(
+            "Remove or replace the phase 2 rows where ",
+            "{.field {ids2_var}} is {.code NA}."
+          )
+        ),
+        class = "surveycore_error_ids_na",
+        call = call
+      )
+    }
+  }
+
   strata2_var <- phase2_vars$strata
   if (!is.null(strata2_var) && strata2_var %in% names(data)) {
-    n_na <- sum(is.na(data[[strata2_var]][in_ph2]))
+    strata2 <- data[[strata2_var]]
+    n_na <- sum(is.na(strata2[in_ph2]))
     if (n_na > 0L) {
       cli::cli_abort(
         c(
@@ -1973,10 +2001,41 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
         call = call
       )
     }
+
+    # survey::twophase(): "Some phase-2 strata have zero sampling fraction".
+    empty <- setdiff(
+      as.character(unique(strata2[!is.na(strata2)])),
+      as.character(unique(strata2[in_ph2]))
+    )
+    if (length(empty) > 0L) {
+      n_empty <- length(empty)
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "{.arg strata2} column {.field {strata2_var}} has {n_empty} ",
+            "strat{?um/a} with no phase 2 row: {.val {utils::head(empty, 5L)}}."
+          ),
+          "i" = paste0(
+            "Each phase 2 stratum needs a phase 2 row to represent its ",
+            "phase 1 rows."
+          ),
+          "v" = "Merge each empty stratum into one that holds phase 2 rows."
+        ),
+        class = "surveycore_error_phase2_stratum_empty",
+        call = call
+      )
+    }
   }
 
   fpc2_var <- phase2_vars$fpc
   if (!is.null(fpc2_var) && fpc2_var %in% names(data)) {
+    .validate_design_col_numeric(
+      fpc2_var,
+      "fpc2",
+      "surveycore_error_fpc_not_numeric",
+      data,
+      call = call
+    )
     fpc2 <- data[[fpc2_var]][in_ph2]
     n_na <- sum(is.na(fpc2))
     if (n_na > 0L) {
@@ -1993,6 +2052,27 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
           )
         ),
         class = "surveycore_error_fpc_na",
+        call = call
+      )
+    }
+    n_bad <- sum(fpc2 <= 0)
+    if (n_bad > 0L) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "{.arg fpc2} column {.field {fpc2_var}} has {n_bad} ",
+            "non-positive value{?s} in phase 2 rows."
+          ),
+          "i" = paste0(
+            "{.arg fpc2} must be population sizes (> 1) or sampling ",
+            "fractions (0 < f \u2264 1)."
+          ),
+          "v" = paste0(
+            "Remove or replace the phase 2 rows where {.field {fpc2_var}} ",
+            "is 0 or negative."
+          )
+        ),
+        class = "surveycore_error_fpc_nonpositive",
         call = call
       )
     }
@@ -2013,6 +2093,43 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
         class = "surveycore_error_fpc_ambiguous",
         call = call
       )
+    }
+
+    # Population sizes: each must be at least the stratum's phase 2 unit
+    # count, the ids2 clusters or the rows. survey::as.fpc(): "FPC implies
+    # >100% sampling in some strata".
+    if (any(fpc2 > 1)) {
+      stratum <- if (is.null(strata2_var)) {
+        rep("1", sum(in_ph2))
+      } else {
+        as.character(data[[strata2_var]][in_ph2])
+      }
+      unit <- if (is.null(ids2_var)) {
+        seq_len(sum(in_ph2))
+      } else {
+        as.character(data[[ids2_var]][in_ph2])
+      }
+      n_units <- tapply(unit, stratum, function(u) length(unique(u)))
+      n_bad <- sum(fpc2 < n_units[stratum])
+      if (n_bad > 0L) {
+        cli::cli_abort(
+          c(
+            "x" = paste0(
+              "{.arg fpc2} column {.field {fpc2_var}} is below the phase 2 ",
+              "unit count of its stratum in {n_bad} phase 2 row{?s}."
+            ),
+            "i" = paste0(
+              "A population size must be at least the number of phase 2 ",
+              "units sampled from it."
+            ),
+            "v" = paste0(
+              "Give each stratum's population size in {.field {fpc2_var}}."
+            )
+          ),
+          class = "surveycore_error_fpc_smaller_than_n",
+          call = call
+        )
+      }
     }
   }
   invisible(TRUE)
