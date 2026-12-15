@@ -409,3 +409,71 @@ test_that("update_design() warns when weight column changes on calibrated design
     suppressMessages(update_design(d, weights = wt2))
   )
 })
+
+# ── Weights derived from fpc (issue #447) ─────────────────────────────────────
+
+.fpc_strata_frame <- function() {
+  set.seed(4473)
+  df <- data.frame(
+    st = rep(c("A", "B"), c(20, 40)),
+    y = stats::rnorm(60, mean = 1000, sd = 100)
+  )
+  df$N <- ifelse(df$st == "A", 200, 1000)
+  df$N2 <- 2 * df$N
+  df
+}
+
+test_that("update_design() rebuilds fpc-derived weights when fpc changes", {
+  skip_if_not_installed("survey")
+  df <- .fpc_strata_frame()
+  expect_warning(
+    d <- as_survey(df, strata = st, fpc = N),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+  expect_warning(
+    u <- suppressMessages(update_design(d, fpc = N2)),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+  expect_equal(u@data[["..surveycore_wt.."]], ifelse(df$st == "A", 20, 50))
+  sv <- survey::svydesign(ids = ~1, strata = ~st, fpc = ~N2, data = df)
+  sc_total <- get_totals(u, y, variance = c("se", "ci"), min_cell_n = 0L)
+  sv_total <- survey::svytotal(~y, sv)
+  expect_equal(sc_total$total, coef(sv_total)[["y"]], tolerance = 1e-10)
+  expect_equal(sc_total$se, as.numeric(survey::SE(sv_total)), tolerance = 1e-8)
+})
+
+test_that("update_design() derives weights when fpc is added to an unweighted design", {
+  df <- .fpc_strata_frame()
+  expect_warning(
+    d <- as_survey(df, strata = st),
+    class = "surveycore_warning_srs_no_weights"
+  )
+  expect_warning(
+    u <- suppressMessages(update_design(d, fpc = N)),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+  expect_equal(u@data[["..surveycore_wt.."]], ifelse(df$st == "A", 10, 25))
+})
+
+test_that("update_design() resets fpc-derived weights to 1 when fpc no longer covers every stage", {
+  df <- .fpc_strata_frame()
+  df$psu <- seq_len(nrow(df))
+  df$ssu <- 1L
+  expect_warning(
+    d <- as_survey(df, strata = st, fpc = N),
+    class = "surveycore_warning_weights_from_fpc"
+  )
+  expect_warning(
+    u <- suppressMessages(update_design(d, ids = c(psu, ssu))),
+    class = "surveycore_warning_srs_no_weights"
+  )
+  expect_equal(u@data[["..surveycore_wt.."]], rep(1, nrow(df)))
+})
+
+test_that("update_design() keeps supplied weights when fpc changes", {
+  df <- .fpc_strata_frame()
+  df$wt <- 7
+  d <- as_survey(df, strata = st, weights = wt, fpc = N)
+  expect_no_warning(u <- suppressMessages(update_design(d, fpc = N2)))
+  expect_equal(u@data$wt, rep(7, nrow(df)))
+})

@@ -31,7 +31,10 @@ for \code{survey_taylor} objects.}
 
 \item{fpc}{<\code{\link[tidyselect:language]{tidy-select}}> New finite population
 correction column (a single column). \code{NULL} (default) means no change.
-Only used for \code{survey_taylor} objects.}
+Only used for \code{survey_taylor} objects. When the design was built with no
+\code{weights} or \code{probs}, a change to \code{ids}, \code{strata} or \code{fpc} rebuilds its
+weights as \code{\link[=as_survey]{as_survey()}} does: from \code{fpc} when \code{fpc} covers every stage,
+and 1 otherwise. A warning says when the weights change.}
 
 \item{repweights}{<\code{\link[tidyselect:language]{tidy-select}}> New replicate
 weight columns (one or more). \code{NULL} (default) means no change. Only

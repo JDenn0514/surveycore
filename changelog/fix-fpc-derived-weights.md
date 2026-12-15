@@ -11,6 +11,24 @@ row weight 1, so every total was a sample total and a stratified or
 multi-stage mean was wrong. `survey::svydesign()` derives the weights from
 `fpc` in this case. `as_survey()` now does the same.
 
+The review pass found three defects, each fixed here with a test:
+
+- An infinite `fpc` with no weights gave infinite weights, and the error
+  named the internal column `..surveycore_wt..`. Weights now come from
+  `fpc` only when every value is finite; otherwise the weight stays 1, as
+  before. `survey` refuses this design.
+- `update_design()` kept the old fpc-derived weights after a change to
+  `fpc`, `ids` or `strata`. It now rebuilds the internal weight column as
+  `as_survey()` would, and warns when the values change. Supplied weights
+  are never touched.
+- The stage-2 fpc checks grouped rows by the raw stage-1 id, not by the
+  stage-1 cluster. With PSU ids reused across strata and `nest = TRUE`, a
+  population smaller than the sample passed the check and, after this
+  change, gave a weight below 1. The checks now group by the same parent
+  cluster the variance uses, and raise `surveycore_error_fpc_smaller_than_n`
+  as `survey` refuses the design. This check was already wrong before
+  #447, but it did not reach the weights.
+
 Decision (approved by the user): derive the weights from `fpc`, as
 `survey::svydesign()` does. Supplied `weights` or `probs` keep their existing
 behaviour. The constructor warns with the new class
@@ -50,16 +68,24 @@ Values before and after, against `survey` 4.5 (issue #447 fixture):
 
 ## Files Modified
 
-- `R/core-constructors.R`: new internal `.weights_from_fpc()`; `as_survey()`
-  derives the weights from `fpc` after the fpc checks and warns; roxygen for
-  `fpc` and the "Simple random sample" section
+- `R/utils.R`: new internal `.fpc_gives_weights()`, `.weights_from_fpc()`
+  and `.warn_weights_from_fpc()`, shared by `as_survey()` and
+  `update_design()`
+- `R/core-constructors.R`: `as_survey()` derives the weights from `fpc`
+  after the fpc checks and warns; the stage-j fpc checks group by the
+  parent cluster; roxygen for `fpc` and the "Simple random sample" section
+- `R/update-design.R`: rebuilds the internal weight column on a change to
+  `ids`, `strata` or `fpc`; roxygen for `fpc`
+- `man/update_design.Rd`: regenerated
+- `tests/testthat/test-update-design.R`: four blocks for the rebuilt
+  weights, one an oracle against `survey::svytotal()`
 - `man/as_survey.Rd`: regenerated
 - `vignettes/creating-survey-objects.Rmd`: §2.3 says the weights come
   from `fpc` when no weights are given
 - `plans/error-messages.md`: row 91b, `surveycore_warning_weights_from_fpc`
-- `tests/testthat/test-constructors.R`: six blocks for the derived weight
+- `tests/testthat/test-constructors.R`: eight blocks for the derived weight
   (population size, fraction, stratified, two-stage, partial stages, and
-  supplied weights or probs)
+  supplied weights or probs, infinite fpc, stage-2 population below n)
 - `tests/testthat/test-variance-taylor.R`: five oracle blocks against
   `survey::svydesign()` with no weights on either side (SRS population and
   fraction fpc, stratified, two-stage, two-stage by group)

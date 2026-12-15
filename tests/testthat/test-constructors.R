@@ -293,6 +293,39 @@ test_that("as_survey() keeps weight 1 when fpc covers fewer stages than ids", {
   expect_equal(d@data[["..surveycore_wt.."]], rep(1, 6))
 })
 
+test_that("as_survey() keeps weight 1 when the fpc is an infinite population", {
+  df <- data.frame(y = c(1, 4, 2, 8), pop = Inf)
+  expect_warning(
+    d <- as_survey(df, fpc = pop),
+    class = "surveycore_warning_srs_no_weights"
+  )
+  expect_equal(d@data[["..surveycore_wt.."]], rep(1, 4))
+})
+
+test_that("as_survey() refuses a stage-2 population smaller than n when PSU ids repeat across strata", {
+  # PSU 1 in stratum B has 3 SSUs sampled out of a population of 2. With
+  # nest = TRUE it is a different PSU from PSU 1 in stratum A, whose
+  # population is 6.
+  df <- data.frame(
+    st = rep(c("A", "B"), each = 6),
+    psu = rep(rep(1:2, each = 3), 2),
+    ssu = rep(1:3, 4),
+    y = c(3, 5, 4, 6, 8, 7, 2, 9, 4, 5, 6, 1),
+    n1 = 4,
+    n2 = rep(c(6, 2), each = 6)
+  )
+  expect_error(
+    as_survey(
+      df,
+      ids = c(psu, ssu),
+      strata = st,
+      fpc = c(n1, n2),
+      nest = TRUE
+    ),
+    class = "surveycore_error_fpc_smaller_than_n"
+  )
+})
+
 test_that("as_survey() keeps supplied weights or probs when fpc is also given", {
   df <- data.frame(y = c(1, 4, 2, 8, 5, 7), wt = 3, p = 1 / 3, pop = 60L)
   expect_no_warning(d_w <- as_survey(df, weights = wt, fpc = pop))
