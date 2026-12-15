@@ -726,7 +726,8 @@ survey_glm_fit <- S7::new_class(
 #' `"response"`, so `residuals(fit)` with no `type` now returns other values.
 #' The Pearson residual is `(y - mu) / sqrt(V(mu))` and does not use the
 #' weights; in 1.2.1 and earlier it was multiplied by the square root of the
-#' normalised weight. The deviance residual uses the normalised weights, as in `survey`.
+#' normalised weight. The deviance residual uses the normalised weights, as
+#' in `survey`.
 #' With `NA` rows in the model, `survey`'s Pearson residual is larger or
 #' smaller by one constant factor, the square root of the ratio of the mean
 #' weight after and before it drops those rows. surveycore does not copy that

@@ -100,7 +100,8 @@ and the default of \code{residuals()} on a \code{survey::svyglm()} fit. The defa
 \code{"response"}, so \code{residuals(fit)} with no \code{type} now returns other values.
 The Pearson residual is \code{(y - mu) / sqrt(V(mu))} and does not use the
 weights; in 1.2.1 and earlier it was multiplied by the square root of the
-normalised weight. The deviance residual uses the normalised weights, as in \code{survey}.
+normalised weight. The deviance residual uses the normalised weights, as
+in \code{survey}.
 With \code{NA} rows in the model, \code{survey}'s Pearson residual is larger or
 smaller by one constant factor, the square root of the ratio of the mean
 weight after and before it drops those rows. surveycore does not copy that
