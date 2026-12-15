@@ -12,7 +12,7 @@ skip_on_cran()
 # raises no no-fpc warning, and survey's stratum count defect (PR #332) cannot
 # reach it.
 
-test_that('full method with no ids2, strata2 or probs2 matches survey [oracle]', {
+test_that("full method with a bare phase 2 matches survey [oracle]", {
   skip_if_not_installed("survey")
   df <- make_survey_data(
     design = "twophase",
