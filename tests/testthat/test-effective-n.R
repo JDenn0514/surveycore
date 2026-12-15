@@ -439,7 +439,9 @@ test_that("get_effective_n() kish counts only rows that have a weight", {
 
 test_that("get_effective_n() kish na.rm drops an NA two-phase weight", {
   # Issue #419. An NA fpc2 in a phase 2 row makes that row's two-phase
-  # weight NA. It is the one NA weight a design can still hold.
+  # weight NA. Since issue #486 the constructor and the validator refuse it,
+  # so only a design saved before #486 holds one; the write below skips the
+  # validator to build that design.
   df <- make_survey_data(
     n = 200L,
     n_strata = 2L,
@@ -448,9 +450,11 @@ test_that("get_effective_n() kish na.rm drops an NA two-phase weight", {
   )
   df$fpc2 <- 1000
   na_row <- which(df$subset)[[1L]]
-  df$fpc2[[na_row]] <- NA
   ph1 <- as_survey(df, ids = psu, weights = wt, strata = strata, fpc = fpc)
   d <- as_survey_twophase(ph1, fpc2 = fpc2, subset = subset, method = "approx")
+  legacy_data <- survey_data(d)
+  legacy_data$fpc2[[na_row]] <- NA
+  S7::prop(d, "data", check = FALSE) <- legacy_data
 
   kept <- df$wt[df$subset & seq_len(nrow(df)) != na_row]
   dropped <- get_effective_n(d, min_cell_n = 0L)

@@ -67,8 +67,10 @@
 #'       dropped. If `FALSE`, `NA` forms its own group.
 #'     \item an `NA` weight in a phase 2 row of a `survey_twophase` design.
 #'       That weight is the phase 1 weight divided by the phase 2 inclusion
-#'       probability, and an `NA` `fpc2` value gives an `NA` weight. If
-#'       `TRUE`, those rows are dropped. If `FALSE`, `n_eff` is `NA`.
+#'       probability, and an `NA` `fpc2` value gives an `NA` weight.
+#'       [as_survey_twophase()] refuses an `NA` `fpc2` in a phase 2 row, so
+#'       only a design saved by an older version can hold one. If `TRUE`,
+#'       those rows are dropped. If `FALSE`, `n_eff` is `NA`.
 #'   }
 #'   The other design classes cannot hold an `NA` weight: the constructors
 #'   refuse it or drop its rows (see `na_weights` in [as_survey()]). For

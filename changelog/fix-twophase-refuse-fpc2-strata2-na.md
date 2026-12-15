@@ -36,6 +36,8 @@ builds.
   `.validate_phase2_fpc_strata()` (`R/utils.R`) before it builds the design.
 - `fix(classes)`: the `survey_twophase` validator calls the same helper.
 - `docs`: rows TP-6 to TP-8 in `plans/error-messages.md`.
+- `docs(analysis)`: the `na.rm` help of `get_effective_n()` says that only
+  a design saved by an older version can hold an `NA` `fpc2`.
 - `test`: seven blocks in `tests/testthat/test-constructors.R` (three with
   snapshots) and five in `tests/testthat/test-s7-classes.R`.
 
@@ -48,6 +50,9 @@ builds.
 - `tests/testthat/test-constructors.R`
 - `tests/testthat/test-s7-classes.R`
 - `tests/testthat/test-variance-twophase.R`
+- `tests/testthat/test-effective-n.R`
+- `R/analysis-effective-n.R`
+- `man/get_effective_n.Rd`
 - `tests/testthat/_snaps/constructors.md`
 - `changelog/fix-twophase-refuse-fpc2-strata2-na.md`
 
@@ -78,6 +83,12 @@ phase 1 `strata` can reuse it.
   are the phase 2 probabilities with an NA strata2" built the design this
   change refuses. It keeps its claim, that the fraction is the phase 2
   probability, on a design with no `NA`.
+- `tests/testthat/test-effective-n.R`: the #419 block that pins `na.rm` on an
+  `NA` two-phase weight built it from an `NA` `fpc2`, now refused. A design
+  saved before this change can still hold one, so the block builds that
+  design: it writes the `NA` with `S7::prop(check = FALSE)`, which skips the
+  validator. `get_effective_n()` refuses an `NA` phase 1 weight, so no other
+  input reaches the branch.
 
 ## Not changed
 
