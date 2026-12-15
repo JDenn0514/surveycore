@@ -46,8 +46,12 @@ survey weights are non-integer by design.}
 \item{na.action}{How to handle \code{NA} values in the model frame.
 Default \code{na.omit} (silently drops rows with any \code{NA} in model
 variables). \code{na.fail} errors with \code{surveycore_error_na_in_data} listing
-the offending columns and NA counts. Note: \code{na.action} applies only to
-model frame variables; survey weights are validated separately.}
+the offending columns and NA counts. \code{na.exclude} fits as \code{na.omit}
+does, and \link[stats:residuals]{residuals()}, \link[stats:fitted]{fitted()}
+and \link[stats:predict]{predict()} with no new data then return \code{NA} at
+the dropped rows, as they do for a \code{stats::glm()} fit. Note: \code{na.action}
+applies only to model frame variables; survey weights are validated
+separately.}
 
 \item{start}{Starting values for the coefficient vector.}
 

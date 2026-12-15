@@ -178,7 +178,9 @@ survey_glm_fit <- S7::new_class(
   }
 
   mm_fit <- stats::model.matrix(fit) # n_fit × p
-  res_fit <- stats::residuals(fit, type = "working") # n_fit
+  # fit$residuals, not residuals(fit): with na.exclude, residuals() pads the
+  # dropped rows back in as NA (#536).
+  res_fit <- fit$residuals # working residuals, n_fit
   # fit$weights = survey_wt * IRLS_wt_final (final IRLS working weights)
   wt_fit <- fit$weights # n_fit
 
@@ -686,8 +688,12 @@ survey_glm_fit <- S7::new_class(
 #' @param na.action How to handle `NA` values in the model frame.
 #'   Default `na.omit` (silently drops rows with any `NA` in model
 #'   variables). `na.fail` errors with `surveycore_error_na_in_data` listing
-#'   the offending columns and NA counts. Note: `na.action` applies only to
-#'   model frame variables; survey weights are validated separately.
+#'   the offending columns and NA counts. `na.exclude` fits as `na.omit`
+#'   does, and [residuals()][stats::residuals], [fitted()][stats::fitted]
+#'   and [predict()][stats::predict] with no new data then return `NA` at
+#'   the dropped rows, as they do for a `stats::glm()` fit. Note: `na.action`
+#'   applies only to model frame variables; survey weights are validated
+#'   separately.
 #' @param start Starting values for the coefficient vector.
 #' @param etastart Starting values for the linear predictor.
 #' @param mustart Starting values for the mean.
@@ -1225,7 +1231,7 @@ survey_glm <- function(
 
   # Perfect separation (binomial)
   if (is_binomial) {
-    fv <- stats::fitted(fit)
+    fv <- fit$fitted.values # unpadded for na.exclude (#536)
     if (any(fv <= .Machine$double.eps | fv >= 1 - .Machine$double.eps)) {
       cli::cli_warn(
         c(
@@ -1305,11 +1311,13 @@ survey_glm <- function(
   # `call` is set after construction: S7 1.0.0 drops it when passed to the
   # constructor (RConsortium/S7#798). See .set_call() in R/utils.R.
   fit_call <- match.call()
+  # The fitted values and working residuals are stored for the rows the fit
+  # used. fitted() and residuals() pad them for na.exclude (#536).
   glm_fit <- survey_glm_fit(
     coefficients = stats::coef(fit),
     vcov = vcov_mat,
-    fitted_values = as.numeric(stats::fitted(fit)),
-    residuals = as.numeric(stats::residuals(fit, type = "working")),
+    fitted_values = as.numeric(fit$fitted.values),
+    residuals = as.numeric(fit$residuals),
     weights = if (!is.null(na_idx)) {
       as.numeric(wt_fit[-na_idx])
     } else {
