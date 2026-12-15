@@ -9,18 +9,23 @@
 #     is bitwise identical, and the SE differs by the scale both
 #     constructors store for the bootstrap (decision D1)
 
-
 # ── Helper: build survey_nonprob with repweights ──────────────────────────────
 
 .make_nonprob_rep <- function(n = 200L, R = 20L, seed = 42L) {
   set.seed(seed)
   df <- make_survey_data(n = n, seed = seed)
   repwt_data <- matrix(
-    pmax(0.1, df$wt * matrix(
-      rexp(nrow(df) * R, rate = 1),
-      nrow = nrow(df), ncol = R
-    )),
-    nrow = nrow(df), ncol = R
+    pmax(
+      0.1,
+      df$wt *
+        matrix(
+          rexp(nrow(df) * R, rate = 1),
+          nrow = nrow(df),
+          ncol = R
+        )
+    ),
+    nrow = nrow(df),
+    ncol = R
   )
   colnames(repwt_data) <- paste0("repwt_", seq_len(R))
   cbind(df, as.data.frame(repwt_data))
@@ -308,11 +313,17 @@ test_that("surveycore_warning_domain_replicates_na fires when >5% replicates are
 
   R <- 20L
   repwt_data <- matrix(
-    pmax(0.1, df$wt * matrix(
-      rexp(nrow(df) * R, rate = 1),
-      nrow = nrow(df), ncol = R
-    )),
-    nrow = nrow(df), ncol = R
+    pmax(
+      0.1,
+      df$wt *
+        matrix(
+          rexp(nrow(df) * R, rate = 1),
+          nrow = nrow(df),
+          ncol = R
+        )
+    ),
+    nrow = nrow(df),
+    ncol = R
   )
   colnames(repwt_data) <- paste0("repwt_", seq_len(R))
   df_rep <- cbind(df, as.data.frame(repwt_data))
@@ -330,8 +341,11 @@ test_that("surveycore_warning_domain_replicates_na fires when >5% replicates are
   )
 
   expect_warning(
-    get_means(d_np, y1, group = grp),
-    class = "surveycore_warning_domain_replicates_na"
+    expect_warning(
+      get_means(d_np, y1, group = grp),
+      class = "surveycore_warning_domain_replicates_na"
+    ),
+    class = "surveycore_warning_small_cell"
   )
 })
 
@@ -339,7 +353,12 @@ test_that(".nonprob_rep_na_warn() returns NULL immediately for non-survey_nonpro
   # The NPS-gating in .nonprob_rep_na_warn() returns NULL for any design that
   # is not a survey_nonprob — preventing surveycore_warning_domain_replicates_na
   # from ever firing for survey_replicate, survey_taylor, or survey_twophase.
-  df <- make_survey_data(n = 100L, design = "replicate", type = "BRR", seed = 7L)
+  df <- make_survey_data(
+    n = 100L,
+    design = "replicate",
+    type = "BRR",
+    seed = 7L
+  )
   d_rep <- as_survey_replicate(
     df,
     weights = wt,
@@ -347,7 +366,13 @@ test_that(".nonprob_rep_na_warn() returns NULL immediately for non-survey_nonpro
     type = "BRR"
   )
   # na_frac = 0.9 would trigger the warning for survey_nonprob, but not here
-  result <- .nonprob_rep_na_warn(d_rep, na_frac = 0.9, na_dropped = 9L, R = 10L, scale = 0.1)
+  result <- .nonprob_rep_na_warn(
+    d_rep,
+    na_frac = 0.9,
+    na_dropped = 9L,
+    R = 10L,
+    scale = 0.1
+  )
   expect_null(result)
 })
 
@@ -363,7 +388,9 @@ test_that(".nonprob_rep_na_warn() returns NULL immediately for non-survey_nonpro
   wt <- runif(n, 0.8, 1.2)
   # delete-one pseudo-weights: replicate r zeros out row r, scales others up
   rep_mat <- matrix(wt * n / (n - 1), nrow = n, ncol = R)
-  for (r in seq_len(R)) rep_mat[r, r] <- 0
+  for (r in seq_len(R)) {
+    rep_mat[r, r] <- 0
+  }
   df <- data.frame(y = y, wt = wt)
   df[paste0("jk", seq_len(R))] <- as.data.frame(rep_mat)
   as_survey_nonprob(
@@ -398,7 +425,9 @@ test_that("get_freqs() on JK1 nonprob with factor column: no error", {
   wt <- runif(n, 0.8, 1.2)
   fac <- factor(sample(c("A", "B", "C"), n, replace = TRUE))
   rep_mat <- matrix(wt * n / (n - 1), nrow = n, ncol = R)
-  for (r in seq_len(R)) rep_mat[r, r] <- 0
+  for (r in seq_len(R)) {
+    rep_mat[r, r] <- 0
+  }
   df <- data.frame(y = y, wt = wt, fac = fac)
   df[paste0("jk", seq_len(R))] <- as.data.frame(rep_mat)
   d <- as_survey_nonprob(
@@ -407,7 +436,10 @@ test_that("get_freqs() on JK1 nonprob with factor column: no error", {
     repweights = tidyselect::starts_with("jk"),
     type = "JK1"
   )
-  result <- get_freqs(d, fac)
+  expect_warning(
+    result <- get_freqs(d, fac),
+    class = "surveycore_warning_small_cell"
+  )
   expect_true(inherits(result, "survey_freqs"))
   expect_gte(nrow(result), 1L)
 })
@@ -424,7 +456,8 @@ test_that("get_means() on JK2 nonprob with explicit rscales: no error", {
   # For JK2 the rep_mat structure is more complex; use generic positive weights
   rep_mat <- matrix(
     pmax(0.01, abs(rnorm(n * R, mean = wt))),
-    nrow = n, ncol = R
+    nrow = n,
+    ncol = R
   )
   df <- data.frame(y = y, wt = wt)
   df[paste0("jk", seq_len(R))] <- as.data.frame(rep_mat)
@@ -452,7 +485,9 @@ test_that("all-NA outcome for JK1 nonprob: no error, mean is NA", {
   y_all_na <- rep(NA_real_, n)
   wt <- runif(n, 0.8, 1.2)
   rep_mat <- matrix(wt * n / (n - 1), nrow = n, ncol = R)
-  for (r in seq_len(R)) rep_mat[r, r] <- 0
+  for (r in seq_len(R)) {
+    rep_mat[r, r] <- 0
+  }
   df <- data.frame(y = y_all_na, wt = wt)
   df[paste0("jk", seq_len(R))] <- as.data.frame(rep_mat)
   d <- as_survey_nonprob(
@@ -473,7 +508,9 @@ test_that("single-level grouping for JK1 nonprob: no error", {
   wt <- runif(n, 0.8, 1.2)
   grp <- rep("one_level", n) # single level group
   rep_mat <- matrix(wt * n / (n - 1), nrow = n, ncol = R)
-  for (r in seq_len(R)) rep_mat[r, r] <- 0
+  for (r in seq_len(R)) {
+    rep_mat[r, r] <- 0
+  }
   df <- data.frame(y = y, wt = wt, grp = grp)
   df[paste0("jk", seq_len(R))] <- as.data.frame(rep_mat)
   d <- as_survey_nonprob(
@@ -482,7 +519,10 @@ test_that("single-level grouping for JK1 nonprob: no error", {
     repweights = tidyselect::starts_with("jk"),
     type = "JK1"
   )
-  result <- get_means(d, y, group = grp)
+  expect_warning(
+    result <- get_means(d, y, group = grp),
+    class = "surveycore_warning_single_level"
+  )
   expect_gte(nrow(result), 1L)
 })
 
@@ -495,9 +535,12 @@ test_that("zero-weight domain for JK1 nonprob: no error", {
   grp <- c(rep("zero_wt", 10L), rep("nonzero_wt", n - 10L))
   rep_mat <- matrix(
     pmax(0, wt * n / (n - 1)),
-    nrow = n, ncol = R
+    nrow = n,
+    ncol = R
   )
-  for (r in seq_len(R)) rep_mat[r, r] <- 0
+  for (r in seq_len(R)) {
+    rep_mat[r, r] <- 0
+  }
   df <- data.frame(y = y, wt = wt, grp = grp)
   df[paste0("jk", seq_len(R))] <- as.data.frame(rep_mat)
   # Need at least one positive weight — use a design without zero-wt rows
@@ -540,7 +583,9 @@ test_that("get_means() SE matches survey::svymean() SE within 1e-8 for JK1", {
 
   # Build R JK1 delete-one pseudo-weights
   rep_mat <- matrix(wt * n / (n - 1), nrow = n, ncol = R)
-  for (r in seq_len(R)) rep_mat[r, r] <- 0
+  for (r in seq_len(R)) {
+    rep_mat[r, r] <- 0
+  }
   df <- data.frame(y = y, wt = wt)
   df[paste0("jk", seq_len(R))] <- as.data.frame(rep_mat)
 
@@ -585,7 +630,9 @@ test_that("get_totals() SE matches survey::svytotal() SE within 1e-8 for JK1", {
   wt <- runif(n, 0.8, 1.2)
 
   rep_mat <- matrix(wt * n / (n - 1), nrow = n, ncol = R)
-  for (r in seq_len(R)) rep_mat[r, r] <- 0
+  for (r in seq_len(R)) {
+    rep_mat[r, r] <- 0
+  }
   df <- data.frame(y = y, wt = wt)
   df[paste0("jk", seq_len(R))] <- as.data.frame(rep_mat)
 

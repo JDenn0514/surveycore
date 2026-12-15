@@ -478,6 +478,25 @@ test_that("get_diffs() with covariates uses marginaleffects path", {
   expect_equal(nrow(result), 3L)
 })
 
+test_that("get_diffs() covariates raise marginaleffects' model-data warning", {
+  # marginaleffects warns once per session, keyed on this option.
+  # setup-marginaleffects.R sets it to FALSE for the run; set it back here.
+  withr::local_options(marginaleffects_modeldata_from_environment = TRUE)
+  d <- .make_diffs_design()
+  # marginaleffects gives the warning no class, so it is matched by message.
+  expect_warning(
+    result <- get_diffs(
+      d,
+      dv,
+      treats,
+      covariates = "age",
+      ref_level = "Control"
+    ),
+    "training data could not be extracted reliably"
+  )
+  expect_identical(meta(result)$estimate_method, "avg_slopes")
+})
+
 test_that("get_diffs() with group produces grouped output", {
   d <- .make_diffs_design()
   result <- suppressWarnings(
@@ -715,7 +734,11 @@ test_that("get_diffs() works with survey_twophase design", {
   )
   df$dv <- rnorm(nrow(df), 50, 10)
 
-  phase1 <- as_survey(df, ids = psu, strata = strata)
+  # The phase-1 design names no weights, so the constructor warns.
+  expect_warning(
+    phase1 <- as_survey(df, ids = psu, strata = strata),
+    class = "surveycore_warning_srs_no_weights"
+  )
   d <- as_survey_twophase(
     phase1,
     subset = subset,
