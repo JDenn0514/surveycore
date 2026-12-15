@@ -196,7 +196,7 @@ test_that("Taylor get_freqs() deff matches survey deff = 'replace' [oracle]", {
   }
 })
 
-test_that("Taylor get_effective_n(method = 'deff') is n over survey's deff [oracle]", {
+test_that("Taylor get_effective_n() deff is n over survey's deff [oracle]", {
   skip_if_not_installed("survey")
   df <- deff_frame()
   sc <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
@@ -226,7 +226,7 @@ test_that("Taylor get_effective_n(method = 'deff') is n over survey's deff [orac
 
 # ── Replicate oracle ──────────────────────────────────────────────────────────
 
-test_that("BRR get_means(), get_totals(), get_freqs() deff match survey [oracle]", {
+test_that("BRR means, totals and freqs deff match survey [oracle]", {
   skip_if_not_installed("survey")
   df <- deff_rep_frame()
   rc <- grep("^repwt_", names(df), value = TRUE)
@@ -312,7 +312,7 @@ test_that("BRR get_means(), get_totals(), get_freqs() deff match survey [oracle]
   expect_equal(e$n_eff, 400 / as.numeric(survey::deff(sv_m)), tolerance = 1e-8)
 })
 
-test_that("BRR get_ratios() deff divides the ratio variance by survey's SRS variance [oracle]", {
+test_that("BRR ratio deff is the ratio variance over SRS variance [oracle]", {
   skip_if_not_installed("survey")
   df <- deff_rep_frame()
   rc <- grep("^repwt_", names(df), value = TRUE)
@@ -378,7 +378,7 @@ test_that("BRR get_ratios() deff keeps its golden values", {
 
 # ── Calibrated oracle ─────────────────────────────────────────────────────────
 
-test_that("calibrated deff matches survey on whole, domain and group [oracle]", {
+test_that("calibrated deff matches survey on whole, domain, group [oracle]", {
   skip_if_not_installed("survey")
   df <- make_calibrated_frame(1L)
   df$y3f <- factor(df$y3)
@@ -475,7 +475,7 @@ test_that("deff on gss_2024, whose weights sum to n, matches survey [oracle]", {
   expect_equal(grp$deff, unname(sv_grp$DEff.age), tolerance = 1e-8)
 })
 
-test_that("deff does not change when every weight is multiplied by a constant", {
+test_that("deff does not change when the weights are scaled", {
   # With no 1 - n/N factor the SRS variance does not depend on the weight
   # scale, so weights that sum to n give the same deff as population weights.
   df <- deff_frame()
@@ -513,9 +513,7 @@ test_that("a one-row group has deff NA next to a finite deff", {
   df <- deff_frame()
   df$g_one <- c("Z", rep("Y", nrow(df) - 1L))
   sc <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
-  res <- suppressWarnings(
-    get_means(sc, y1, group = g_one, variance = "deff")
-  )
+  res <- get_means(sc, y1, group = g_one, variance = "deff", min_cell_n = 1L)
   expect_identical(res$deff[res$g_one == "Z"], NA_real_)
   expect_true(is.finite(res$deff[res$g_one == "Y"]))
 })
@@ -556,7 +554,7 @@ test_that("two-phase full get_means() deff matches survey on pbc [oracle]", {
   expect_equal(res$deff, as.numeric(survey::deff(sv_est)), tolerance = 1e-8)
 })
 
-test_that("two-phase full deff on a domain, a group and NA counts the cell's rows", {
+test_that("two-phase full deff on a domain, group or NA counts cell rows", {
   skip_if_not_installed("survival")
   skip_if_not_installed("survey")
   # survey's svymean.twophase2() takes n as every phase 2 row, also on a

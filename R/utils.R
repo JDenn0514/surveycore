@@ -1863,8 +1863,8 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   if (n < 2L) {
     return(NA_real_)
   }
-  N_hat <- sum(w)
-  ybar <- sum(w * y) / N_hat
-  s2 <- n / (n - 1) * sum(w * (y - ybar)^2) / N_hat
+  w_sum <- sum(w)
+  ybar <- sum(w * y) / w_sum
+  s2 <- n / (n - 1) * sum(w * (y - ybar)^2) / w_sum
   s2 / n
 }
