@@ -1985,7 +1985,7 @@ test_that("ratio and variance with an NA-emptied PSU match survey [oracle]", {
 
 # The group cell keeps its zero-influence form: survey's design with the NA
 # rows dropped, and the domain mean as a whole-design ratio.
-test_that("a group cell with an NA-emptied PSU keeps zero influence elsewhere", {
+test_that("a group cell with an NA-emptied PSU keeps zero influence", {
   skip_if_not_installed("survey")
   df <- na_emptied_data()
   pair <- na_emptied_pair(df)
