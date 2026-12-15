@@ -274,6 +274,63 @@ test_that("get_t_test() works with survey_twophase design", {
   expect_equal(nrow(result), 1L)
 })
 
+test_that("get_t_test() n_a and n_b match svyglm() phase-2 rows (#460)", {
+  skip_if_not_installed("survey")
+  df <- .make_ttest_data(n = 200)
+  df$phase2 <- as.logical(seq_len(nrow(df)) %% 2 == 0)
+  df$outcome[c(2L, 4L, 6L, 9L)] <- NA
+  d1 <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  d2 <- as_survey_twophase(phase1 = d1, subset = phase2, method = "approx")
+  result <- get_t_test(d2, outcome, by = grp2)
+
+  d_sv <- survey::twophase(
+    id = list(~1, ~1),
+    subset = ~phase2,
+    data = df,
+    method = "approx"
+  )
+  fit_sv <- survey::svyglm(outcome ~ grp2, design = d_sv)
+  n_sv <- table(df$grp2[as.integer(rownames(stats::model.frame(fit_sv)))])
+
+  expect_identical(as.vector(result$n_a), as.integer(n_sv[["A"]]))
+  expect_identical(as.vector(result$n_b), as.integer(n_sv[["B"]]))
+  expect_identical(
+    as.vector(result$n_a + result$n_b),
+    sum(df$phase2 & !is.na(df$outcome))
+  )
+})
+
+test_that("get_t_test() small-cell check reads the phase-2 count (#460)", {
+  df <- .make_ttest_data(n = 200)
+  df$phase2 <- as.logical(seq_len(nrow(df)) %% 2 == 0)
+  d1 <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  d2 <- as_survey_twophase(phase1 = d1, subset = phase2, method = "approx")
+  n_ph1 <- table(df$grp2)
+  n_ph2 <- table(df$grp2[df$phase2])
+  threshold <- max(n_ph2) + 1L
+  # Every level clears the threshold in phase 1 and misses it in phase 2.
+  expect_true(min(n_ph1) >= threshold)
+
+  expect_warning(
+    expect_warning(
+      get_t_test(d2, outcome, by = grp2, min_cell_n = threshold),
+      class = "surveycore_warning_small_cell"
+    ),
+    class = "surveycore_warning_small_cell"
+  )
+})
+
+test_that("get_t_test() refuses a by level with no phase-2 rows (#460)", {
+  df <- .make_ttest_data(n = 200)
+  df$phase2 <- as.logical(seq_len(nrow(df)) %% 2 == 0) & df$grp2 == "A"
+  d1 <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  d2 <- as_survey_twophase(phase1 = d1, subset = phase2, method = "approx")
+  expect_error(
+    get_t_test(d2, outcome, by = grp2),
+    class = "surveycore_error_by_one_level"
+  )
+})
+
 test_that("get_t_test() works with survey_nonprob design", {
   df <- .make_ttest_data()
   d_np <- as_survey_nonprob(df, weights = wt)
@@ -768,8 +825,29 @@ test_that("get_pairwise() works with survey_twophase design", {
   df$phase2 <- as.logical(seq_len(nrow(df)) %% 2 == 0)
   d1 <- as_survey(df, ids = psu, weights = wt, strata = strata)
   d2 <- as_survey_twophase(phase1 = d1, subset = phase2, method = "approx")
-  result <- get_pairwise(d2, outcome, by = grp3)
+  # Phase 2 holds half the rows, so some cells sit under 30 (#460).
+  result <- get_pairwise(d2, outcome, by = grp3, min_cell_n = 0L)
   expect_s3_class(result, "survey_pairwise")
+})
+
+test_that("get_pairwise() n_a and n_b count the phase-2 rows (#460)", {
+  df <- .make_ttest_data(n = 200)
+  df$phase2 <- as.logical(seq_len(nrow(df)) %% 2 == 0)
+  df$outcome[c(2L, 8L)] <- NA
+  d1 <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  d2 <- as_survey_twophase(phase1 = d1, subset = phase2, method = "approx")
+  result <- get_pairwise(d2, outcome, by = grp3, min_cell_n = 0L)
+
+  used <- df$phase2 & !is.na(df$outcome)
+  n_used <- function(l) sum(used & df$grp3 == l)
+  expect_identical(
+    as.vector(result$n_a),
+    vapply(result$level_a, n_used, integer(1L), USE.NAMES = FALSE)
+  )
+  expect_identical(
+    as.vector(result$n_b),
+    vapply(result$level_b, n_used, integer(1L), USE.NAMES = FALSE)
+  )
 })
 
 test_that("get_pairwise() works with survey_nonprob design", {

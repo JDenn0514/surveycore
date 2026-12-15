@@ -86,7 +86,8 @@ Columns: group columns (when active), \code{level_a}, \code{level_b},
 \code{estimate}, \code{mean_a}, \code{mean_b}, \code{n_a}, \code{n_b}, \code{se} (optional),
 \code{ci_low} (optional), \code{ci_high} (optional), \code{t_stat}, \code{df},
 \code{p_value} (adjusted), \code{stars}. Use \code{\link[=meta]{meta()}} to access the
-adjustment method and other metadata.
+adjustment method and other metadata. \code{n_a} and \code{n_b} count the rows
+the model uses, as in \code{\link[=get_t_test]{get_t_test()}}.
 }
 \description{
 Runs all k(k-1)/2 pairwise two-sample t-tests for a grouping variable
