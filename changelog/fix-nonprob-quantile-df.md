@@ -57,6 +57,9 @@ same numbers.
 ## Changes
 
 - fix(analysis): nonprob quantile SE and CI use the design df
+- test(analysis): `.degf()` returns a finite df for survey_nonprob
+- test(analysis): bootstrap nonprob tests expect the finite design df
+- test, docs: the GLM df oracle block and the vignette follow the new df
 
 ## Files Modified
 
@@ -70,8 +73,21 @@ same numbers.
 - `tests/testthat/test-analysis-quantiles.R`: four blocks comparing nonprob
   quantiles with the replicate or Taylor design on the same weights (JK1,
   no replicate weights, by group, on a domain), two with golden values
+- `tests/testthat/test-analysis-helpers.R`,
+  `tests/testthat/test-nonprob-bootstrap-variance.R` and
+  `tests/testthat/test-glm-numerical.R`: five blocks asserted the old `Inf`
+  df for nonprob; they now assert n - 1 or the replicate rank - 1, and the
+  `test-glm-numerical.R` block checks it against `survey::degf()`
+- `vignettes/surveycore-vs-survey.Rmd`: the degrees-of-freedom paragraph
+  names `get_quantiles()` beside `survey_glm()`
 
 ## Verification
 
 - The new blocks fail on `develop` (nine failures) and pass with the fix
-- `test-glm.R` and `test-nonprob-warn-once.R` pass unchanged
+- `test-glm.R`, `test-glm-anova-numerical.R` and `test-nonprob-warn-once.R` pass unchanged
+- The review pass reran every nonprob GLM, ANOVA, diffs, t-test, means,
+  totals, freqs and corr result on the parent and this branch: identical.
+  It also compared nonprob quantiles with a domain and `na.rm = TRUE`
+  directly with `svyquantile()` on `subset()` of the equivalent `survey`
+  design: equal SE and CI bounds. It found the five stale test blocks and
+  the vignette sentence, fixed here
