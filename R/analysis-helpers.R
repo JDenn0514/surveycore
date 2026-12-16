@@ -347,43 +347,36 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 #' 3. Stratified, no PSUs: `n_obs - n_strata`.
 #' 4. No structure (SRS): `n - 1`.
 #'
-#' The function reads only three things: the column named by `vars$ids[[1L]]`,
-#' the column named by `vars$strata`, and the flag `vars$nest`. Every other
-#' column of `data` is ignored, so a caller may pass a frame that holds only
-#' those two columns (`.taylor_mean_cell()` does). The rows still count.
+#' The function reads only two columns: the one named by `vars$ids[[1L]]` and
+#' the one named by `vars$strata`. Every other column of `data` is ignored, so
+#' a caller may pass a frame that holds only those two columns
+#' (`.taylor_mean_cell()` does). The rows still count. `vars$nest` does not
+#' change the result, because PSUs are counted within each stratum.
 #'
 #' @param data A data.frame (the survey design's `@data`).
-#' @param vars A named list with `ids`, `strata`, and `nest` keys, taken from
-#'   the design's `@variables`.
+#' @param vars A named list with `ids` and `strata` keys, taken from the
+#'   design's `@variables`.
 #' @return Numeric(1). Degrees of freedom (non-negative integer).
 #' @noRd
 .degf_taylor <- function(data, vars) {
   ids_var <- vars$ids
   strata_var <- vars$strata
-  nest <- isTRUE(vars$nest)
 
   if (!is.null(strata_var) && !is.null(ids_var)) {
-    # Stratified cluster: Σ(n_h - 1) = total_psus - n_strata
-    psu_col <- as.character(data[[ids_var[[1L]]]])
-    strata_col <- as.character(data[[strata_var]])
-    if (nest) {
-      # Make PSU IDs globally unique across strata before counting
-      psu_col <- paste(strata_col, psu_col, sep = ".")
-    }
-    n_psus_per_stratum <- tapply(
-      psu_col,
-      strata_col,
-      function(x) length(unique(x))
+    # Stratified cluster: Σ(n_h - 1) = total_psus - n_strata. A PSU is a
+    # distinct (stratum, PSU id) pair, so `nest` does not change the count:
+    # nesting only makes the ids unique across strata.
+    strata_col <- data[[strata_var]]
+    pairs <- vctrs::new_data_frame(
+      list(s = strata_col, p = data[[ids_var[[1L]]]])
     )
-    sum(n_psus_per_stratum) - length(n_psus_per_stratum)
+    vctrs::vec_unique_count(pairs) - vctrs::vec_unique_count(strata_col)
   } else if (!is.null(ids_var)) {
     # Unstratified cluster: n_psus - 1
-    psu_col <- as.character(data[[ids_var[[1L]]]])
-    length(unique(psu_col)) - 1L
+    vctrs::vec_unique_count(data[[ids_var[[1L]]]]) - 1L
   } else if (!is.null(strata_var)) {
     # Stratified but no PSUs: n_obs - n_strata
-    strata_col <- as.character(data[[strata_var]])
-    nrow(data) - length(unique(strata_col))
+    nrow(data) - vctrs::vec_unique_count(data[[strata_var]])
   } else {
     # No design structure (SRS): n - 1
     nrow(data) - 1L
