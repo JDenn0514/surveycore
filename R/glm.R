@@ -1315,7 +1315,12 @@ survey_glm <- function(
     }
   }
 
-  vcov_mat <- if (quiet) {
+  # get_anova() sets glm_skip_variance for a refit whose variance nothing
+  # reads (.refit_drop_terms() in R/glm-anova.R).
+  n_fit_coef <- length(stats::coef(fit))
+  vcov_mat <- if (isTRUE(.surveycore_session$glm_skip_variance)) {
+    matrix(NA_real_, n_fit_coef, n_fit_coef)
+  } else if (quiet) {
     withCallingHandlers(
       .glm_vcov_dispatch(
         fit,

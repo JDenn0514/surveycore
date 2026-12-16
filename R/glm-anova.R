@@ -47,7 +47,18 @@
 # Drop `drop_terms` from `model@formula` and call `survey_glm()` on the
 # original design. See spec sec. V.3. `call` is the user's get_anova() call:
 # an error from the refit names it, not survey_glm() (#412).
-.refit_drop_terms <- function(model, drop_terms, call) {
+#
+# variance = FALSE skips the design-based variance: the fit's @vcov is NA.
+# Use it only for a fit whose @vcov nothing reads. The LRT reads the
+# reduced fit's rows, weights, family, deviance and inner glm, never its
+# @vcov; .anova_sequential() reads @vcov only from a fit that becomes the
+# next `current`.
+.refit_drop_terms <- function(model, drop_terms, call, variance = TRUE) {
+  if (!variance) {
+    old_skip <- .surveycore_session$glm_skip_variance
+    .surveycore_session$glm_skip_variance <- TRUE
+    on.exit(.surveycore_session$glm_skip_variance <- old_skip, add = TRUE)
+  }
   drop_rhs <- paste(drop_terms, collapse = " - ")
   new_formula <- stats::update.formula(
     model@formula,
@@ -444,16 +455,25 @@
     )
   }
 
+  is_lrt <- identical(method, "LRT")
   current <- model
   rows_rev <- vector("list", nt)
   for (i in seq.int(nt, 1L)) {
     this_term <- tt[[i]]
+    # Each reduced model is fitted once. The LRT tests `current` against
+    # it, and for i > 1 it becomes the next `current`, whose @vcov the next
+    # test reads. The last reduced model (i == 1) only feeds the LRT, which
+    # reads no @vcov from it, so its refit skips the variance.
+    reduced <- if (is_lrt) {
+      .refit_drop_terms(current, this_term, call = call, variance = i > 1L)
+    }
     row <- .reg_term_test(
       current,
       this_term,
       method = method,
       test = test,
       null = null,
+      reduced = reduced,
       tolerance = tolerance,
       call = call
     )
@@ -461,14 +481,14 @@
     row$term <- this_term
     rows_rev[[nt - i + 1L]] <- row
 
-    if (i > 1L && identical(method, "LRT")) {
-      # Drop this term and continue loop with reduced as current
-      current <- .refit_drop_terms(current, this_term, call = call)
-    } else if (i > 1L) {
-      # Wald path: we still need a `current` with one fewer term, but since
-      # Wald tests are computed from @coefficients / @vcov (indexed via
-      # @term_assign), we refit to keep the sequential chain consistent.
-      current <- .refit_drop_terms(current, this_term, call = call)
+    if (i > 1L) {
+      # The Wald test reads @coefficients and @vcov (indexed via
+      # @term_assign), so the chain refits with the variance.
+      current <- if (is_lrt) {
+        reduced
+      } else {
+        .refit_drop_terms(current, this_term, call = call)
+      }
     }
   }
   # Output in formula order (leftmost first).
