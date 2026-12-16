@@ -150,7 +150,7 @@
     Code
       get_covariance(coll, c(focal, y1), .if_missing_var = "error")
     Condition
-      Error in `.dispatch_over_collection()`:
+      Error in `get_covariance()`:
       x Survey "w2" in the collection is missing a required variable.
       i Original error: x Variable "focal" not found in survey data. i Available: "psu", "strata", "fpc", "wt", "y1", "y2", "y3", and "group".
       v Set `.if_missing_var = "skip"` to drop surveys missing the variable.
@@ -165,7 +165,7 @@
     Message
       i Skipped 2 surveys missing the requested variable: "w1" and "w2".
     Condition
-      Error in `.dispatch_over_collection()`:
+      Error in `get_covariance()`:
       x No surveys in the collection contained the requested variable.
 
 # get_covariance() collection: .id collision aborts
@@ -173,7 +173,7 @@
     Code
       get_covariance(coll, c(y1, y2), .id = "covariance")
     Condition
-      Error in `.dispatch_over_collection()`:
+      Error in `get_covariance()`:
       x `.id` value "covariance" conflicts with a column produced by the analysis function.
       v Pass a different `.id`, e.g. `.id = "wave"`.
 

@@ -4,7 +4,7 @@
       as_survey_collection(suppressMessages(suppressWarnings(as_survey(df1, ids = psu,
         weights = wt, strata = strata, fpc = fpc))))
     Condition
-      Error in `.resolve_caller_names()`:
+      Error in `as_survey_collection()`:
       x Argument 1 passed to `as_survey_collection()` is unnamed and is not a bare symbol.
       i Collection elements must be named, or be supplied as bare variable names so they can be auto-named.
       v Name the argument explicitly, e.g. `as_survey_collection(wave1 = as_survey(df, ...))`.
@@ -41,7 +41,7 @@
     Code
       as_survey_collection(a = s$d1, .id = NA_character_)
     Condition
-      Error in `.validate_collection_id()`:
+      Error in `as_survey_collection()`:
       x `.id` must be a single non-empty, non-NA character string.
       i Got <character> of length 1: NA.
 
@@ -50,7 +50,7 @@
     Code
       as_survey_collection(a = s$d1, .if_missing_var = "warn")
     Condition
-      Error in `.validate_collection_if_missing_var()`:
+      Error in `as_survey_collection()`:
       x `.if_missing_var` must be one of "error" or "skip".
       i Got <character> of length 1: "warn".
 

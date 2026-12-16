@@ -20,6 +20,8 @@
 #   d. no @importFrom tag and no globalVariables() call in R/
 #   e. no string class test (inherits(), is()) on a surveycore S7 class
 #   f. no describe() in tests/testthat/
+#   g. no recorded condition in tests/testthat/_snaps/ names an internal
+#      helper as its call
 
 # ---------------------------------------------------------------------------
 # Helpers (used in this file only)
@@ -373,5 +375,41 @@ test_that("tests/testthat/ has no describe() block", {
   .expect_no_violations(
     .violation(calls$where, " describe()"),
     "describe() call(s); use flat test_that() blocks"
+  )
+})
+
+# ---------------------------------------------------------------------------
+# g. recorded conditions name the function the user called
+# ---------------------------------------------------------------------------
+
+# An error a user sees must name the exported function they called, not an
+# internal helper (#501). A helper takes `call = rlang::caller_env()` and
+# passes it to cli_abort(). The snapshots are the record of what a user
+# sees, so a call line such as "Error in `.validate_weights()`:" or
+# "Error in `surveycore:::.helper()`:" fails here. This block reads text,
+# not R code, so it does not use parse().
+test_that("no snapshot names an internal helper as the call", {
+  .skip_without_sources()
+  snaps <- list.files(
+    file.path(.src_root(), "tests", "testthat", "_snaps"),
+    pattern = "\\.md$",
+    recursive = TRUE,
+    full.names = TRUE
+  )
+  expect_gt(length(snaps), 0L)
+
+  pattern <- "(?i)\\b(error|warning|message) in `(surveycore:::)?\\."
+  bad <- unlist(lapply(snaps, function(f) {
+    lines <- readLines(f, warn = FALSE, encoding = "UTF-8")
+    hit <- grep(pattern, lines, perl = TRUE)
+    rel <- sub("^.*_snaps[/\\\\]", "_snaps/", f)
+    .violation(rel, ":", hit, " ", trimws(lines[hit]))
+  }))
+  .expect_no_violations(
+    bad,
+    paste0(
+      "snapshot call line(s) that name an internal helper; give the helper ",
+      "`call = rlang::caller_env()` and pass it to cli_abort()"
+    )
   )
 })

@@ -36,7 +36,11 @@
 #'
 #' @keywords internal
 #' @noRd
-.validate_collection_id <- function(value, arg_name) {
+.validate_collection_id <- function(
+  value,
+  arg_name,
+  call = rlang::caller_env()
+) {
   if (
     !is.character(value) ||
       length(value) != 1L ||
@@ -54,6 +58,7 @@
           "{.val {length(value)}}: {.val {value}}."
         )
       ),
+      call = call,
       class = "surveycore_error_collection_invalid_id"
     )
   }
@@ -82,7 +87,11 @@
 #'
 #' @keywords internal
 #' @noRd
-.validate_collection_if_missing_var <- function(value, arg_name) {
+.validate_collection_if_missing_var <- function(
+  value,
+  arg_name,
+  call = rlang::caller_env()
+) {
   if (
     !is.character(value) ||
       length(value) != 1L ||
@@ -100,6 +109,7 @@
           "{.val {length(value)}}: {.val {value}}."
         )
       ),
+      call = call,
       class = "surveycore_error_collection_invalid_if_missing_var"
     )
   }
@@ -265,7 +275,7 @@
 #'
 #' @keywords internal
 #' @noRd
-.resolve_caller_names <- function(quosures) {
+.resolve_caller_names <- function(quosures, call = rlang::caller_env()) {
   supplied <- names(quosures)
   if (is.null(supplied)) {
     supplied <- rep("", length(quosures))
@@ -295,6 +305,7 @@
             "{.code as_survey_collection(wave1 = as_survey(df, ...))}."
           )
         ),
+        call = call,
         class = "surveycore_error_collection_unnamed_expr"
       )
     }
@@ -765,10 +776,11 @@ set_collection_if_missing_var <- function(x, if_missing_var) {
   # guarantees stored properties are valid, so this only catches
   # invalid call-site values; it would also catch a corrupted
   # collection (defensive but cheap).
-  .validate_collection_id(resolved_id, ".id")
+  .validate_collection_id(resolved_id, ".id", call = user_call)
   .validate_collection_if_missing_var(
     resolved_if_missing_var,
-    ".if_missing_var"
+    ".if_missing_var",
+    call = user_call
   )
 
   # Track whether the resolved id came from the call-site or the stored
@@ -824,6 +836,7 @@ set_collection_if_missing_var <- function(x, if_missing_var) {
                 "surveys missing the variable."
               )
             ),
+            call = user_call,
             class = "surveycore_error_collection_missing_var",
             parent = cnd
           )
@@ -852,6 +865,7 @@ set_collection_if_missing_var <- function(x, if_missing_var) {
       c(
         "x" = "No surveys in the collection contained the requested variable."
       ),
+      call = user_call,
       class = "surveycore_error_collection_all_skipped"
     )
   }
@@ -878,6 +892,7 @@ set_collection_if_missing_var <- function(x, if_missing_var) {
         ),
         "v" = v_bullet
       ),
+      call = user_call,
       class = "surveycore_error_collection_id_collision"
     )
   }
@@ -897,6 +912,7 @@ set_collection_if_missing_var <- function(x, if_missing_var) {
           ),
           "i" = "Original error: {conditionMessage(cnd)}"
         ),
+        call = user_call,
         class = "surveycore_error_collection_bind_type_mismatch",
         parent = cnd
       )
@@ -910,6 +926,7 @@ set_collection_if_missing_var <- function(x, if_missing_var) {
           ),
           "i" = "Original error: {conditionMessage(cnd)}"
         ),
+        call = user_call,
         class = "surveycore_error_collection_bind_type_mismatch",
         parent = cnd
       )
