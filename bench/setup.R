@@ -149,16 +149,16 @@ sv_taylor_big <- function(df) {
 
 # --- Timing helpers ----------------------------------------------------------
 
-# One bench::mark() call; returns a one-row data frame.
-time_it <- function(label, expr, rows, min_time = 0.5, max_iter = 20L) {
+# One bench::mark() call of exactly `n_iter` runs; returns a one-row data
+# frame. Every case runs the same number of times, so a slow case has as many
+# runs behind its median as a fast one.
+time_it <- function(label, expr, rows, n_iter = 25L) {
   expr <- substitute(expr)
   env <- parent.frame()
   gc(verbose = FALSE)
   b <- bench::mark(
     eval(expr, env),
-    min_time = min_time,
-    max_iterations = max_iter,
-    min_iterations = 3L,
+    iterations = n_iter,
     check = FALSE,
     filter_gc = FALSE,
     memory = TRUE

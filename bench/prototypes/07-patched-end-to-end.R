@@ -239,14 +239,12 @@ res <- list()
 for (lonely in c("adjust", "remove")) {
   options(survey.lonely.psu = lonely)
   for (cs in cases) {
-    big_case <- grepl("1e6", cs[[2]])
-    it <- if (big_case) 3L else 15L
     patch(FALSE)
     ref <- eval(cs[[3]])
-    t_before <- time_it("before", eval(cs[[3]]), 0, max_iter = it)
+    t_before <- time_it("before", eval(cs[[3]]), 0)
     patch(TRUE)
     new <- eval(cs[[3]])
-    t_after <- time_it("after", eval(cs[[3]]), 0, max_iter = it)
+    t_after <- time_it("after", eval(cs[[3]]), 0)
     a <- nums(ref)
     b <- nums(new)
     rel <- max(abs(a - b) / pmax(abs(a), 1e-300), na.rm = TRUE)

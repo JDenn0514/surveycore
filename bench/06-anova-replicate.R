@@ -26,24 +26,21 @@ res <- list(
     "80 reps, complete cases",
     nrow(nh_cc),
     survey_glm(r_cc, bpxsy1 ~ ridageyr + race_f + gender_f),
-    svyglm(bpxsy1 ~ ridageyr + race_f + gender_f, design = rs_cc),
-    max_iter = 5L
+    svyglm(bpxsy1 ~ ridageyr + race_f + gender_f, design = rs_cc)
   ),
   pair(
     "get_anova",
     "LRT 80 reps (3 terms)",
     nrow(nh_cc),
     get_anova(fit_sc),
-    anova(fit_sv),
-    max_iter = 5L
+    anova(fit_sv)
   ),
   pair(
     "get_anova",
     "Wald 80 reps (3 terms)",
     nrow(nh_cc),
     get_anova(fit_sc, method = "Wald"),
-    anova(fit_sv, method = "Wald"),
-    max_iter = 5L
+    anova(fit_sv, method = "Wald")
   )
 )
 write_results(do.call(rbind, res), "anova-replicate.csv")
