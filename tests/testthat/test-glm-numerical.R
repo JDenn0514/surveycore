@@ -1834,3 +1834,123 @@ test_that("response residuals match svyglm(), factor response: calibrated", {
   skip_if_not_installed("survey")
   .expect_glm_factor_response(.resid_pair("calibrated"), "calibrated")
 })
+
+# ===========================================================================
+# Replicate refits on a model matrix built once (speed-profile step 3)
+# ===========================================================================
+
+# A BRR pair with a count response, an exposure for an offset and two NA
+# rows in y2, which na.omit drops before the replicate refits.
+.offset_rep_pair <- function() {
+  df <- make_survey_data(design = "replicate", type = "BRR", seed = 548L)
+  withr::with_seed(548L, {
+    df$ex <- stats::runif(nrow(df), 1, 3)
+    df$cnt <- stats::rpois(nrow(df), lambda = df$ex * exp(0.3 * df$y2))
+  })
+  df$y2[c(3L, 9L)] <- NA
+  rc <- grep("^repwt_", names(df), value = TRUE)
+  list(
+    sc = as_survey_replicate(
+      df,
+      weights = wt,
+      repweights = tidyselect::all_of(rc),
+      type = "BRR",
+      mse = FALSE
+    ),
+    sv = survey::svrepdesign(
+      data = df,
+      weights = ~wt,
+      repweights = df[, rc],
+      type = "BRR",
+      mse = FALSE
+    )
+  )
+}
+
+test_that("replicate poisson fit with an offset matches svyglm() SEs", {
+  skip_if_not_installed("survey")
+  pair <- .offset_rep_pair()
+  fml <- cnt ~ y2 + y3 + offset(log(ex))
+  fit_sc <- survey_glm(pair$sc, fml, family = stats::poisson())
+  fit_sv <- survey::svyglm(fml, design = pair$sv, family = stats::poisson())
+  expect_equal(coef(fit_sc), coef(fit_sv), tolerance = 1e-10)
+  expect_equal(
+    unname(sqrt(diag(vcov(fit_sc)))),
+    as.numeric(survey::SE(fit_sv)),
+    tolerance = 1e-8
+  )
+})
+
+test_that("replicate gaussian fit with an offset matches svyglm() SEs", {
+  skip_if_not_installed("survey")
+  pair <- .offset_rep_pair()
+  fml <- y1 ~ y2 + group + offset(2 * ex)
+  fit_sc <- survey_glm(pair$sc, fml)
+  fit_sv <- survey::svyglm(fml, design = pair$sv)
+  expect_equal(coef(fit_sc), coef(fit_sv), tolerance = 1e-10)
+  expect_equal(
+    unname(sqrt(diag(vcov(fit_sc)))),
+    as.numeric(survey::SE(fit_sv)),
+    tolerance = 1e-8
+  )
+})
+
+test_that("replicate fit with negative replicate weights matches svyglm()", {
+  # Some ACS replicate weights are negative. glm.fit() leaves those rows
+  # out of a refit, as svyglm() does; stats::glm() rejected the weights,
+  # and the replicate got zero deviation.
+  skip_if_not_installed("survey")
+  a <- as.data.frame(acs_pums_wy)
+  rc <- paste0("pwgtp", 1:80)
+  a$pwgtp5 <- as.double(a$pwgtp5)
+  a[1:3, "pwgtp5"] <- -20
+  a[4L, "pwgtp9"] <- -5L
+  d_sc <- as_survey_replicate(
+    a,
+    weights = pwgtp,
+    repweights = tidyselect::all_of(rc),
+    type = "successive-difference",
+    mse = TRUE
+  )
+  d_sv <- survey::svrepdesign(
+    data = a,
+    weights = ~pwgtp,
+    repweights = a[, rc],
+    type = "successive-difference",
+    mse = TRUE
+  )
+  fit_sc <- survey_glm(d_sc, agep ~ sex)
+  # svyglm() does not silence the aic() warning of the two replicates that
+  # hold a negative weight.
+  expect_warning(
+    expect_warning(
+      fit_sv <- survey::svyglm(agep ~ sex, design = d_sv),
+      "NaNs produced"
+    ),
+    "NaNs produced"
+  )
+  expect_equal(coef(fit_sc), coef(fit_sv), tolerance = 1e-10)
+  expect_equal(
+    unname(sqrt(diag(vcov(fit_sc)))),
+    as.numeric(survey::SE(fit_sv)),
+    tolerance = 1e-8
+  )
+})
+
+test_that("replicate fit on a 1-d array response matches a vector response", {
+  df <- make_survey_data(design = "replicate", type = "BRR", seed = 553L)
+  rc <- grep("^repwt_", names(df), value = TRUE)
+  df_arr <- df
+  df_arr$y1 <- array(df$y1)
+  build <- function(x) {
+    as_survey_replicate(
+      x,
+      weights = wt,
+      repweights = tidyselect::all_of(rc),
+      type = "BRR"
+    )
+  }
+  fit_vec <- survey_glm(build(df), y1 ~ y2)
+  fit_arr <- survey_glm(build(df_arr), y1 ~ y2)
+  expect_equal(vcov(fit_arr), vcov(fit_vec), tolerance = 1e-8)
+})
