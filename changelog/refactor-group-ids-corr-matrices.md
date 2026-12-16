@@ -71,17 +71,33 @@ character, single-level, haven-labelled, two two-column choices), and both
 are the double column with `NA` and `NaN` under `na.rm = FALSE`, as
 described above.
 
-`bench/01-real-data.R` medians (ms), base `1eadb8a2` against this branch,
-each installed byte-compiled into its own library, run under the job lock:
+Timings: medians in ms, 25 runs per case (`time_it()` after #555). Base
+`1eadb8a2` against this branch, each installed byte-compiled into its own
+library, run under the job lock.
+
+`bench/01-real-data.R`, one run of the whole script on each side:
 
 | function | case | before | after | speed-up |
 | --- | --- | ---: | ---: | ---: |
-| `get_means()` | nhanes by race (6) | 47.8 | 34.2 | 1.40x |
-| `get_means()` | nhanes by race x gender (12) | 90.6 | 45.6 | 1.99x |
-| `get_means()` | nhanes 80 reps by race | 45.1 | 44.4 | 1.02x |
-| `get_freqs()` | nhanes race by gender | 56.0 | 48.5 | 1.15x |
-| `get_corr()` | nhanes 3 vars | 93.5 | 79.5 | 1.18x |
+| `get_means()` | nhanes by race (6) | 42.5 | 34.6 | 1.23x |
+| `get_means()` | nhanes by race x gender (12) | 68.2 | 49.2 | 1.39x |
+| `get_means()` | nhanes 80 reps by race | 39.5 | 34.4 | 1.15x |
+| `get_freqs()` | nhanes race by gender | 43.0 | 53.4 | 0.81x |
+| `get_corr()` | nhanes 3 vars | 73.6 | 68.7 | 1.07x |
 
-The rows that this change does not touch moved by up to 25% in both
-directions between the two runs, so only the race x gender row is clear of
-the noise. The agreement check against `survey` is identical on both.
+In that run, calls this change does not touch moved by up to 20% in both
+directions, so the table is mostly noise. A second script runs only these
+five cases, twice on each side, alternating base and branch. Each pair of
+runs agrees within 2%:
+
+| function | case | before (2 runs) | after (2 runs) | speed-up |
+| --- | --- | ---: | ---: | ---: |
+| `get_means()` | nhanes by race (6) | 33.4, 33.2 | 29.5, 30.6 | 1.11x |
+| `get_means()` | nhanes by race x gender (12) | 57.7, 57.9 | 39.2, 39.5 | 1.47x |
+| `get_means()` | nhanes 80 reps by race | 37.9, 37.7 | 34.4, 35.1 | 1.09x |
+| `get_freqs()` | nhanes race by gender | 37.5, 37.1 | 34.9, 34.5 | 1.08x |
+| `get_corr()` | nhanes 3 vars | 67.0, 68.1 | 64.0, 63.9 | 1.06x |
+
+The gain grows with the number of cells. It is below the plan's estimate
+of 1.5 to 2x except at 12 cells. The agreement check against `survey` in
+`bench/01-real-data.R` is identical on both sides.
