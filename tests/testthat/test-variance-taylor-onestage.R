@@ -364,6 +364,24 @@ test_that(".svy_onestage() gives the loop's result for character strata", {
   expect_identical(res$new, res$old)
 })
 
+test_that(".svy_onestage() uses the loop for doubles that factor() merges", {
+  x <- cbind(c(1, 2, 3, 4, 5, 6))
+  strata <- c(0.3, 0.3, 0.3, 0.1 + 0.2, 0.1 + 0.2, 0.1 + 0.2)
+  clusters <- c(1L, 2L, 3L, 4L, 5L, 6L)
+  n_psu <- c(6, 6, 6, 6, 6, 6)
+  res <- onestage_vs_loop(x, strata, clusters, n_psu, NULL, "remove")
+  expect_identical(res$new, res$old)
+})
+
+test_that(".svy_onestage() uses the loop for a fractional sampsize", {
+  x <- cbind(c(1, 2, 3, 4, 5, 6))
+  strata <- c(1L, 1L, 1L, 2L, 2L, 2L)
+  clusters <- c(1L, 2L, 3L, 4L, 5L, 6L)
+  n_psu <- c(4.5, 4.5, 4.5, 3, 3, 3)
+  res <- onestage_vs_loop(x, strata, clusters, n_psu, NULL, "remove")
+  expect_identical(res$new, res$old)
+})
+
 test_that(".svy_onestage() raises the unknown-option error through the loop", {
   x <- cbind(c(1, 2, 3))
   expect_error(

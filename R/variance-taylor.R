@@ -113,10 +113,11 @@
 # These inputs go to .svy_onestage_loop(), the vendored code kept unchanged:
 #   - a non-finite value in `x` (the loop drops a stratum element by element;
 #     see .taylor_cell_se());
-#   - strata that are not numeric or hold NA;
+#   - strata or nPSU that are not whole numbers or hold NA (factor() merges
+#     near-equal doubles, and the loop pads a fractional count down);
 #   - a lonely.psu value outside the five known ones (the loop errors only
 #     when it reaches a stratum with one PSU);
-#   - NA in nPSU or in the finite population correction, or a correction
+#   - NA in the finite population correction, or a correction
 #     that is not constant within a stratum (the loop pairs per-PSU scales
 #     in first-appearance order with rowsum() totals in sorted order).
 .svy_onestage <- function(
@@ -137,11 +138,10 @@
   x_tot <- colSums(x)
   f <- if (is.null(fpc)) 1 else ifelse(fpc == Inf, 1, (fpc - nPSU) / fpc)
   use_loop <- !all(is.finite(x_tot)) ||
-    !is.numeric(strata) ||
-    anyNA(strata) ||
+    !.onestage_whole(strata) ||
     !(is.character(lonely.psu) && length(lonely.psu) == 1L) ||
     !(lonely.psu %in% c("remove", "adjust", "certainty", "average", "fail")) ||
-    anyNA(nPSU) ||
+    !.onestage_whole(nPSU) ||
     anyNA(f)
   if (use_loop) {
     return(.svy_onestage_loop(
@@ -245,13 +245,17 @@
   v * sum(present) / sum(present & !na_h)
 }
 
+# Is `v` numeric, free of NA, and made of whole numbers?
+.onestage_whole <- function(v) {
+  is.numeric(v) && !anyNA(v) && (is.integer(v) || all(v == trunc(v)))
+}
+
 # Integer bins for .svy_onestage(): `v` itself when its values are positive
 # whole numbers no larger than 2n + 16, else dense codes in factor() order.
 .onestage_bins <- function(v, n) {
-  if (is.numeric(v) && !anyNA(v)) {
+  if (.onestage_whole(v)) {
     r <- range(v)
-    whole <- is.integer(v) || all(v == trunc(v))
-    if (r[[1L]] >= 1 && r[[2L]] <= 2 * n + 16 && whole) {
+    if (r[[1L]] >= 1 && r[[2L]] <= 2 * n + 16) {
       return(as.integer(v))
     }
   }
