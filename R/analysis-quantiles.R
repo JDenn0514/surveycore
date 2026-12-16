@@ -259,6 +259,10 @@ get_quantiles <- function(
 
   small_cell_ns <- integer(0)
 
+  # Work shared by every cell and probability, done once per call: the
+  # cluster matrices (Taylor) and the replicate matrix (replicate).
+  ctx <- .cell_context(design)
+
   for (ci in seq_len(n_combos)) {
     if (length(group_vars) > 0L) {
       combo_row <- group_combos[ci, , drop = FALSE]
@@ -306,7 +310,8 @@ get_quantiles <- function(
           active_domain,
           prob,
           conf_level,
-          degf_w
+          degf_w,
+          ctx
         )
       }
 

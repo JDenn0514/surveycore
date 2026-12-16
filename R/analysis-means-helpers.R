@@ -44,7 +44,9 @@
 # @param design      A survey_taylor object. The SRS path of survey_nonprob
 #                    without repweights goes to .calibrated_mean_cell(), not
 #                    here.
-# @param y_col       Character: name of the numeric variable column.
+# @param y_col       Character: name of the numeric variable column. Names
+#                    the influence column.
+# @param y           Numeric vector (full length): the values of y_col.
 # @param domain      Numeric 0/1 vector (full length): 1 = in domain and
 #                    non-NA.
 # @param mats        The .build_cluster_matrices() list (ctx$mats), or NULL
@@ -58,6 +60,7 @@
 .taylor_mean_cell <- function(
   design,
   y_col,
+  y,
   domain,
   mats = NULL,
   compute_se = TRUE,
@@ -67,7 +70,7 @@
   vars <- design@variables
   n_full <- nrow(data)
   w <- data[[vars$weights]]
-  y_all <- data[[y_col]]
+  y_all <- y
 
   N_d <- sum(w * domain)
   n_d <- as.integer(sum(domain))
@@ -164,7 +167,7 @@
 #
 # @param design   A survey_replicate object, or a survey_nonprob object with
 #                 replicate weights.
-# @param y_col    Character: variable name.
+# @param y        Numeric vector (full length): the variable's values.
 # @param domain   Numeric 0/1 vector (full length).
 # @param rep_mat  The replicate weight matrix (ctx$rep_mat), or NULL to
 #                 convert the replicate columns here.
@@ -172,7 +175,7 @@
 #   .joint_vcov()).
 .replicate_mean_cell <- function(
   design,
-  y_col,
+  y,
   domain,
   rep_mat = NULL,
   call = rlang::caller_env()
@@ -180,7 +183,7 @@
   data <- design@data
   vars <- design@variables
   w <- data[[vars$weights]]
-  y_all <- data[[y_col]]
+  y_all <- y
 
   y_safe <- ifelse(domain > 0, y_all, 0)
 
@@ -263,12 +266,12 @@
 # domain, then calls .twophasevar().
 #
 # @param design  A survey_twophase object.
-# @param y_col   Character: variable name.
+# @param y       Numeric vector (full length): the variable's values.
 # @param domain  Numeric 0/1 vector (full length): 1 = in domain and non-NA.
 # @return Named list: mean, se, se_srs, n, n_weighted.
 .twophase_mean_cell <- function(
   design,
-  y_col,
+  y,
   domain,
   call = rlang::caller_env()
 ) {
@@ -283,7 +286,7 @@
   # Restrict to Phase 2 rows
   dom_ph2 <- domain[subset]
   cal_ph2 <- cal_wt[subset]
-  y_ph2 <- data[[y_col]][subset]
+  y_ph2 <- y[subset]
 
   n_d <- as.integer(sum(dom_ph2))
   N_d <- sum(cal_ph2 * dom_ph2)
@@ -309,7 +312,7 @@
 
   lonely.psu <- getOption("survey.lonely.psu", "remove")
   # NA outcomes leave the design as in survey's na.rm = TRUE (issue #485)
-  dropped <- is.na(data[[y_col]])
+  dropped <- is.na(y)
   v_raw <- .twophasevar(influence, design, lonely.psu, dropped, call = call)
   v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L] else as.numeric(v_raw)
 
@@ -338,10 +341,10 @@
 #              = n/(n-1) * sum(w_i^2 * (y_i - ybar_w)^2) / N_hat^2
 #
 # @param design  A survey_nonprob object.
-# @param y_col   Character: variable name.
+# @param y       Numeric vector (full length): the variable's values.
 # @param domain  Numeric 0/1 vector (full length).
 # @return Named list: mean, se, se_srs, n, n_weighted.
-.calibrated_mean_cell <- function(design, y_col, domain) {
+.calibrated_mean_cell <- function(design, y, domain) {
   data <- design@data
   vars <- design@variables
 
@@ -359,7 +362,7 @@
   }
 
   w_sub <- data[[vars$weights]][idx]
-  y_sub <- data[[y_col]][idx]
+  y_sub <- y[idx]
   N_d <- sum(w_sub)
   ybar <- sum(w_sub * y_sub) / N_d
 
@@ -394,8 +397,8 @@
 #
 # Dispatch to the correct per-cell mean estimator by design class.
 #
-# Two callers: get_means() passes the call context; get_quantiles() passes
-# none of the optional arguments and gets the base behaviour.
+# Two callers: get_means() passes the call context and compute_se = FALSE;
+# get_quantiles() passes the call context and the Woodruff indicator as `y`.
 #
 # @param design      Any survey design object.
 # @param y_col       Character: variable name.
@@ -406,6 +409,10 @@
 #                    call (se = NA_real_).
 # @param rep_mat     Replicate route only (both replicate classes):
 #                    ctx$rep_mat, or NULL to convert in the cell.
+# @param y           Numeric vector (full length): the values to average, or
+#                    NULL to read the y_col column of design@data. A vector
+#                    here costs no write to design@data: each S7 property
+#                    write runs the class validators and copies the data.
 # @return Named list: mean, se, df (calibrated Taylor path only), se_srs, n,
 #   n_weighted.
 .mean_cell <- function(
@@ -415,33 +422,39 @@
   mats = NULL,
   compute_se = TRUE,
   rep_mat = NULL,
+  y = NULL,
   call = rlang::caller_env()
 ) {
+  # An object that is not a design reaches the unsupported-class error below.
+  if (is.null(y) && S7::S7_inherits(design, survey_base)) {
+    y <- design@data[[y_col]]
+  }
   if (S7::S7_inherits(design, survey_taylor)) {
     .taylor_mean_cell(
       design,
       y_col,
+      y,
       domain,
       mats = mats,
       compute_se = compute_se,
       call = call
     )
   } else if (S7::S7_inherits(design, survey_replicate)) {
-    .replicate_mean_cell(design, y_col, domain, rep_mat = rep_mat, call = call)
+    .replicate_mean_cell(design, y, domain, rep_mat = rep_mat, call = call)
   } else if (S7::S7_inherits(design, survey_twophase)) {
-    .twophase_mean_cell(design, y_col, domain, call = call)
+    .twophase_mean_cell(design, y, domain, call = call)
   } else if (S7::S7_inherits(design, survey_nonprob)) {
     if (.nonprob_has_repweights(design)) {
       .replicate_mean_cell(
         design,
-        y_col,
+        y,
         domain,
         rep_mat = rep_mat,
         call = call
       )
     } else {
       .warn_nonprob_srs_fallback()
-      .calibrated_mean_cell(design, y_col, domain)
+      .calibrated_mean_cell(design, y, domain)
     }
   } else {
     cli::cli_abort(

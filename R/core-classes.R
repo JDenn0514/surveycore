@@ -25,6 +25,12 @@
 # error classes and run first. A zero replicate weight is valid (a jackknife
 # replicate sets the dropped PSU's weight to 0).
 #
+# It runs on every analysis call (.check_unsupported_class()), so it first
+# adds up every replicate weight in one pass. NA, NaN, Inf and -Inf each make
+# that sum not finite, and Inf + -Inf gives NaN. A finite sum ends the check.
+# A sum that is not finite runs the count per column, which also covers a
+# sum that overflows to Inf from finite weights.
+#
 # @param data           The design's @data frame.
 # @param repweights_vars Character vector of replicate weight column names,
 #   or NULL.
@@ -43,6 +49,16 @@
     function(v) is.numeric(data[[v]]),
     logical(1L)
   )]
+  # as.double() keeps an integer column from overflowing to NA in sum();
+  # on a double column with no attributes it makes no copy.
+  col_sums <- vapply(
+    rw_vars,
+    function(v) sum(as.double(data[[v]])),
+    numeric(1L)
+  )
+  if (is.finite(sum(col_sums))) {
+    return(invisible(TRUE))
+  }
   n_nonfinite <- vapply(
     rw_vars,
     function(v) sum(!is.finite(data[[v]])),
