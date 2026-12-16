@@ -33,7 +33,8 @@
   influence,
   design,
   lonely_psu = getOption("survey.lonely.psu", "remove"),
-  dropped = NULL
+  dropped = NULL,
+  call = rlang::caller_env()
 ) {
   vars <- design@variables
   method <- vars$method
@@ -55,7 +56,14 @@
       dropped <- rep(FALSE, length(subset))
     }
     .twophase_phase1_var(influence, design, lonely_psu, dropped) +
-      .twophase_phase2_var(influence, design, subset, lonely_psu, dropped)
+      .twophase_phase2_var(
+        influence,
+        design,
+        subset,
+        lonely_psu,
+        dropped,
+        call = call
+      )
   }
 
   .twophase_negative_to_na(v, influence)
@@ -384,7 +392,8 @@
   design,
   subset,
   lonely_psu,
-  dropped = rep(FALSE, length(subset))
+  dropped = rep(FALSE, length(subset)),
+  call = rlang::caller_env()
 ) {
   ph1_vars <- design@variables$phase1
   ph2_vars <- design@variables$phase2
@@ -493,7 +502,8 @@
     clusters2_mat,
     strata2_mat,
     fpcs2,
-    lonely.psu = lonely_psu
+    lonely.psu = lonely_psu,
+    call = call
   )
   v[1L, 1L]
 }
@@ -751,7 +761,15 @@
 # @param na.rm  Logical. If TRUE, exclude rows where x or y is NA.
 # @return Named list: $a, $b, $c, $sigma (3x3), $n, $n_weighted
 #' @noRd
-.vcov_pair_twophase <- function(design, x_col, y_col, domain, na.rm = TRUE) {
+.vcov_pair_twophase <- function(
+  design,
+  x_col,
+  y_col,
+  domain,
+  # nolint next: object_name_linter.
+  na.rm = TRUE,
+  call = rlang::caller_env()
+) {
   data <- design@data
   ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]] # logical, full length
@@ -821,15 +839,33 @@
   lonely.psu <- getOption("survey.lonely.psu", "remove")
 
   # Diagonal variances
-  var_a <- .twophasevar(infl_a, design, lonely.psu, dropped)
-  var_b <- .twophasevar(infl_b, design, lonely.psu, dropped)
-  var_c <- .twophasevar(infl_c, design, lonely.psu, dropped)
+  var_a <- .twophasevar(infl_a, design, lonely.psu, dropped, call = call)
+  var_b <- .twophasevar(infl_b, design, lonely.psu, dropped, call = call)
+  var_c <- .twophasevar(infl_c, design, lonely.psu, dropped, call = call)
 
   # Off-diagonal covariances via polarization identity:
   # Cov(T_a, T_b) = (Var(T_a + T_b) - Var(T_a) - Var(T_b)) / 2
-  var_ab <- .twophasevar(infl_a + infl_b, design, lonely.psu, dropped)
-  var_ac <- .twophasevar(infl_a + infl_c, design, lonely.psu, dropped)
-  var_bc <- .twophasevar(infl_b + infl_c, design, lonely.psu, dropped)
+  var_ab <- .twophasevar(
+    infl_a + infl_b,
+    design,
+    lonely.psu,
+    dropped,
+    call = call
+  )
+  var_ac <- .twophasevar(
+    infl_a + infl_c,
+    design,
+    lonely.psu,
+    dropped,
+    call = call
+  )
+  var_bc <- .twophasevar(
+    infl_b + infl_c,
+    design,
+    lonely.psu,
+    dropped,
+    call = call
+  )
 
   cov_ab <- (var_ab - var_a - var_b) / 2
   cov_ac <- (var_ac - var_a - var_c) / 2

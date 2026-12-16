@@ -123,7 +123,13 @@
 # @return Named list: variance, se, se_srs, n, n_weighted, and infl (an
 #   unnamed numeric vector of length nrow(design@data)) when the cell
 #   reaches the variance step.
-.taylor_variance_cell <- function(design, y_col, domain, mats) {
+.taylor_variance_cell <- function(
+  design,
+  y_col,
+  domain,
+  mats,
+  call = rlang::caller_env()
+) {
   data <- design@data
   vars <- design@variables
   w <- data[[vars$weights]]
@@ -160,7 +166,9 @@
   # Influence function of the weighted mean of the score:
   #   u_i = w_i * a_i * (score_i - v_hat) / W   (out-of-domain rows = 0)
   u <- w * active_num * (score - v_hat) / W
-  u <- .project_finite_influence(matrix(u, ncol = 1L), design)[, 1L]
+  u <- .project_finite_influence(matrix(u, ncol = 1L), design, call = call)[,
+    1L
+  ]
 
   # SRS-equivalent SE for design effect: treat the score as an ordinary
   # variable under SRS sampling of size n_d.
@@ -196,7 +204,13 @@
 # @param domain   Numeric 0/1 vector (full length).
 # @param rep_mat  Numeric matrix of the replicate weights (ctx$rep_mat).
 # @return Named list: variance, se, se_srs, n, n_weighted.
-.replicate_variance_cell <- function(design, y_col, domain, rep_mat) {
+.replicate_variance_cell <- function(
+  design,
+  y_col,
+  domain,
+  rep_mat,
+  call = rlang::caller_env()
+) {
   data <- design@data
   vars <- design@variables
   w <- data[[vars$weights]]
@@ -285,7 +299,8 @@
     scale = vars$scale,
     rscales = if (!is.null(vars$rscales)) vars$rscales else rep(1L, n_rep),
     mse = isTRUE(vars$mse),
-    coef = v_hat
+    coef = v_hat,
+    call = call
   )
 
   se <- sqrt(max(0, v))
@@ -324,7 +339,12 @@
 # @param y_col   Character: variable name.
 # @param domain  Numeric 0/1 vector (full length).
 # @return Named list: variance, se, se_srs, n, n_weighted.
-.twophase_variance_cell <- function(design, y_col, domain) {
+.twophase_variance_cell <- function(
+  design,
+  y_col,
+  domain,
+  call = rlang::caller_env()
+) {
   data <- design@data
   ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]] # logical, full length
@@ -378,7 +398,7 @@
   lonely.psu <- getOption("survey.lonely.psu", "remove")
   # NA outcomes leave the design as in survey's na.rm = TRUE (issue #485)
   dropped <- is.na(data[[y_col]])
-  v_raw <- .twophasevar(influence, design, lonely.psu, dropped)
+  v_raw <- .twophasevar(influence, design, lonely.psu, dropped, call = call)
   v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L] else as.numeric(v_raw)
 
   se <- sqrt(max(0, v_scalar))
@@ -498,16 +518,22 @@
 #                two-phase and nonprob SRS cells take neither.
 # @return Named list: variance, se, se_srs, n, n_weighted, and infl from a
 #   Taylor cell that reaches the variance step.
-.variance_cell <- function(design, y_col, domain, ctx) {
+.variance_cell <- function(
+  design,
+  y_col,
+  domain,
+  ctx,
+  call = rlang::caller_env()
+) {
   if (S7::S7_inherits(design, survey_taylor)) {
-    .taylor_variance_cell(design, y_col, domain, ctx$mats)
+    .taylor_variance_cell(design, y_col, domain, ctx$mats, call = call)
   } else if (S7::S7_inherits(design, survey_replicate)) {
-    .replicate_variance_cell(design, y_col, domain, ctx$rep_mat)
+    .replicate_variance_cell(design, y_col, domain, ctx$rep_mat, call = call)
   } else if (S7::S7_inherits(design, survey_twophase)) {
-    .twophase_variance_cell(design, y_col, domain)
+    .twophase_variance_cell(design, y_col, domain, call = call)
   } else if (S7::S7_inherits(design, survey_nonprob)) {
     if (.nonprob_has_repweights(design)) {
-      .replicate_variance_cell(design, y_col, domain, ctx$rep_mat)
+      .replicate_variance_cell(design, y_col, domain, ctx$rep_mat, call = call)
     } else {
       .warn_nonprob_srs_fallback()
       .nonprob_variance_cell(design, y_col, domain)
@@ -520,6 +546,7 @@
           "in {.fn get_variance}."
         )
       ),
+      call = call,
       class = "surveycore_error_unsupported_class"
     )
   }

@@ -3,7 +3,7 @@
     Code
       get_corr(d, x = c(o1, o2), method = "polychoric")
     Condition
-      Error in `.corr_estimate_thresholds()`:
+      Error in `get_corr()`:
       x Ordinal variable o1 has only 1 observed level in the active domain.
       i Threshold estimation requires at least 2 distinct levels.
       v Filter to a domain with more than one level of o1.
@@ -13,7 +13,7 @@
     Code
       get_corr(d, x = c(x1, cont), method = "polyserial")
     Condition
-      Error in `.corr_canonicalize_polyserial()`:
+      Error in `get_corr()`:
       x Cannot determine whether x1 is ordinal or continuous.
       i Integer vectors with more than 10 distinct values, and logical / character vectors, are ambiguous.
       v Coerce to <ordered> for ordinal or <double> for continuous before calling `get_corr()`.
@@ -23,7 +23,7 @@
     Code
       get_corr(d, x = c(o1, s1), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: s1 (<character>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 
@@ -55,7 +55,7 @@
     Code
       get_corr(d, x = c(o1, o2), method = "polyserial")
     Condition
-      Error in `.corr_canonicalize_polyserial()`:
+      Error in `get_corr()`:
       x `method = "polyserial"` requires exactly one ordinal and one continuous variable per pair.
       i For pair (o1, o2): classified as ("ordered", "ordered").
       v Supply one <factor>/<ordered> variable and one <numeric> variable, or use `method = "polychoric"` / `method = "pearson"`.
@@ -65,7 +65,7 @@
     Code
       get_corr(d, x = c(o1, o2), method = "polychoric")
     Condition
-      Error in `.corr_polychoric_mle()`:
+      Error in `get_corr()`:
       x Pair (o1, o2) has only 3 non-empty cells in the active domain.
       i Polychoric MLE is not identified with fewer than 4 non-empty cells (surveycore guardrail).
       v Collapse levels or choose a different pair.
@@ -75,7 +75,7 @@
     Code
       get_corr(d, x = c(o1, o2), method = "polychoric")
     Condition
-      Error in `.corr_polychoric_mle()`:
+      Error in `get_corr()`:
       x Numerical optimization did not converge for pair (o1, o2).
       i Optimizer message: simulated failure.
       v Inspect the pair for extreme weight skew or sparse cells.
@@ -85,7 +85,7 @@
     Code
       get_corr(d_tp, x = c(o1, o2), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` is not supported for <surveycore::survey_twophase> designs.
       v Use `method = "pearson"`, or call `get_corr()` on a <survey_taylor> or <survey_replicate> design.
 
@@ -94,7 +94,7 @@
     Code
       suppressWarnings(get_corr(d, x = c(o1, o2), method = "polychoric"))
     Condition
-      Error in `.corr_replicate_variance_latent()`:
+      Error in `get_corr()`:
       x 29 of 30 replicate fits failed to converge (96.7%).
       i Threshold for hard failure is "20"% of replicates.
       v Inspect the design's replicate weights or reduce the number of ordinal levels.
@@ -165,7 +165,7 @@
     Code
       get_corr(d, x = c(scale, ord), method = "polyserial")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polyserial"` requires a finite continuous variable.
       i Column scale has 1 non-finite value (Inf) in the active domain.
       v Filter the non-finite rows, or recode them to `NA`.
@@ -175,7 +175,7 @@
     Code
       get_corr(d, x = c(cont, ord), method = "polyserial")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polyserial"` requires a finite continuous variable.
       i Column cont has 1 non-finite value (-Inf) in the active domain.
       v Filter the non-finite rows, or recode them to `NA`.

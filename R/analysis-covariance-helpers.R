@@ -196,7 +196,8 @@
   y_col,
   domain,
   na.rm,
-  mats
+  mats,
+  call = rlang::caller_env()
 ) {
   data <- design@data
   vars <- design@variables
@@ -239,7 +240,9 @@
   # Influence function of the weighted mean of the score:
   #   u_i = w_i * a_i * (score_i - c_hat) / W   (out-of-domain rows = 0)
   u <- w * active_num * (score - c_hat) / W
-  u <- .project_finite_influence(matrix(u, ncol = 1L), design)[, 1L]
+  u <- .project_finite_influence(matrix(u, ncol = 1L), design, call = call)[,
+    1L
+  ]
 
   se_srs <- .se_srs_cov(c_hat, sc$var_x, sc$var_y, n_d)
 
@@ -276,7 +279,8 @@
   y_col,
   domain,
   na.rm,
-  rep_mat
+  rep_mat,
+  call = rlang::caller_env()
 ) {
   data <- design@data
   vars <- design@variables
@@ -374,7 +378,8 @@
     scale = vars$scale,
     rscales = if (!is.null(vars$rscales)) vars$rscales else rep(1L, n_rep),
     mse = isTRUE(vars$mse),
-    coef = c_hat
+    coef = c_hat,
+    call = call
   )
 
   se <- sqrt(max(0, v))
@@ -404,7 +409,15 @@
 # @param domain  Numeric 0/1 vector (full length).
 # @param na.rm   Logical scalar; echoed only.
 # @return Named list: covariance, se, se_srs, var_x, var_y, n, n_weighted.
-.covariance_pair_twophase <- function(design, x_col, y_col, domain, na.rm) {
+.covariance_pair_twophase <- function(
+  design,
+  x_col,
+  y_col,
+  domain,
+  # nolint next: object_name_linter.
+  na.rm,
+  call = rlang::caller_env()
+) {
   data <- design@data
   ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]] # logical, full length
@@ -459,7 +472,7 @@
   lonely.psu <- getOption("survey.lonely.psu", "remove")
   # NA outcomes leave the design as in survey's na.rm = TRUE (issue #485)
   dropped <- is.na(data[[x_col]]) | is.na(data[[y_col]])
-  v_raw <- .twophasevar(influence, design, lonely.psu, dropped)
+  v_raw <- .twophasevar(influence, design, lonely.psu, dropped, call = call)
   v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L] else as.numeric(v_raw)
 
   se <- sqrt(max(0, v_scalar))
@@ -568,9 +581,26 @@
 #                classes). The two-phase and nonprob SRS pairs get neither.
 # @return Named list: covariance, se, se_srs, var_x, var_y, n, n_weighted;
 #   the Taylor pair adds infl when it reaches the variance step.
-.covariance_pair_result <- function(design, x_col, y_col, domain, na.rm, ctx) {
+.covariance_pair_result <- function(
+  design,
+  x_col,
+  y_col,
+  domain,
+  # nolint next: object_name_linter.
+  na.rm,
+  ctx,
+  call = rlang::caller_env()
+) {
   if (S7::S7_inherits(design, survey_taylor)) {
-    .covariance_pair_taylor(design, x_col, y_col, domain, na.rm, ctx$mats)
+    .covariance_pair_taylor(
+      design,
+      x_col,
+      y_col,
+      domain,
+      na.rm,
+      ctx$mats,
+      call = call
+    )
   } else if (S7::S7_inherits(design, survey_replicate)) {
     .covariance_pair_replicate(
       design,
@@ -578,10 +608,11 @@
       y_col,
       domain,
       na.rm,
-      ctx$rep_mat
+      ctx$rep_mat,
+      call = call
     )
   } else if (S7::S7_inherits(design, survey_twophase)) {
-    .covariance_pair_twophase(design, x_col, y_col, domain, na.rm)
+    .covariance_pair_twophase(design, x_col, y_col, domain, na.rm, call = call)
   } else if (S7::S7_inherits(design, survey_nonprob)) {
     if (.nonprob_has_repweights(design)) {
       .covariance_pair_replicate(
@@ -590,7 +621,8 @@
         y_col,
         domain,
         na.rm,
-        ctx$rep_mat
+        ctx$rep_mat,
+        call = call
       )
     } else {
       .warn_nonprob_srs_fallback()
@@ -604,6 +636,7 @@
           "in {.fn get_covariance}."
         )
       ),
+      call = call,
       class = "surveycore_error_unsupported_class"
     )
   }

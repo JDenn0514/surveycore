@@ -105,7 +105,8 @@
   x_col_name,
   y_col_name,
   data,
-  integer_cardinality_cutoff = 10L
+  integer_cardinality_cutoff = 10L,
+  call = rlang::caller_env()
 ) {
   type_x <- .corr_detect_ordinal(
     data[[x_col_name]],
@@ -151,6 +152,7 @@
           "for continuous before calling {.fn get_corr}."
         )
       ),
+      call = call,
       class = "surveycore_error_polyserial_canonicalization_ambiguous"
     )
   }
@@ -173,6 +175,7 @@
           "{.code method = \"polychoric\"} / {.code method = \"pearson\"}."
         )
       ),
+      call = call,
       class = "surveycore_error_polyserial_requires_mixed_types"
     )
   }
@@ -193,6 +196,7 @@
           "{.code method = \"polychoric\"} / {.code method = \"pearson\"}."
         )
       ),
+      call = call,
       class = "surveycore_error_polyserial_requires_mixed_types"
     )
   }
@@ -237,7 +241,8 @@
   ordinal_vec,
   weights,
   active_domain,
-  var_name = "variable"
+  var_name = "variable",
+  call = rlang::caller_env()
 ) {
   # Effective weight per row: out-of-domain or NA collapse to 0.
   w_eff <- weights * active_domain
@@ -285,6 +290,7 @@
           "{.field {var_name}}."
         )
       ),
+      call = call,
       class = "surveycore_error_polychoric_single_level_ordinal"
     )
   }
@@ -629,19 +635,22 @@
   eps = 1e-6,
   x_name = "x",
   y_name = "y",
-  refit = FALSE
+  refit = FALSE,
+  call = rlang::caller_env()
 ) {
   th_x <- .corr_estimate_thresholds(
     ord_x_vec,
     weights,
     active_domain,
-    var_name = x_name
+    var_name = x_name,
+    call = call
   )
   th_y <- .corr_estimate_thresholds(
     ord_y_vec,
     weights,
     active_domain,
-    var_name = y_name
+    var_name = y_name,
+    call = call
   )
 
   k_x <- length(th_x$levels_used)
@@ -676,6 +685,7 @@
         ),
         "v" = "Collapse levels or choose a different pair."
       ),
+      call = call,
       class = "surveycore_error_polychoric_insufficient_cells"
     )
   }
@@ -687,7 +697,8 @@
     eps = eps,
     refit = refit,
     x_name = x_name,
-    y_name = y_name
+    y_name = y_name,
+    call = call
   )
 
   list(
@@ -738,7 +749,8 @@
   eps,
   refit,
   x_name,
-  y_name
+  y_name,
+  call = rlang::caller_env()
 ) {
   # Objective: weighted log-likelihood as a function of ρ.
   objective <- function(rho) {
@@ -778,6 +790,7 @@
             "or degenerate ordinal coding."
           )
         ),
+        call = call,
         class = "surveycore_error_polychoric_optim_failed"
       )
     }
@@ -808,6 +821,7 @@
           "or degenerate ordinal coding."
         )
       ),
+      call = call,
       class = "surveycore_error_polychoric_optim_failed"
     )
   }
@@ -898,13 +912,15 @@
   eps = 1e-6,
   ord_name = "ordinal",
   cont_name = "continuous",
-  refit = FALSE
+  refit = FALSE,
+  call = rlang::caller_env()
 ) {
   th <- .corr_estimate_thresholds(
     ordinal_vec,
     weights,
     active_domain,
-    var_name = ord_name
+    var_name = ord_name,
+    call = call
   )
   stdz <- .corr_weighted_standardize(
     continuous_vec,
@@ -949,6 +965,7 @@
             "or degenerate ordinal coding."
           )
         ),
+        call = call,
         class = "surveycore_error_polychoric_optim_failed"
       )
     }
@@ -979,6 +996,7 @@
           "or degenerate ordinal coding."
         )
       ),
+      call = call,
       class = "surveycore_error_polychoric_optim_failed"
     )
   }
@@ -1097,9 +1115,28 @@
 #                           increasing row order.
 #   thresholds_x, thresholds_y — base interior threshold vectors.
 # )
-.corr_polychoric_influence_setup <- function(vec_a, vec_b, w_full, active_lgl) {
-  th_x <- .corr_estimate_thresholds(vec_a, w_full, active_lgl, var_name = "x")
-  th_y <- .corr_estimate_thresholds(vec_b, w_full, active_lgl, var_name = "y")
+# nolint next: object_length_linter.
+.corr_polychoric_influence_setup <- function(
+  vec_a,
+  vec_b,
+  w_full,
+  active_lgl,
+  call = rlang::caller_env()
+) {
+  th_x <- .corr_estimate_thresholds(
+    vec_a,
+    w_full,
+    active_lgl,
+    var_name = "x",
+    call = call
+  )
+  th_y <- .corr_estimate_thresholds(
+    vec_b,
+    w_full,
+    active_lgl,
+    var_name = "y",
+    call = call
+  )
 
   k_x <- length(th_x$levels_used)
   k_y <- length(th_y$levels_used)
@@ -1171,7 +1208,13 @@
 #
 # Returns: list(rho, log_lik, any_floor_active, n_sparse_cells) — the
 # `.corr_polychoric_fit_core()` contract, always with `refit = TRUE`.
-.corr_polychoric_delta_refit <- function(setup, i, w_full, eps_pert) {
+.corr_polychoric_delta_refit <- function(
+  setup,
+  i,
+  w_full,
+  eps_pert,
+  call = rlang::caller_env()
+) {
   m <- setup$codes_x[[i]]
   p <- setup$codes_y[[i]]
   w_eff_i <- setup$w_eff[[i]]
@@ -1222,7 +1265,8 @@
     eps = 1e-6,
     refit = TRUE,
     x_name = "x",
-    y_name = "y"
+    y_name = "y",
+    call = call
   )
 }
 
@@ -1292,7 +1336,8 @@
   vec_b,
   active_domain,
   rho_hat_full,
-  eps_pert = 1e-4
+  eps_pert = 1e-4,
+  call = rlang::caller_env()
 ) {
   w_full <- design@data[[design@variables$weights]]
   active_lgl <- as.logical(active_domain)
@@ -1303,12 +1348,18 @@
   ifs <- numeric(n_active)
 
   if (identical(method, "polychoric")) {
-    setup <- .corr_polychoric_influence_setup(vec_a, vec_b, w_full, active_lgl)
+    setup <- .corr_polychoric_influence_setup(
+      vec_a,
+      vec_b,
+      w_full,
+      active_lgl,
+      call = call
+    )
 
     for (k in seq_len(n_active)) {
       i <- active_idx[[k]]
       fit_pert <- tryCatch(
-        .corr_polychoric_delta_refit(setup, i, w_full, eps_pert),
+        .corr_polychoric_delta_refit(setup, i, w_full, eps_pert, call = call),
         error = function(e) e
       )
       if (inherits(fit_pert, "error")) {
@@ -1334,7 +1385,8 @@
         active_lgl,
         ord_name = "ord",
         cont_name = "cont",
-        refit = TRUE
+        refit = TRUE,
+        call = call
       ),
       error = function(e) e
     )
@@ -1379,7 +1431,8 @@
   design,
   if_z,
   w,
-  active_domain
+  active_domain,
+  call = rlang::caller_env()
 ) {
   data <- design@data
   vars <- design@variables
@@ -1400,7 +1453,8 @@
     mats$clusters_mat,
     mats$strata_mat,
     mats$fpcs,
-    lonely.psu = lonely.psu
+    lonely.psu = lonely.psu,
+    call = call
   )
   var_z <- v[[1L, 1L]]
 
@@ -1415,7 +1469,8 @@
     mats$clusters_mat,
     mats$strata_mat,
     mats$fpcs,
-    lonely.psu = lonely.psu
+    lonely.psu = lonely.psu,
+    call = call
   )
   var_z_srs <- v_srs[[1L, 1L]]
 
@@ -1442,7 +1497,8 @@
   vec_a,
   vec_b,
   active_domain,
-  rho_hat_full
+  rho_hat_full,
+  call = rlang::caller_env()
 ) {
   data <- design@data
   vars <- design@variables
@@ -1468,7 +1524,8 @@
           active_lgl,
           x_name = "x",
           y_name = "y",
-          refit = TRUE
+          refit = TRUE,
+          call = call
         )
       } else {
         .corr_polyserial_mle(
@@ -1478,7 +1535,8 @@
           active_lgl,
           ord_name = "ord",
           cont_name = "cont",
-          refit = TRUE
+          refit = TRUE,
+          call = call
         )
       },
       error = function(e) NULL
@@ -1506,6 +1564,7 @@
           "number of ordinal levels."
         )
       ),
+      call = call,
       class = "surveycore_error_replicate_convergence_failure"
     )
   }
@@ -1531,7 +1590,8 @@
     scale = scale,
     rscales = rscales,
     mse = mse,
-    coef = rho_z_full
+    coef = rho_z_full,
+    call = call
   )
 
   # SRS-equivalent: re-run the MLE loop with unit weights per replicate.
@@ -1549,7 +1609,8 @@
         unit_w,
         active_lgl,
         x_name = "x",
-        y_name = "y"
+        y_name = "y",
+        call = call
       )
     } else {
       .corr_polyserial_mle(
@@ -1558,7 +1619,8 @@
         unit_w,
         active_lgl,
         ord_name = "ord",
-        cont_name = "cont"
+        cont_name = "cont",
+        call = call
       )
     },
     error = function(e) NULL
@@ -1593,7 +1655,8 @@
             active_lgl,
             x_name = "x",
             y_name = "y",
-            refit = TRUE
+            refit = TRUE,
+            call = call
           )
         } else {
           .corr_polyserial_mle(
@@ -1603,7 +1666,8 @@
             active_lgl,
             ord_name = "ord",
             cont_name = "cont",
-            refit = TRUE
+            refit = TRUE,
+            call = call
           )
         },
         error = function(e) NULL
@@ -1621,7 +1685,8 @@
           scale = scale,
           rscales = rscales,
           mse = mse,
-          coef = rho_z_srs_full
+          coef = rho_z_srs_full,
+          call = call
         ),
         error = function(e) NA_real_ # nocov
       )
@@ -1662,7 +1727,8 @@
   method,
   active_domain = NULL,
   na.rm = TRUE,
-  conf_level = 0.95
+  conf_level = 0.95,
+  call = rlang::caller_env()
 ) {
   # 1. PC-7 gate — before any MLE work.
   if (S7::S7_inherits(design, survey_twophase)) {
@@ -1677,6 +1743,7 @@
           "{.cls survey_taylor} or {.cls survey_replicate} design."
         )
       ),
+      call = call,
       class = "surveycore_error_polychoric_design_unsupported"
     )
   }
@@ -1698,6 +1765,7 @@
           "Use {.code method = \"pearson\"}, or supply replicate weights."
         )
       ),
+      call = call,
       class = "surveycore_error_polychoric_design_unsupported"
     )
   }
@@ -1710,7 +1778,7 @@
 
   # 2. Canonicalize (polyserial) / PC-1 gate (polychoric).
   if (identical(method, "polyserial")) {
-    roles <- .corr_canonicalize_polyserial(x_col, y_col, data)
+    roles <- .corr_canonicalize_polyserial(x_col, y_col, data, call = call)
     ord_name <- roles$ordinal_name
     cont_name <- roles$continuous_name
   } else {
@@ -1740,6 +1808,7 @@
             "{.code method = \"pearson\"}."
           )
         ),
+        call = call,
         class = "surveycore_error_polychoric_requires_ordinal"
       )
     }
@@ -1840,6 +1909,7 @@
           ),
           "v" = "Filter the non-finite rows, or recode them to {.code NA}."
         ),
+        call = call,
         class = "surveycore_error_polyserial_nonfinite_continuous"
       )
     }
@@ -1853,7 +1923,8 @@
       w_full,
       pair_active,
       x_name = x_col,
-      y_name = y_col
+      y_name = y_col,
+      call = call
     )
     vec_a <- x_col_vec
     vec_b <- y_col_vec
@@ -1865,7 +1936,8 @@
       w_full,
       pair_active,
       ord_name = ord_name,
-      cont_name = cont_name
+      cont_name = cont_name,
+      call = call
     )
     vec_a <- data[[ord_name]]
     vec_b <- data[[cont_name]]
@@ -1959,13 +2031,15 @@
       vec_a = vec_a,
       vec_b = vec_b,
       active_domain = pair_active,
-      rho_hat_full = rho_hat
+      rho_hat_full = rho_hat,
+      call = call
     )
     var_out <- .corr_taylor_variance_latent(
       design,
       if_z = if_z,
       w = w_full,
-      active_domain = pair_active
+      active_domain = pair_active,
+      call = call
     )
   } else if (
     S7::S7_inherits(design, survey_replicate) ||
@@ -1977,7 +2051,8 @@
       vec_a = vec_a,
       vec_b = vec_b,
       active_domain = pair_active,
-      rho_hat_full = rho_hat
+      rho_hat_full = rho_hat,
+      call = call
     )
   } else {
     # nocov start
@@ -1991,6 +2066,7 @@
           "{.fn .corr_latent_pair}."
         )
       ),
+      call = call,
       class = "surveycore_error_unsupported_class"
     )
     # nocov end
