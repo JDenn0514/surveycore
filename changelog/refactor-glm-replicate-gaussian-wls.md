@@ -29,6 +29,25 @@ check passes, so that case stays on `glm.fit()`.
 **No behaviour changes.** The tests compare each gaussian fit with the same
 model fitted as `quasi(link = "identity", variance = "constant")`, which
 stays on `glm.fit()`. Coefficients agree to 1e-10 and the variance to 1e-8.
+One review pass (`github-strategy.md`) ran the `develop` code and this
+change on the same calls and found bit-identical `vcov()` in every case,
+including domains, a 6-row domain, JK1 zero weights and an ill-conditioned
+predictor.
+
+Median time, `nhanes_2017` complete cases (6302 rows), 80 bootstrap
+replicates, before (`develop` at `a23b3c6d`, with step 3) and after:
+
+| call | before (ms) | after (ms) |
+|---|---|---|
+| `survey_glm()` gaussian | 742 | 249 |
+| `survey_glm()` quasibinomial | 1633 | 1601 |
+| `get_anova()` gaussian, LRT | 1578 | 541 |
+| `get_anova()` quasibinomial, LRT | 3034 | 2952 |
+| `get_anova()` gaussian, Wald | 1248 | 378 |
+| `get_anova()` quasibinomial, Wald | 2537 | 2709 |
+
+Quasibinomial does not use the new path; its rows show the run-to-run
+noise.
 
 ## Files Modified
 
