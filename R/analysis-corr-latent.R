@@ -1425,6 +1425,7 @@
 #   w             — full-length weight vector (aligned to @data rows).
 #                   (Not used directly; design weights come from `design`.)
 #   active_domain — logical or 0/1 mask aligned to @data rows.
+#   mats          — the .build_cluster_matrices() list, or NULL to build it.
 #
 # Returns: list(var_z, var_z_srs).
 .corr_taylor_variance_latent <- function(
@@ -1432,6 +1433,7 @@
   if_z,
   w,
   active_domain,
+  mats = NULL,
   call = rlang::caller_env()
 ) {
   data <- design@data
@@ -1444,7 +1446,9 @@
   if_full[active_lgl] <- if_z
 
   # Build full-length cluster/strata/FPC matrices for .svy_recvar().
-  mats <- .build_cluster_matrices(data, vars)
+  if (is.null(mats)) {
+    mats <- .build_cluster_matrices(data, vars)
+  }
   lonely.psu <- getOption("survey.lonely.psu", "remove")
 
   infl_mat <- matrix(if_full, ncol = 1L)
@@ -1718,6 +1722,10 @@
 #   9. PC-9 warning when ρ̂ is boundary; PC-14 additionally on survey_taylor.
 #  10. CI via .corr_fisher_ci(); truncated to [-1, 1].
 #
+# `mats` is the .build_cluster_matrices() list on the Taylor route, or NULL
+# to build it in .corr_taylor_variance_latent(). get_corr() builds it once
+# per call.
+#
 # Returns: list with 10 fields
 #   r, se_r, se_srs, n, n_weighted, ci_low, ci_high, rho_z, se_z, method.
 .corr_latent_pair <- function(
@@ -1728,6 +1736,7 @@
   active_domain = NULL,
   na.rm = TRUE,
   conf_level = 0.95,
+  mats = NULL,
   call = rlang::caller_env()
 ) {
   # 1. PC-7 gate — before any MLE work.
@@ -2039,6 +2048,7 @@
       if_z = if_z,
       w = w_full,
       active_domain = pair_active,
+      mats = mats,
       call = call
     )
   } else if (

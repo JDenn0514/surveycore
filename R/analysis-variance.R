@@ -209,8 +209,13 @@ get_variance <- function(
 
   # ── Step 4: Build group combinations ────────────────────────────────────────
   if (length(group_vars) > 0L) {
-    domain_data <- design@data[domain_mask, group_vars, drop = FALSE]
-    group_combos <- .build_group_combos(domain_data, na.rm)
+    group_cells <- .build_group_cells(
+      design@data,
+      group_vars,
+      domain_mask,
+      na.rm
+    )
+    group_combos <- group_cells$combos
     n_combos <- nrow(group_combos)
   } else {
     group_combos <- data.frame()
@@ -274,9 +279,10 @@ get_variance <- function(
     for (ci_idx in seq_len(n_combos)) {
       if (length(group_vars) > 0L) {
         combo_row <- group_combos[ci_idx, , drop = FALSE]
-        data_cols <- as.list(design@data[group_vars])
-        group_match <- .match_group_combo(data_cols, combo_row)
-        active_mask <- domain_mask & group_match
+        active_mask <- .cell_mask(
+          group_cells$rows[[ci_idx]],
+          nrow(design@data)
+        )
       } else {
         active_mask <- domain_mask
       }

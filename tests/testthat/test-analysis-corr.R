@@ -2152,3 +2152,19 @@ test_that("get_corr() exact pair with a missing SE keeps missing bounds", {
   expect_identical(result$ci_low[[1L]], NA_real_)
   expect_identical(result$ci_high[[1L]], NA_real_)
 })
+
+test_that("get_corr() builds the Taylor cluster matrices once per call", {
+  df <- make_survey_data(n = 200L, n_psu = 20L, n_strata = 4L, seed = 3L)
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  n_builds <- 0L
+  real_build <- .build_cluster_matrices
+  testthat::local_mocked_bindings(
+    .build_cluster_matrices = function(data, vars) {
+      n_builds <<- n_builds + 1L
+      real_build(data, vars)
+    }
+  )
+  result <- get_corr(d, x = c(y1, y2, y3), group = group)
+  expect_identical(n_builds, 1L)
+  expect_true(all(is.finite(result$r)))
+})

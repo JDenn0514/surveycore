@@ -1398,3 +1398,18 @@ test_that("PC-15 fires on the replicate path too", {
     class = "surveycore_error_polyserial_nonfinite_continuous"
   )
 })
+
+test_that("get_corr() polychoric builds the cluster matrices once per call", {
+  d <- make_latent_taylor(n = 200L, seed = 11L)
+  n_builds <- 0L
+  real_build <- .build_cluster_matrices
+  testthat::local_mocked_bindings(
+    .build_cluster_matrices = function(data, vars) {
+      n_builds <<- n_builds + 1L
+      real_build(data, vars)
+    }
+  )
+  result <- get_corr(d, x = c(o1, o2, o3), method = "polychoric")
+  expect_identical(n_builds, 1L)
+  expect_identical(nrow(result), 3L)
+})

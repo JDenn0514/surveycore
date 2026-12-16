@@ -52,7 +52,7 @@ Route 5 versus 6 is decided by `.nonprob_has_repweights()` (`utils.R:66`).
 | Design df `.degf()` | `analysis-helpers.R:1079` (`.degf_taylor()` `:359`) | get_quantiles `analysis-quantiles.R:278`, get_corr `analysis-corr.R:837`, survey_glm `glm.R:508`. `.degf_taylor()` direct: `.taylor_mean_cell()` `analysis-means-helpers.R:122`. |
 | Uncertainty columns `.add_variance_cols()` | `analysis-helpers.R:975` | get_means, get_totals, get_freqs, get_ratios, get_variance, get_covariance. Not get_quantiles, get_corr (own copies). |
 | Domain mask `.apply_domain()` | `analysis-helpers.R:434` | All functions (13 call sites). NA marker reads as FALSE (`:437`). |
-| Group combos `.build_group_combos()` / `.match_group_combo()` | `analysis-helpers.R:277`, `:322` | All `get_*()` functions with `group`. NA group values kept as a group when `na.rm = FALSE` (`:278-284`, `:327-328`). |
+| Group combos `.build_group_cells()` / `.cell_mask()` | `analysis-helpers.R:277`, `:322` | All `get_*()` functions with `group`. NA group values kept as a group when `na.rm = FALSE` (`:278-284`, `:327-328`). |
 | Levels `.get_levels()` | `analysis-helpers.R:1137` | get_freqs, get_totals (categorical `x`). Drops unused factor levels (`:1142-1144`). |
 
 ### Dead code
@@ -112,7 +112,7 @@ Options:
   `:241-247`, `:312-318`, `:374-379`).
 - `conf_level`: shared, `analysis-helpers.R:1019`.
 - `na.rm`: shared `.mean_domain_vec()`; also passed to
-  `.build_group_combos()`.
+  `.build_group_cells()`.
 - `n_weighted`: column only (`analysis-means.R:309-311`).
 - `min_cell_n`: own warning `analysis-means.R:269-281`.
 - `decimals`, `name_style`, `label_values`, `label_vars`: output only.
@@ -121,8 +121,8 @@ Edge cases:
 
 - Domain: shared `.apply_domain()`; out-of-domain rows carry 0 in the
   influence (`analysis-means-helpers.R:91`).
-- `group` with 1 and 2 variables: shared `.build_group_combos()` /
-  `.match_group_combo()` (`analysis-means.R:193-229`).
+- `group` with 1 and 2 variables: shared `.build_group_cells()` /
+  `.cell_mask()` (`analysis-means.R:193-229`).
 - NA in outcome, `na.rm = TRUE`: shared `.mean_domain_vec()`.
 - NA in outcome, `na.rm = FALSE`: NA rows stay in the domain; the mean is
   NA and `.taylor_cell_se()` takes its non-finite path
@@ -130,7 +130,7 @@ Edge cases:
   routes 3-6.
 - All-NA outcome: no own check. `n_d == 0` returns an NA row in each cell
   (`analysis-means-helpers.R:74-83`, `:188-197`, `:287-295`, `:344-352`).
-- NA in group: shared `.build_group_combos()`.
+- NA in group: shared `.build_group_cells()`.
 - Zero weights (routes 5-6 only): own code in each cell; the row counts in
   `n`; `N_d <= 0` gives an NA row (`:74`, `:188`); route 5 has no `N_d`
   check (`:344`).
@@ -138,7 +138,7 @@ Edge cases:
 - One-row domain: route 5 se = 0 and se_srs = NA (`:368-379`); routes 1-4
   se_srs = 0 (`:144-149`).
 - Single-level group: own warning copy `analysis-means.R:169-190`.
-- Factor with unused levels (group): `.build_group_combos()` uses observed
+- Factor with unused levels (group): `.build_group_cells()` uses observed
   values only (`analysis-helpers.R:285`).
 - Logical or character outcome: refused by `.check_numeric_variable()`
   (`utils.R:122`). haven-labelled outcome: class stripped at construction

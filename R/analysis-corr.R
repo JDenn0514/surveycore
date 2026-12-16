@@ -424,8 +424,13 @@ get_corr <- function(
 
   # ── Step 9: Build group combinations ────────────────────────────────────────
   if (length(group_vars) > 0L) {
-    domain_data <- design@data[domain_mask, group_vars, drop = FALSE]
-    group_combos <- .build_group_combos(domain_data, na.rm)
+    group_cells <- .build_group_cells(
+      design@data,
+      group_vars,
+      domain_mask,
+      na.rm
+    )
+    group_combos <- group_cells$combos
     n_combos <- nrow(group_combos)
   } else {
     group_combos <- data.frame()
@@ -438,14 +443,20 @@ get_corr <- function(
   all_active_masks <- vector("list", n_combos)
   small_cell_ns <- integer(0)
   n_failed_replicates_total <- 0L
+  # The cluster matrices do not change between cells or pairs: build them
+  # once per call on the Taylor route.
+  mats <- if (S7::S7_inherits(design, survey_taylor)) {
+    .build_cluster_matrices(design@data, design@variables)
+  }
 
   for (ci in seq_len(n_combos)) {
     # Build active mask for this combo
     if (length(group_vars) > 0L) {
       combo_row <- group_combos[ci, , drop = FALSE]
-      data_cols <- as.list(design@data[group_vars])
-      group_match <- .match_group_combo(data_cols, combo_row)
-      active_mask <- domain_mask & group_match
+      active_mask <- .cell_mask(
+        group_cells$rows[[ci]],
+        nrow(design@data)
+      )
       all_grp_rows[[ci]] <- combo_row
     } else {
       active_mask <- domain_mask
@@ -461,7 +472,14 @@ get_corr <- function(
       xnm <- x_names[[pairs_i[[k]]]]
       ynm <- x_names[[pairs_j[[k]]]]
       if (identical(method, "pearson")) {
-        vco <- .corr_vcov_pair(design, xnm, ynm, active_domain, na.rm)
+        vco <- .corr_vcov_pair(
+          design,
+          xnm,
+          ynm,
+          active_domain,
+          na.rm,
+          mats = mats
+        )
         res <- .corr_pair_result(vco)
       } else {
         # Capture PC-12 (replicate partial convergence) warnings so we can
@@ -476,7 +494,8 @@ get_corr <- function(
             method = method,
             active_domain = active_domain,
             na.rm = na.rm,
-            conf_level = conf_level
+            conf_level = conf_level,
+            mats = mats
           ),
           surveycore_warning_polychoric_replicate_convergence = function(cnd) {
             add <- .corr_extract_n_failed_from_condition(cnd)

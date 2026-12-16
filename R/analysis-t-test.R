@@ -224,8 +224,13 @@ get_t_test <- function(
   if (length(group_vars) == 0L) {
     combos <- data.frame(row.names = 1L)
   } else {
-    domain_data <- design@data[domain_mask_full, group_vars, drop = FALSE]
-    combos <- .build_group_combos(domain_data, na.rm = TRUE)
+    group_cells <- .build_group_cells(
+      design@data,
+      group_vars,
+      domain_mask_full,
+      TRUE
+    )
+    combos <- group_cells$combos
   }
 
   # Capture the call for .meta
@@ -243,9 +248,10 @@ get_t_test <- function(
       group_vals <- NULL
     } else {
       combo_row <- combos[i, , drop = FALSE]
-      data_cols <- as.list(design@data[group_vars])
-      group_match <- .match_group_combo(data_cols, combo_row)
-      group_mask <- domain_mask_full & group_match
+      group_mask <- .cell_mask(
+        group_cells$rows[[i]],
+        nrow(design@data)
+      )
       group_vals <- as.character(unlist(combo_row))
     }
     active_mask <- group_mask &
