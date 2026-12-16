@@ -341,6 +341,56 @@ test_that("get_t_test() df for a group with fewer rows than replicates matches s
   )
 })
 
+# ── Near-rank-deficient replicate weights ────────────────────────────────────
+#
+# With more rows than replicates, surveycore takes the rank from the R x R
+# crossprod() (plans/speed-profile.md, hotspot 2). These blocks put a column
+# near the qr() tolerance of 1e-5, where that route and qr() could disagree.
+
+# .rdf_frame() with 10 replicates, where rw2 is rw1 plus a part orthogonal to
+# rw1 of `rel` times the norm of rw1: the relative residual that qr() tests
+# against its tolerance.
+.rdf_near_frame <- function(seed, rel) {
+  df <- .rdf_frame(seed, R = 10L)
+  base <- df$rw1
+  set.seed(seed)
+  u <- stats::rnorm(nrow(df))
+  u <- u - base * sum(u * base) / sum(base^2)
+  df$rw2 <- base + rel * sqrt(sum(base^2)) * u / sqrt(sum(u^2))
+  df
+}
+
+.rdf_near_df <- function(df) {
+  res <- get_t_test(
+    .rdf_sc(df, "bootstrap", mse = TRUE),
+    y1,
+    by = sx,
+    min_cell_n = 1L
+  )
+  ref <- survey::svyttest(y1 ~ sx, .rdf_sv(df, "bootstrap", mse = TRUE))
+  list(sc = as.numeric(res$df), sv = as.numeric(ref$parameter))
+}
+
+test_that("get_t_test() df with a replicate residual of 1e-6 matches svyttest()", {
+  skip_if_not_installed("survey")
+  out <- .rdf_near_df(.rdf_near_frame(611L, rel = 1e-6))
+  expect_identical(out$sc, out$sv)
+  expect_identical(out$sc, 7)
+})
+
+test_that("get_t_test() df with a replicate residual of 1e-4 matches svyttest()", {
+  skip_if_not_installed("survey")
+  out <- .rdf_near_df(.rdf_near_frame(612L, rel = 1e-4))
+  expect_identical(out$sc, out$sv)
+  expect_identical(out$sc, 8)
+})
+
+test_that("get_t_test() df with a replicate residual at the qr() tolerance matches svyttest()", {
+  skip_if_not_installed("survey")
+  out <- .rdf_near_df(.rdf_near_frame(613L, rel = 1e-5))
+  expect_identical(out$sc, out$sv)
+})
+
 # ── Domains and groups ───────────────────────────────────────────────────────
 
 test_that("quantile SE for a 35-row group under 60 bootstrap replicates matches survey", {

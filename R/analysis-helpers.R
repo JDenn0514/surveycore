@@ -24,6 +24,8 @@
 #   .add_variance_cols()    — compute requested uncertainty columns
 #   .degf()                 — design degrees of freedom over estimate rows
 #   .degf_repweights()      — replicate-weight rank minus 1 over given rows
+#   .repweights_rank()      — qr() rank of the replicate weights, via crossprod()
+#   .gram_rank()            — the qr() rank rule on a Gram matrix
 #   TAYLOR_SE_BLOCK         — columns per stacked Taylor SE call
 #   .cell_context()         — per-call matrices and options for the cells
 #   .taylor_cell_se()       — Taylor SEs of influence columns, in blocks
@@ -1131,7 +1133,113 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
   rep_mat <- as.matrix(
     design@data[rows, design@variables$repweights, drop = FALSE]
   )
-  max(1, qr(rep_mat, tol = 1e-5)$rank - 1)
+  max(1, .repweights_rank(rep_mat) - 1)
+}
+
+
+# ── .repweights_rank() ────────────────────────────────────────────────────────
+#
+# qr(rep_mat, tol = 1e-5)$rank, the rank survey uses, without qr() on the
+# n x R matrix (plans/speed-profile.md, hotspot 2). qr() costs about
+# 2 n R^2 flops; crossprod() costs about n R^2.
+#
+# LINPACK dqrdc2, the code behind qr(), takes the columns left to right. It
+# keeps a column when the norm of its part orthogonal to the kept columns is
+# at least tol times the column's own norm. That rule reads only the inner
+# products of the columns, so .gram_rank() applies it to a Gram matrix.
+#
+# Three routes, the first that decides gives the rank:
+#   1. With at least 40 R rows, the Gram matrix of 20 R rows spread over the
+#      data, scaled by the column norms over all rows. More rows never lower
+#      the residual sum of squares of a column, so if every column passes
+#      here, every column passes over all rows: the rank is R. Cost: n R for
+#      the norms and 20 R^3 for the small Gram matrix.
+#   2. The Gram matrix of all rows, when n > R.
+#   3. qr() itself: when n <= R, when a column total is not finite, or when
+#      route 2 finds a column too close to the tolerance to decide. The Gram
+#      route squares the condition number, so .gram_rank() gives NA there.
+#
+# @param rep_mat Numeric matrix, the replicate weights over the rows that
+#   count.
+# @param tol     The relative tolerance of qr().
+# @return Integer(1), the rank.
+#' @noRd
+.repweights_rank <- function(rep_mat, tol = 1e-5) {
+  n <- nrow(rep_mat)
+  n_rep <- ncol(rep_mat)
+  if (n > n_rep) {
+    col_sq <- colSums(rep_mat * rep_mat)
+    if (all(is.finite(col_sq))) {
+      if (n >= 40L * n_rep) {
+        sub_rows <- unique(round(seq(1, n, length.out = 20L * n_rep)))
+        gram_sub <- crossprod(rep_mat[sub_rows, , drop = FALSE])
+        rank <- .gram_rank(gram_sub, length(sub_rows), tol, col_sq)
+        if (identical(rank, n_rep)) {
+          return(rank)
+        }
+      }
+      gram <- crossprod(rep_mat)
+      rank <- .gram_rank(gram, n, tol, diag(gram))
+      if (!is.na(rank)) {
+        return(rank)
+      }
+    }
+  }
+  qr(rep_mat, tol = tol)$rank
+}
+
+
+# ── .gram_rank() ──────────────────────────────────────────────────────────────
+#
+# The dqrdc2 rank rule of .repweights_rank() on a Gram matrix. Each column is
+# scaled by its norm over all rows, sqrt(col_sq); a column with col_sq 0 is
+# zero and never counts, as in dqrdc2. For column j, `proj` holds its inner
+# products with an orthonormal basis of the kept columns, so
+# corr[j, j] - sum(proj^2) is its squared relative residual. `upper` is the
+# Cholesky factor of the kept columns.
+#
+# The error bound: a perturbation E of the scaled Gram matrix moves the
+# squared residual by at most max|E| * (1 + sum(|coef|))^2 to first order,
+# where `coef` holds the coefficients of column j on the kept columns.
+# `noise` stands in for max|E|: 100 times (sqrt(n) + R) units of rounding.
+# sqrt(n) units is the usual size of the rounding error of an n-term inner
+# product; R units covers the Cholesky steps.
+#
+# @param gram   The R x R crossprod() of the replicate weights over n rows.
+# @param n      The number of rows behind `gram`.
+# @param tol    The relative tolerance of qr().
+# @param col_sq Numeric(R), the squared column norms over all rows.
+# @return Integer(1), the number of kept columns, or NA_integer_ when a
+#   column lies within the error bound of the tolerance.
+#' @noRd
+.gram_rank <- function(gram, n, tol, col_sq) {
+  nonzero <- which(col_sq > 0)
+  col_norm <- sqrt(col_sq[nonzero])
+  corr <- gram[nonzero, nonzero, drop = FALSE] / tcrossprod(col_norm)
+  noise <- 100 * (sqrt(n) + ncol(gram)) * .Machine$double.eps
+  upper <- matrix(0, length(nonzero), length(nonzero))
+  kept <- integer(0)
+  for (j in seq_along(nonzero)) {
+    k <- length(kept)
+    if (k == 0L) {
+      proj <- numeric(0)
+      coef <- numeric(0)
+    } else {
+      upper_k <- upper[seq_len(k), seq_len(k), drop = FALSE]
+      proj <- backsolve(upper_k, corr[kept, j], transpose = TRUE)
+      coef <- backsolve(upper_k, proj)
+    }
+    resid2 <- corr[j, j] - sum(proj^2)
+    if (abs(resid2 - tol^2) <= noise * (1 + sum(abs(coef)))^2) {
+      return(NA_integer_)
+    }
+    if (resid2 > tol^2) {
+      upper[seq_len(k), k + 1L] <- proj
+      upper[k + 1L, k + 1L] <- sqrt(resid2)
+      kept <- c(kept, j)
+    }
+  }
+  length(kept)
 }
 
 
