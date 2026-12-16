@@ -118,7 +118,8 @@
   active_domain,
   prob,
   conf_level,
-  degf_w
+  degf_w,
+  call = rlang::caller_env()
 ) {
   dom_idx <- active_domain > 0
   n_d <- as.integer(sum(dom_idx))
@@ -151,7 +152,7 @@
   design@data[[tmp_col]] <- z_full
 
   # ── SE of the CDF proportion via existing mean cell functions ────────────
-  cell <- .mean_cell(design, tmp_col, active_domain)
+  cell <- .mean_cell(design, tmp_col, active_domain, call = call)
   p_hat <- cell$mean
   se_p <- cell$se
 

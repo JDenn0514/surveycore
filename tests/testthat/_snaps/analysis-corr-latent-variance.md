@@ -14,7 +14,7 @@
       .corr_replicate_variance_latent(d, method = "polychoric", vec_a = d@data$o1,
       vec_b = d@data$o2, active_domain = active, rho_hat_full = fit$rho)
     Condition
-      Error in `.corr_replicate_variance_latent()`:
+      Error:
       x 29 of 30 replicate fits failed to converge (96.7%).
       i Threshold for hard failure is "20"% of replicates.
       v Inspect the design's replicate weights or reduce the number of ordinal levels.
@@ -24,7 +24,7 @@
     Code
       .corr_latent_pair(d, "o1", "o2", method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error:
       x `method = "polychoric"` is not supported for <surveycore::survey_twophase> designs.
       v Use `method = "pearson"`, or call `get_corr()` on a <survey_taylor> or <survey_replicate> design.
 
@@ -33,7 +33,7 @@
     Code
       .corr_latent_pair(d, "o1", "num", method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: num (<numeric>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 

@@ -900,15 +900,17 @@ test_that("PC-6 (polychoric optim_failed) at public API (dual, mocked)", {
   # the pair-level MLE degenerate. Not reachable at public API with realistic
   # data (see PR 2 decisions.md note). Mock .corr_polychoric_mle to raise
   # PC-6 directly on its first call; get_corr() should surface the class.
+  # The mock takes and passes `call` as the real function does (#501).
   d <- make_latent_taylor(n = 80L, seed = 201L)
   testthat::local_mocked_bindings(
-    .corr_polychoric_mle = function(...) {
+    .corr_polychoric_mle = function(..., call = rlang::caller_env()) {
       cli::cli_abort(
         c(
           "x" = "Numerical optimization did not converge for pair (o1, o2).",
           "i" = "Optimizer message: simulated failure.",
           "v" = "Inspect the pair for extreme weight skew or sparse cells."
         ),
+        call = call,
         class = "surveycore_error_polychoric_optim_failed"
       )
     }

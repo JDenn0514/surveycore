@@ -298,7 +298,11 @@ survey_glm_fit <- S7::new_class(
 # @param design       A survey_taylor object.
 # @return p × p meat matrix.
 #' @noRd
-.taylor_var_score_matrix <- function(score_matrix, design) {
+.taylor_var_score_matrix <- function(
+  score_matrix,
+  design,
+  call = rlang::caller_env()
+) {
   mats <- .build_cluster_matrices(design@data, design@variables)
   lonely.psu <- getOption("survey.lonely.psu", "remove")
 
@@ -307,7 +311,8 @@ survey_glm_fit <- S7::new_class(
     mats$clusters_mat,
     mats$strata_mat,
     mats$fpcs,
-    lonely.psu = lonely.psu
+    lonely.psu = lonely.psu,
+    call = call
   )
 }
 
@@ -324,14 +329,25 @@ survey_glm_fit <- S7::new_class(
 #                     the design as in survey's na.rm = TRUE (issue #485).
 # @return p × p meat matrix.
 #' @noRd
-.twophase_var_score_matrix <- function(score_matrix, design, dropped = NULL) {
+.twophase_var_score_matrix <- function(
+  score_matrix,
+  design,
+  dropped = NULL,
+  call = rlang::caller_env()
+) {
   lonely_psu <- getOption("survey.lonely.psu", "remove")
   p <- ncol(score_matrix)
   meat <- matrix(0.0, p, p)
 
   # Diagonal: Var(col j)
   for (j in seq_len(p)) {
-    meat[j, j] <- .twophasevar(score_matrix[, j], design, lonely_psu, dropped)
+    meat[j, j] <- .twophasevar(
+      score_matrix[, j],
+      design,
+      lonely_psu,
+      dropped,
+      call = call
+    )
   }
 
   # Off-diagonal: use polarization identity
@@ -339,7 +355,13 @@ survey_glm_fit <- S7::new_class(
     for (j in seq_len(p - 1L)) {
       for (k in (j + 1L):p) {
         sum_jk <- score_matrix[, j] + score_matrix[, k]
-        cov_jk <- (.twophasevar(sum_jk, design, lonely_psu, dropped) -
+        cov_jk <- (.twophasevar(
+          sum_jk,
+          design,
+          lonely_psu,
+          dropped,
+          call = call
+        ) -
           meat[j, j] -
           meat[k, k]) /
           2
@@ -370,7 +392,8 @@ survey_glm_fit <- S7::new_class(
   design,
   row_mask,
   domain_mask,
-  dropped = NULL
+  dropped = NULL,
+  call = rlang::caller_env()
 ) {
   bread <- summary(fit)$cov.unscaled
 
@@ -379,12 +402,12 @@ survey_glm_fit <- S7::new_class(
     # A calibrated, post-stratified or raked design projects the scores on
     # the calibration variables first, as the descriptive path does and as
     # survey::svyglm() does through svyrecvar() (#453).
-    score_mat <- .maybe_apply_calibration(score_mat, design)
-    meat <- .taylor_var_score_matrix(score_mat, design)
+    score_mat <- .maybe_apply_calibration(score_mat, design, call = call)
+    meat <- .taylor_var_score_matrix(score_mat, design, call = call)
     .glm_sandwich_vcov(meat, bread)
   } else if (S7::S7_inherits(design, survey_twophase)) {
     score_mat <- .glm_score(fit, design, row_mask, domain_mask)
-    meat <- .twophase_var_score_matrix(score_mat, design, dropped)
+    meat <- .twophase_var_score_matrix(score_mat, design, dropped, call = call)
     .glm_sandwich_vcov(meat, bread)
   } else if (S7::S7_inherits(design, survey_replicate)) {
     .glm_replicate_vcov(fit, design, row_mask, domain_mask)
@@ -404,6 +427,7 @@ survey_glm_fit <- S7::new_class(
           "or {.fn as_survey_twophase}."
         )
       ),
+      call = call,
       class = "surveycore_error_unsupported_class"
     )
   }

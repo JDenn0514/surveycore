@@ -3,7 +3,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: v (<numeric>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 
@@ -12,7 +12,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: v (<numeric>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 
@@ -21,7 +21,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: v (<numeric>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 
@@ -30,7 +30,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: v (<numeric>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 
@@ -39,7 +39,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: v (<integer>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 
@@ -48,7 +48,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: v (<character>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 
@@ -57,7 +57,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: v (<logical>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 
@@ -66,7 +66,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: v (<integer>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 
@@ -75,7 +75,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polychoric")
     Condition
-      Error in `.corr_estimate_thresholds()`:
+      Error in `get_corr()`:
       x Ordinal variable v has only 1 observed level in the active domain.
       i Threshold estimation requires at least 2 distinct levels.
       v Filter to a domain with more than one level of v.
@@ -85,7 +85,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: v (<numeric>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 
@@ -94,7 +94,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: v (<numeric>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 
@@ -103,7 +103,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: v (<numeric>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 
@@ -112,7 +112,7 @@
     Code
       get_corr(fx$design, x = c(v, cont), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: cont (<numeric>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 
@@ -121,7 +121,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polyserial")
     Condition
-      Error in `.corr_canonicalize_polyserial()`:
+      Error in `get_corr()`:
       x `method = "polyserial"` requires exactly one ordinal and one continuous variable per pair.
       i For pair (v, ref): classified as ("integer_ordinal", "ordered").
       v Supply one <factor>/<ordered> variable and one <numeric> variable, or use `method = "polychoric"` / `method = "pearson"`.
@@ -131,7 +131,7 @@
     Code
       get_corr(fx$design, x = c(v, iv), method = "polyserial")
     Condition
-      Error in `.corr_canonicalize_polyserial()`:
+      Error in `get_corr()`:
       x `method = "polyserial"` requires exactly one ordinal and one continuous variable per pair.
       i For pair (v, iv): classified as ("integer_ordinal", "integer_ordinal").
       v Supply one <factor>/<ordered> variable and one <numeric> variable, or use `method = "polychoric"` / `method = "pearson"`.
@@ -141,7 +141,7 @@
     Code
       get_corr(fx$design, x = c(v, ref), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` requires ordinal variables. Non-ordinal column: v (<numeric>).
       v Coerce to <factor> or <ordered>, or use `method = "pearson"`.
 

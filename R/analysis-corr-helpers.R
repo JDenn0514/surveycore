@@ -17,13 +17,21 @@
 # @param domain  Numeric 0/1 vector (full length): domain membership mask.
 # @param na.rm   Logical.
 # @return Named list: a, b, c, sigma (3x3), n, n_weighted.
-.corr_vcov_pair <- function(design, x_col, y_col, domain, na.rm) {
+.corr_vcov_pair <- function(
+  design,
+  x_col,
+  y_col,
+  domain,
+  # nolint next: object_name_linter.
+  na.rm,
+  call = rlang::caller_env()
+) {
   if (S7::S7_inherits(design, survey_taylor)) {
-    .vcov_pair_taylor(design, x_col, y_col, domain, na.rm)
+    .vcov_pair_taylor(design, x_col, y_col, domain, na.rm, call = call)
   } else if (S7::S7_inherits(design, survey_replicate)) {
     .vcov_pair_replicate(design, x_col, y_col, domain, na.rm)
   } else if (S7::S7_inherits(design, survey_twophase)) {
-    .vcov_pair_twophase(design, x_col, y_col, domain, na.rm)
+    .vcov_pair_twophase(design, x_col, y_col, domain, na.rm, call = call)
   } else if (S7::S7_inherits(design, survey_nonprob)) {
     if (.nonprob_has_repweights(design)) {
       .vcov_pair_replicate(design, x_col, y_col, domain, na.rm)
@@ -43,6 +51,7 @@
           "or {.fn as_survey_twophase}."
         )
       ),
+      call = call,
       class = "surveycore_error_unsupported_class"
     )
   }

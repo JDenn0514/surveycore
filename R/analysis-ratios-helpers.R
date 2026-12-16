@@ -28,7 +28,8 @@
   domain,
   ratio_est,
   total_x,
-  rep_mat
+  rep_mat,
+  call = rlang::caller_env()
 ) {
   data <- design@data
   vars <- design@variables
@@ -66,7 +67,8 @@
     scale = vars$scale,
     rscales = if (!is.null(vars$rscales)) vars$rscales else rep(1L, n_rep),
     mse = isTRUE(vars$mse),
-    coef = ratio_est
+    coef = ratio_est,
+    call = call
   )
 
   se <- sqrt(max(0, v))
@@ -129,7 +131,8 @@
   total_x,
   tmp_col,
   mats,
-  compute_se
+  compute_se,
+  call = rlang::caller_env()
 ) {
   y_safe <- ifelse(domain > 0, y_vec, 0)
   x_safe <- ifelse(domain > 0, x_vec, 0)
@@ -149,7 +152,8 @@
     tmp_col,
     domain,
     mats = mats,
-    compute_se = compute_se
+    compute_se = compute_se,
+    call = call
   )
 
   se <- cell_z$se / abs(total_x)

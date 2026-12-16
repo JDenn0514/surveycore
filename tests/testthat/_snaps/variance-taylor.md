@@ -3,6 +3,6 @@
     Code
       get_means(sc, y)
     Condition
-      Error in `.svy_onestrat()`:
+      Error in `get_means()`:
       x Unknown `lonely.psu` value: "bogus_option".
 

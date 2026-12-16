@@ -26,7 +26,13 @@
 #
 # @return Named list: pct, se (NA_real_), se_srs, n (unweighted cell count),
 #   n_weighted, joint (see .joint_vcov()).
-.taylor_freq_cell <- function(design, num, denom, mats) {
+.taylor_freq_cell <- function(
+  design,
+  num,
+  denom,
+  mats,
+  call = rlang::caller_env()
+) {
   data <- design@data
   vars <- design@variables
   n <- nrow(data)
@@ -54,7 +60,7 @@
   u <- num - p * denom
 
   infl_mat <- matrix(w * u / N_d, ncol = 1L, dimnames = list(NULL, "prop"))
-  infl_mat <- .maybe_apply_calibration(infl_mat, design)
+  infl_mat <- .maybe_apply_calibration(infl_mat, design, call = call)
 
   # SRS-equivalent SE for deff (.srs_mean_var(), issue #448): the SRS
   # variance of the mean of the level's 0/1 indicator over the group.
@@ -94,7 +100,9 @@
   num,
   denom,
   rep_mat,
-  rep_N_d
+  # nolint next: object_name_linter.
+  rep_N_d,
+  call = rlang::caller_env()
 ) {
   data <- design@data
   vars <- design@variables
@@ -145,7 +153,8 @@
     scale = vars$scale,
     rscales = if (!is.null(vars$rscales)) vars$rscales else rep(1L, R),
     mse = isTRUE(vars$mse),
-    coef = p
+    coef = p,
+    call = call
   )
 
   se <- sqrt(max(0, v))
@@ -198,7 +207,13 @@
 #   or NULL for none (issue #485).
 #
 # @return Named list: pct, se, se_srs, n, n_weighted.
-.twophase_freq_cell <- function(design, num, denom, dropped = NULL) {
+.twophase_freq_cell <- function(
+  design,
+  num,
+  denom,
+  dropped = NULL,
+  call = rlang::caller_env()
+) {
   data <- design@data
   ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]] # logical, full length
@@ -236,7 +251,7 @@
   influence[ph2_idx] <- cal_ph2 * (num_ph2 - p * denom_ph2) / N_d
 
   lonely.psu <- getOption("survey.lonely.psu", "remove")
-  v_raw <- .twophasevar(influence, design, lonely.psu, dropped)
+  v_raw <- .twophasevar(influence, design, lonely.psu, dropped, call = call)
   v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L, 1L] else as.numeric(v_raw)
 
   se <- sqrt(max(0, v_scalar))
@@ -370,23 +385,25 @@
   ctx,
   rep_n_d,
   np_grp = NULL,
-  dropped = NULL
+  dropped = NULL,
+  call = rlang::caller_env()
 ) {
   if (isTRUE(ctx$taylor)) {
-    .taylor_freq_cell(design, num, denom, ctx$mats)
+    .taylor_freq_cell(design, num, denom, ctx$mats, call = call)
   } else if (isTRUE(ctx$replicate)) {
-    .replicate_freq_cell(design, num, denom, ctx$rep_mat, rep_n_d)
+    .replicate_freq_cell(design, num, denom, ctx$rep_mat, rep_n_d, call = call)
   } else if (!is.null(np_grp)) {
     .warn_nonprob_srs_fallback()
     .calibrated_freq_cell(np_grp, num)
   } else if (S7::S7_inherits(design, survey_twophase)) {
-    .twophase_freq_cell(design, num, denom, dropped)
+    .twophase_freq_cell(design, num, denom, dropped, call = call)
   } else {
     cli::cli_abort(
       c(
         "x" = "Unsupported design class {.cls {class(design)[[1L]]}} in",
         "i" = "{.fn get_freqs} does not support this design type."
       ),
+      call = call,
       class = "surveycore_error_unsupported_class"
     )
   }

@@ -38,18 +38,18 @@ GPL-2/GPL-3 code into a GPL-3 package is compliant with both licenses.
 
 | surveycore name | Adapted from | survey version | Modified? | Notes |
 |-----------------|-------------|----------------|-----------|-------|
-| `.svy_onestrat()` | `survey:::onestrat` | 4.4.8 | Yes | cli errors; `getOption("survey.adjust.domain.lonely")` removed |
-| `.svy_onestage()` | `survey:::onestage` | 4.4.8 | Yes | `vapply` instead of `sapply`; cli error format |
-| `.svy_multistage()` | `survey:::multistage` | 4.4.8 | Yes | RCPP path removed; renamed `fpcs` param to `popmat` for clarity |
-| `.svy_recvar()` | `survey:::svyrecvar` | 4.4.8 | Yes | RCPP dispatch and post-strata handling removed (Phase 0 scope) |
+| `.svy_onestrat()` | `survey:::onestrat` | 4.4.8 | Yes | cli errors; `getOption("survey.adjust.domain.lonely")` removed; `call` argument passed down so errors name the analysis function (#501) |
+| `.svy_onestage()` | `survey:::onestage` | 4.4.8 | Yes | `vapply` instead of `sapply`; cli error format; `call` argument passed down so errors name the analysis function (#501) |
+| `.svy_multistage()` | `survey:::multistage` | 4.4.8 | Yes | RCPP path removed; renamed `fpcs` param to `popmat` for clarity; `call` argument passed down so errors name the analysis function (#501) |
+| `.svy_recvar()` | `survey:::svyrecvar` | 4.4.8 | Yes | RCPP dispatch and post-strata handling removed (Phase 0 scope); `call` argument passed down so errors name the analysis function (#501) |
 
 ### Two-Phase (R/06-variance-twophase.R)
 
 | surveycore name | Adapted from | survey version | Modified? | Notes |
 |-----------------|-------------|----------------|-----------|-------|
-| `.twophasevar()` | `survey:::twophasevar` | 4.4.8 | Yes | S7 class access; three-method dispatch made explicit; cli errors |
+| `.twophasevar()` | `survey:::twophasevar` | 4.4.8 | Yes | S7 class access; three-method dispatch made explicit; cli errors; `call` argument passed down so errors name the analysis function (#501) |
 | `.twophase_phase1_var()` | `survey:::svyrecvar.phase1` | 4.4.8 | Yes | S7 `@variables` access; FPC matrix built inline; cli errors |
-| `.twophase_phase2_var()` | Phase 2 component of `survey:::twophasevar` | 4.5 | Yes | S7 access; auto-popsize computation; RCPP path removed; score left unscaled when `.twophase_same_scale()` holds (issue #334) |
+| `.twophase_phase2_var()` | Phase 2 component of `survey:::twophasevar` | 4.5 | Yes | S7 access; auto-popsize computation; RCPP path removed; score left unscaled when `.twophase_same_scale()` holds (issue #334); `call` argument passed down so errors name the analysis function (#501) |
 | `.twophase_same_scale()` | `samescale` in `survey::twophase()` (`survey/R/twophase.R`) | 4.5 | Yes | Phase 1 units keyed by stratum and every id stage, where survey reads the raw last-stage cluster id |
 | `.twophase_full_var()` | `survey:::twophase2var` with `Dcheck_multi_subset`, `Dcheck_subset`, `Dcheck_strat`, `twophaseDcheck` | 4.5 | Yes | `method = "full"`; check matrices reduced to grouped sums (no n x n matrix); first-stage clusters only; reads each stratum's own n_h where survey 4.5 indexes `sampsize` by cluster position |
 | `.compute_phase2_probs()` | Phase 2 design probabilities in `survey/R/twophase.R` | 4.5 | Yes | S7 `@variables` access; priority probs2, fpc2, then the per-stratum fraction of phase-2 sampling units (clusters under `ids2`) |
@@ -58,11 +58,11 @@ GPL-2/GPL-3 code into a GPL-3 package is compliant with both licenses.
 
 | surveycore name | Adapted from | survey version | Modified? | Notes |
 |-----------------|-------------|----------------|-----------|-------|
-| `.vcov_pair_taylor()` | `survey:::svyvar` linearization in `survey/R/surveysummary.R` | 4.4.8 | Yes | Bivariate domain-estimation; 3-column influence matrix; S7 `@variables` access |
+| `.vcov_pair_taylor()` | `survey:::svyvar` linearization in `survey/R/surveysummary.R` | 4.4.8 | Yes | Bivariate domain-estimation; 3-column influence matrix; S7 `@variables` access; `call` argument passed down so errors name the analysis function (#501) |
 | `.vcov_pair_replicate()` | Replicate variance of `survey:::svyvar` | 4.4.8 | Yes | Per-replicate (Var(X), Cov(X,Y), Var(Y)) computation; 3×3 meta-vcov via matrix replicate formula |
 | `.vcov_pair_srs()` | Taylor linearization of `survey:::svyvar` applied to `svydesign(ids=~1)` | 4.4.8 | Yes | SRS structure (each obs = own PSU); delegates to `.svy_recvar()` |
 | `.vcov_pair_calibrated()` | HT linearization of `survey:::svyvar` | 4.4.8 | Yes | HT variance formula for calibrated designs; in-domain rows only |
-| `.vcov_pair_twophase()` | Two-phase linearization of `survey:::svyvar` | 4.4.8 | Yes | Polarization identity applied to `.twophasevar()` scalar calls |
+| `.vcov_pair_twophase()` | Two-phase linearization of `survey:::svyvar` | 4.4.8 | Yes | Polarization identity applied to `.twophasevar()` scalar calls; `call` argument passed down so errors name the analysis function (#501) |
 
 ### Woodruff Quantile Helpers (R/13-analysis-quantiles.R)
 

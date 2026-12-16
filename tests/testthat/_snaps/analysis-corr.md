@@ -29,7 +29,7 @@
     Code
       get_corr(d, x = c(ord1, ord2), method = "polychoric")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polychoric"` is not supported for <surveycore::survey_nonprob> designs without replicate weights.
       i Supply bootstrap replicate weights via `repweights` in `as_survey_nonprob()` to use this method.
       v Use `method = "pearson"`, or supply replicate weights.
@@ -39,7 +39,7 @@
     Code
       get_corr(d, x = c(ord1, y2), method = "polyserial")
     Condition
-      Error in `.corr_latent_pair()`:
+      Error in `get_corr()`:
       x `method = "polyserial"` is not supported for <surveycore::survey_nonprob> designs without replicate weights.
       i Supply bootstrap replicate weights via `repweights` in `as_survey_nonprob()` to use this method.
       v Use `method = "pearson"`, or supply replicate weights.

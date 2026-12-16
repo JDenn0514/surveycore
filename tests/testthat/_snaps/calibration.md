@@ -121,7 +121,7 @@
     Code
       surveycore:::.apply_caldata_projection(u, list(cd_bad))
     Condition
-      Error in `surveycore:::.apply_caldata_projection()`:
+      Error:
       x Within-PSU calibration (stage != 0) is not supported in v1.
       i 1 caldata element has stage != 0L.
       v Use population-level calibration only.
@@ -131,7 +131,7 @@
     Code
       surveycore:::.apply_caldata_projection(u_10, list(cd_5))
     Condition
-      Error in `surveycore:::.apply_caldata_projection()`:
+      Error:
       x Calibration projection dimension mismatch.
       i Linearization vector has 10 rows; caldata `w` has length 5.
       v Use `surveytidy::filter()` for a domain, or set `design@calibration <- NULL` after removing rows.
@@ -141,7 +141,7 @@
     Code
       surveycore:::.apply_caldata_projection(u, list(cd, NULL))
     Condition
-      Error in `surveycore:::.apply_caldata_projection()`:
+      Error:
       x caldata element(s) 2 are NULL.
       i All @calibration list elements must be constructed via `as_caldata()`.
       v Inspect `design@calibration` for NULL entries.

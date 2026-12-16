@@ -60,7 +60,8 @@
   y_col,
   domain,
   mats = NULL,
-  compute_se = TRUE
+  compute_se = TRUE,
+  call = rlang::caller_env()
 ) {
   data <- design@data
   vars <- design@variables
@@ -91,7 +92,7 @@
   u <- domain * (y_safe - ybar)
 
   infl_mat <- matrix(w * u / N_d, ncol = 1L, dimnames = list(NULL, y_col))
-  infl_mat <- .maybe_apply_calibration(infl_mat, design)
+  infl_mat <- .maybe_apply_calibration(infl_mat, design, call = call)
 
   se <- NA_real_
   if (compute_se) {
@@ -104,7 +105,8 @@
       mats$clusters_mat,
       mats$strata_mat,
       mats$fpcs,
-      lonely.psu = getOption("survey.lonely.psu", "remove")
+      lonely.psu = getOption("survey.lonely.psu", "remove"),
+      call = call
     )
     se <- sqrt(max(0, v[1L, 1L]))
   }
@@ -168,7 +170,13 @@
 #                 convert the replicate columns here.
 # @return Named list: mean, se, se_srs, n, n_weighted, joint (see
 #   .joint_vcov()).
-.replicate_mean_cell <- function(design, y_col, domain, rep_mat = NULL) {
+.replicate_mean_cell <- function(
+  design,
+  y_col,
+  domain,
+  rep_mat = NULL,
+  call = rlang::caller_env()
+) {
   data <- design@data
   vars <- design@variables
   w <- data[[vars$weights]]
@@ -227,7 +235,8 @@
     scale = vars$scale,
     rscales = if (!is.null(vars$rscales)) vars$rscales else rep(1L, R),
     mse = isTRUE(vars$mse),
-    coef = ybar
+    coef = ybar,
+    call = call
   )
 
   se <- sqrt(max(0, v))
@@ -257,7 +266,12 @@
 # @param y_col   Character: variable name.
 # @param domain  Numeric 0/1 vector (full length): 1 = in domain and non-NA.
 # @return Named list: mean, se, se_srs, n, n_weighted.
-.twophase_mean_cell <- function(design, y_col, domain) {
+.twophase_mean_cell <- function(
+  design,
+  y_col,
+  domain,
+  call = rlang::caller_env()
+) {
   data <- design@data
   ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]] # logical, full length
@@ -296,7 +310,7 @@
   lonely.psu <- getOption("survey.lonely.psu", "remove")
   # NA outcomes leave the design as in survey's na.rm = TRUE (issue #485)
   dropped <- is.na(data[[y_col]])
-  v_raw <- .twophasevar(influence, design, lonely.psu, dropped)
+  v_raw <- .twophasevar(influence, design, lonely.psu, dropped, call = call)
   v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L] else as.numeric(v_raw)
 
   se <- sqrt(max(0, v_scalar))
@@ -400,7 +414,8 @@
   domain,
   mats = NULL,
   compute_se = TRUE,
-  rep_mat = NULL
+  rep_mat = NULL,
+  call = rlang::caller_env()
 ) {
   if (S7::S7_inherits(design, survey_taylor)) {
     .taylor_mean_cell(
@@ -408,15 +423,22 @@
       y_col,
       domain,
       mats = mats,
-      compute_se = compute_se
+      compute_se = compute_se,
+      call = call
     )
   } else if (S7::S7_inherits(design, survey_replicate)) {
-    .replicate_mean_cell(design, y_col, domain, rep_mat = rep_mat)
+    .replicate_mean_cell(design, y_col, domain, rep_mat = rep_mat, call = call)
   } else if (S7::S7_inherits(design, survey_twophase)) {
-    .twophase_mean_cell(design, y_col, domain)
+    .twophase_mean_cell(design, y_col, domain, call = call)
   } else if (S7::S7_inherits(design, survey_nonprob)) {
     if (.nonprob_has_repweights(design)) {
-      .replicate_mean_cell(design, y_col, domain, rep_mat = rep_mat)
+      .replicate_mean_cell(
+        design,
+        y_col,
+        domain,
+        rep_mat = rep_mat,
+        call = call
+      )
     } else {
       .warn_nonprob_srs_fallback()
       .calibrated_mean_cell(design, y_col, domain)
@@ -433,6 +455,7 @@
           "or {.fn as_survey_twophase}."
         )
       ),
+      call = call,
       class = "surveycore_error_unsupported_class"
     )
   }

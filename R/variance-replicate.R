@@ -23,12 +23,20 @@
 # mse: TRUE = compare to full-sample estimate (coef); FALSE = compare to
 #      mean of replicates.
 # coef: the full-sample estimate (used only when mse = TRUE).
-.svy_rep_var <- function(thetas, scale, rscales, mse = TRUE, coef = NULL) {
+.svy_rep_var <- function(
+  thetas,
+  scale,
+  rscales,
+  mse = TRUE,
+  coef = NULL,
+  call = rlang::caller_env()
+) {
   # Drop NA replicates
   ok <- !is.na(thetas)
   if (!any(ok)) {
     cli::cli_abort(
       c("x" = "All replicates produced NA estimates."),
+      call = call,
       class = "surveycore_error_all_replicates_na"
     )
   }
@@ -92,7 +100,8 @@
   y_col,
   na.rm,
   full_stat_fn,
-  rep_stat_fn
+  rep_stat_fn,
+  call = rlang::caller_env()
 ) {
   data <- design@data
   vars <- design@variables
@@ -118,7 +127,8 @@
     scale = vars$scale,
     rscales = if (!is.null(vars$rscales)) vars$rscales else rep(1L, n_rep),
     mse = isTRUE(vars$mse),
-    coef = full_est
+    coef = full_est,
+    call = call
   )
 
   list(stat = full_est, var = v, se = sqrt(v))
@@ -126,7 +136,13 @@
 
 # Compute weighted mean and its variance for a survey_replicate design.
 # Returns list(mean, var, se).
-.replicate_mean <- function(design, y_col, na.rm = TRUE) {
+.replicate_mean <- function(
+  design,
+  y_col,
+  # nolint next: object_name_linter.
+  na.rm = TRUE,
+  call = rlang::caller_env()
+) {
   res <- .replicate_estimate(
     design,
     y_col,
@@ -136,21 +152,29 @@
     # gives column (replicate) weight sums. Both are O(N*R) with BLAS.
     rep_stat_fn = function(y, rep_mat) {
       as.numeric(y %*% rep_mat) / colSums(rep_mat)
-    }
+    },
+    call = call
   )
   list(mean = res$stat, var = res$var, se = res$se)
 }
 
 # Compute weighted total and its variance for a survey_replicate design.
 # Returns list(total, var, se).
-.replicate_total <- function(design, y_col, na.rm = TRUE) {
+.replicate_total <- function(
+  design,
+  y_col,
+  # nolint next: object_name_linter.
+  na.rm = TRUE,
+  call = rlang::caller_env()
+) {
   res <- .replicate_estimate(
     design,
     y_col,
     na.rm,
     full_stat_fn = function(y, w) sum(y * w),
     # BLAS matrix multiply: (y %*% rep_mat) gives per-replicate weighted totals.
-    rep_stat_fn = function(y, rep_mat) as.numeric(y %*% rep_mat)
+    rep_stat_fn = function(y, rep_mat) as.numeric(y %*% rep_mat),
+    call = call
   )
   list(total = res$stat, var = res$var, se = res$se)
 }

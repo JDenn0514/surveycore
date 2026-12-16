@@ -395,7 +395,7 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
 # @param caldata  A list of caldata elements (each created by as_caldata()).
 # @return The projected matrix `u`, same dimensions as input.
 # @noRd
-.apply_caldata_projection <- function(u, caldata) {
+.apply_caldata_projection <- function(u, caldata, call = rlang::caller_env()) {
   # Guard 0: empty list pass-through
   if (length(caldata) == 0L) {
     return(u)
@@ -416,6 +416,7 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
         ),
         "v" = "Inspect {.code design@calibration} for NULL entries."
       ),
+      call = call,
       class = "surveycore_error_caldata_invalid_element"
     )
   }
@@ -431,6 +432,7 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
         ),
         "v" = "Use population-level calibration only."
       ),
+      call = call,
       class = "surveycore_error_caldata_within_stage_unsupported"
     )
   }
@@ -450,6 +452,7 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
             "{.code design@calibration <- NULL} after removing rows."
           )
         ),
+        call = call,
         class = "surveycore_error_caldata_projection_dimension_mismatch"
       )
     }
@@ -468,9 +471,13 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
 # @param design      A survey_taylor or survey_replicate object.
 # @return The (possibly projected) linearized matrix.
 # @noRd
-.maybe_apply_calibration <- function(linearized, design) {
+.maybe_apply_calibration <- function(
+  linearized,
+  design,
+  call = rlang::caller_env()
+) {
   if (!is.null(design@calibration) && length(design@calibration) > 0L) {
-    .apply_caldata_projection(linearized, design@calibration)
+    .apply_caldata_projection(linearized, design@calibration, call = call)
   } else {
     linearized
   }
@@ -488,11 +495,15 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
 # @param design  A survey_taylor object.
 # @return The (possibly projected) influence matrix.
 # @noRd
-.project_finite_influence <- function(infl, design) {
+.project_finite_influence <- function(
+  infl,
+  design,
+  call = rlang::caller_env()
+) {
   if (!all(is.finite(infl))) {
     return(infl)
   }
-  .maybe_apply_calibration(infl, design)
+  .maybe_apply_calibration(infl, design, call = call)
 }
 
 

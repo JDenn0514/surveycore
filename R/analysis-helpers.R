@@ -1299,7 +1299,12 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 # @param mats    The .build_cluster_matrices() list (ctx$mats), or NULL to
 #                build it here. Used on the Taylor route only.
 # @return k x k numeric matrix, or NULL when any cell has no joint form.
-.joint_vcov <- function(design, joint, mats = NULL) {
+.joint_vcov <- function(
+  design,
+  joint,
+  mats = NULL,
+  call = rlang::caller_env()
+) {
   k <- length(joint)
   if (any(vapply(joint, is.null, logical(1L)))) {
     return(NULL)
@@ -1321,7 +1326,8 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
       mats$clusters_mat,
       mats$strata_mat,
       mats$fpcs,
-      lonely.psu = getOption("survey.lonely.psu", "remove")
+      lonely.psu = getOption("survey.lonely.psu", "remove"),
+      call = call
     )
   } else {
     vars <- design@variables
@@ -1358,12 +1364,18 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 #                `joint` (the Taylor SE step). When supplied, it is attached
 #                and .joint_vcov() is not called again.
 # @return result, possibly with a ".vcov" attribute.
-.attach_joint_vcov <- function(result, design, joint, v = NULL) {
+.attach_joint_vcov <- function(
+  result,
+  design,
+  joint,
+  v = NULL,
+  call = rlang::caller_env()
+) {
   if (nrow(result) == 0L) {
     return(result)
   }
   if (is.null(v)) {
-    v <- .joint_vcov(design, joint)
+    v <- .joint_vcov(design, joint, call = call)
   }
   if (!is.null(v)) {
     nms <- .build_coef_names(result, attr(result, ".survey_result"))
@@ -1461,7 +1473,8 @@ TAYLOR_SE_BLOCK <- 32L
   vals,
   mats,
   lonely.psu = getOption("survey.lonely.psu", "remove"),
-  v = NULL
+  v = NULL,
+  call = rlang::caller_env()
 ) {
   k <- ncol(vals)
   ok <- all(is.finite(vals))
@@ -1477,7 +1490,8 @@ TAYLOR_SE_BLOCK <- 32L
           mats$clusters_mat,
           mats$strata_mat,
           mats$fpcs,
-          lonely.psu = lonely.psu
+          lonely.psu = lonely.psu,
+          call = call
         )
         sqrt(max(0, v[1L, 1L]))
       },
@@ -1494,7 +1508,8 @@ TAYLOR_SE_BLOCK <- 32L
       mats$clusters_mat,
       mats$strata_mat,
       mats$fpcs,
-      lonely.psu = lonely.psu
+      lonely.psu = lonely.psu,
+      call = call
     )
     se[blk] <- sqrt(pmax(0, diag(v)))
   }
@@ -1514,8 +1529,18 @@ TAYLOR_SE_BLOCK <- 32L
 #                  na.rm = FALSE override sets that cell's SE to NaN.
 # @param ctx       The call context from .cell_context().
 # @return Unnamed numeric vector, one SE per buffered cell.
-.variance_flush_se <- function(columns, override, ctx) {
-  se <- .taylor_cell_se(do.call(cbind, columns), ctx$mats, ctx$lonely.psu)
+.variance_flush_se <- function(
+  columns,
+  override,
+  ctx,
+  call = rlang::caller_env()
+) {
+  se <- .taylor_cell_se(
+    do.call(cbind, columns),
+    ctx$mats,
+    ctx$lonely.psu,
+    call = call
+  )
   se[override] <- NaN
   se
 }
@@ -1538,11 +1563,17 @@ TAYLOR_SE_BLOCK <- 32L
 # @return Named list: se (acc_se with each live cell's SE filled in) and v
 #   (the k x k .joint_vcov() matrix on the Taylor route, else NULL). Pass v
 #   to .attach_joint_vcov().
-.taylor_se_step <- function(design, acc_joint, acc_se, ctx) {
+.taylor_se_step <- function(
+  design,
+  acc_joint,
+  acc_se,
+  ctx,
+  call = rlang::caller_env()
+) {
   if (!ctx$taylor) {
     return(list(se = acc_se, v = NULL))
   }
-  v_all <- .joint_vcov(design, acc_joint, mats = ctx$mats)
+  v_all <- .joint_vcov(design, acc_joint, mats = ctx$mats, call = call)
   kinds <- vapply(acc_joint, function(j) j$kind, character(1L))
   live <- kinds == "infl"
   if (any(live)) {
@@ -1551,7 +1582,8 @@ TAYLOR_SE_BLOCK <- 32L
       vals,
       ctx$mats,
       ctx$lonely.psu,
-      v = v_all[live, live, drop = FALSE]
+      v = v_all[live, live, drop = FALSE],
+      call = call
     )
   }
   list(se = acc_se, v = v_all)

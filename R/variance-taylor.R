@@ -25,7 +25,8 @@
   fpc,
   lonely.psu = "remove",
   stratum = NULL,
-  stage = 1L
+  stage = 1L,
+  call = rlang::caller_env()
 ) {
   stratum_center <- attr(x, "recentering")
   if (is.null(stratum_center)) {
@@ -79,10 +80,12 @@
     average = NA_real_ * crossprod(x),
     fail = cli::cli_abort(
       c("x" = "Stratum {.val {stratum}} has only one PSU at stage {stage}."),
+      call = call,
       class = "surveycore_error_lonely_psu"
     ),
     cli::cli_abort(
       c("x" = "Unknown {.arg lonely.psu} value: {.val {lonely.psu}}."),
+      call = call,
       class = "surveycore_error_lonely_psu_unknown_option"
     )
   )
@@ -97,7 +100,8 @@
   nPSU,
   fpc,
   lonely.psu = "remove",
-  stage = 0L
+  stage = 0L,
+  call = rlang::caller_env()
 ) {
   if (NROW(x) == 0L) {
     return(matrix(0, NCOL(x), NCOL(x)))
@@ -122,7 +126,8 @@
       fpc_sub,
       lonely.psu = lonely.psu,
       stratum = strata[index][[1L]],
-      stage = stage
+      stage = stage,
+      call = call
     )
   })
 
@@ -154,7 +159,8 @@
   popmat,
   lonely.psu = "remove",
   one.stage = FALSE,
-  stage = 1L
+  stage = 1L,
+  call = rlang::caller_env()
 ) {
   n <- NROW(x)
   fpc <- if (is.null(popmat)) NULL else popmat[, 1L]
@@ -166,7 +172,8 @@
     nPSUs[, 1L],
     fpc,
     lonely.psu = lonely.psu,
-    stage = stage
+    stage = stage,
+    call = call
   )
 
   if (!isTRUE(one.stage) && !is.null(popmat) && NCOL(clusters) > 1L) {
@@ -179,7 +186,8 @@
         popmat[index, -1L, drop = FALSE],
         lonely.psu = lonely.psu,
         one.stage = one.stage - 1L,
-        stage = stage + 1L
+        stage = stage + 1L,
+        call = call
       ) *
         nPSUs[index[[1L]], 1L] /
         popmat[index[[1L]], 1L]
@@ -202,7 +210,9 @@
   stratas,
   fpcs,
   lonely.psu = "remove",
-  one.stage = FALSE
+  # nolint next: object_name_linter.
+  one.stage = FALSE,
+  call = rlang::caller_env()
 ) {
   x <- as.matrix(x)
   .svy_multistage(
@@ -213,7 +223,8 @@
     popmat = fpcs[["popsize"]],
     lonely.psu = lonely.psu,
     one.stage = one.stage,
-    stage = 1L
+    stage = 1L,
+    call = call
   )
 }
 
@@ -263,7 +274,13 @@
 
 # Compute weighted mean and its variance for a single numeric variable.
 # Returns list(mean, var, se, df).
-.taylor_mean <- function(design, y_col, na.rm = TRUE) {
+.taylor_mean <- function(
+  design,
+  y_col,
+  # nolint next: object_name_linter.
+  na.rm = TRUE,
+  call = rlang::caller_env()
+) {
   inp <- .taylor_build_inputs(design, y_col, na.rm = na.rm)
   lonely.psu <- getOption("survey.lonely.psu", "remove")
 
@@ -273,7 +290,11 @@
   average <- drop(crossprod(x, w) / psum) # weighted mean
 
   x_centered <- sweep(x, 2L, average)
-  linearized <- .maybe_apply_calibration(x_centered * w / psum, design)
+  linearized <- .maybe_apply_calibration(
+    x_centered * w / psum,
+    design,
+    call = call
+  )
   cal_df_reduction <- .get_calibration_df_reduction(design)
 
   v <- .svy_recvar(
@@ -281,7 +302,8 @@
     inp$clusters,
     inp$stratas,
     inp$fpcs,
-    lonely.psu = lonely.psu
+    lonely.psu = lonely.psu,
+    call = call
   )
 
   df_design <- max(1L, .degf_taylor(design@data, design@variables))
@@ -312,7 +334,13 @@
 
 # Compute weighted total and its variance for a single numeric variable.
 # Returns list(total, var, se, df).
-.taylor_total <- function(design, y_col, na.rm = TRUE) {
+.taylor_total <- function(
+  design,
+  y_col,
+  # nolint next: object_name_linter.
+  na.rm = TRUE,
+  call = rlang::caller_env()
+) {
   inp <- .taylor_build_inputs(design, y_col, na.rm = na.rm)
   lonely.psu <- getOption("survey.lonely.psu", "remove")
 
@@ -320,7 +348,7 @@
   w <- inp$w
   total <- drop(crossprod(x, w)) # weighted total
 
-  linearized <- .maybe_apply_calibration(x * w, design)
+  linearized <- .maybe_apply_calibration(x * w, design, call = call)
   cal_df_reduction <- .get_calibration_df_reduction(design)
 
   v <- .svy_recvar(
@@ -328,7 +356,8 @@
     inp$clusters,
     inp$stratas,
     inp$fpcs,
-    lonely.psu = lonely.psu
+    lonely.psu = lonely.psu,
+    call = call
   )
 
   df_design <- max(1L, .degf_taylor(design@data, design@variables))
@@ -387,7 +416,15 @@
 #   $sigma      3x3 meta-vcov of (Var(X), Cov(X,Y), Var(Y))
 #   $n          Pairwise unweighted count (in-domain, non-NA for both)
 #   $n_weighted Pairwise weighted sum
-.vcov_pair_taylor <- function(design, x_col, y_col, domain, na.rm = TRUE) {
+.vcov_pair_taylor <- function(
+  design,
+  x_col,
+  y_col,
+  domain,
+  # nolint next: object_name_linter.
+  na.rm = TRUE,
+  call = rlang::caller_env()
+) {
   data <- design@data
   vars <- design@variables
   w <- data[[vars$weights]]
@@ -443,13 +480,14 @@
 
   infl_mat <- cbind(infl_a, infl_b, infl_c)
   colnames(infl_mat) <- c("a", "b", "c")
-  infl_mat <- .project_finite_influence(infl_mat, design)
+  infl_mat <- .project_finite_influence(infl_mat, design, call = call)
   sigma <- .svy_recvar(
     infl_mat,
     mats$clusters_mat,
     mats$strata_mat,
     mats$fpcs,
-    lonely.psu = lonely.psu
+    lonely.psu = lonely.psu,
+    call = call
   )
 
   list(a = a, b = b, c = c_val, sigma = sigma, n = n_d, n_weighted = W_d)
