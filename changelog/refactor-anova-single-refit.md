@@ -30,6 +30,20 @@ The #462 weight divisor and the #412 error call are unchanged. The
 variance step that the last refit skips can raise only conditions that the
 full fit or an earlier refit on the same design raises first.
 
+## Changes
+
+- `refactor(analysis): refit each reduced model once in the sequential LRT`
+
+Bench medians on nhanes_2017 complete cases (6,302 rows), base `b5c3d464`
+against this branch, both installed byte-compiled:
+
+| Case | Before (ms) | After (ms) |
+|---|---|---|
+| LRT, Taylor, 3 terms | 620 | 267 |
+| Wald, Taylor, 3 terms | 199 | 173 |
+| LRT, 80 reps, 3 terms | 4,782 | 1,762 |
+| Wald, 80 reps, 3 terms | 1,938 | 1,765 |
+
 ## Files Modified
 
 - `R/glm-anova.R`: `.anova_sequential()` refits each reduced model once;
