@@ -590,16 +590,16 @@
 #   $sigma      3x3 meta-vcov of (Var(X), Cov(X,Y), Var(Y))
 #   $n          Pairwise unweighted count (in-domain, non-NA for both)
 #   $n_weighted Pairwise weighted sum
-# @param mats  The .build_cluster_matrices() list, or NULL to build it here.
-#               get_corr() builds it once per call.
+# @param mats  The .build_cluster_matrices() list. get_corr() builds it once
+#               per call.
 .vcov_pair_taylor <- function(
   design,
   x_col,
   y_col,
   domain,
   # nolint next: object_name_linter.
-  na.rm = TRUE,
-  mats = NULL,
+  na.rm,
+  mats,
   call = rlang::caller_env()
 ) {
   data <- design@data
@@ -651,10 +651,6 @@
   infl_b <- w * pair_mask * (cx * cy - b) / W_d
   infl_c <- w * pair_mask * (cy^2 - c_val) / W_d
 
-  # Build cluster / strata / FPC structure from full dataset
-  if (is.null(mats)) {
-    mats <- .build_cluster_matrices(data, vars)
-  }
   lonely.psu <- getOption("survey.lonely.psu", "remove")
 
   infl_mat <- cbind(infl_a, infl_b, infl_c)

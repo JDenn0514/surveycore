@@ -298,9 +298,6 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
   locs <- vctrs::vec_group_loc(domain_data)$loc
   first <- vapply(locs, `[[`, integer(1L), 1L)
   combos <- domain_data[first, , drop = FALSE]
-  if (nrow(combos) == 0L) {
-    return(list(combos = combos, rows = list()))
-  }
   # Sort: non-NA combos first, NA combos last.
   # Leftmost group variable is the primary sort key.
   # unname() prevents column names from colliding with order()'s named

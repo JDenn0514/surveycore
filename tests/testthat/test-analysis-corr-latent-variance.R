@@ -200,7 +200,7 @@ test_that(".corr_taylor_variance_latent() returns positive var_z and var_z_srs",
     active_domain = active,
     rho_hat_full = fit$rho
   )
-  out <- .corr_taylor_variance_latent(d, ifs, w, active)
+  out <- .corr_taylor_variance_latent(d, ifs, active)
   expect_true(is.list(out))
   expect_named(out, c("var_z", "var_z_srs"))
   expect_true(out$var_z > 0)
@@ -216,7 +216,7 @@ test_that(".corr_taylor_variance_latent() does not reweight the influence", {
   w <- d@data$wt
   set.seed(2L)
   ifs <- stats::rnorm(nrow(d@data))
-  out <- .corr_taylor_variance_latent(d, ifs, w, active)
+  out <- .corr_taylor_variance_latent(d, ifs, active)
 
   mats <- .build_cluster_matrices(d@data, d@variables)
   recvar <- function(x) {
@@ -253,7 +253,7 @@ test_that(".corr_taylor_variance_latent() gives the Pearson Fisher-z SE", {
     },
     numeric(1L)
   )
-  out <- .corr_taylor_variance_latent(d, ifs, w, rep(TRUE, length(w)))
+  out <- .corr_taylor_variance_latent(d, ifs, rep(TRUE, length(w)))
   pearson <- get_corr(d, c(y1, y2), variance = "se")
   expect_equal(
     sqrt(out$var_z),

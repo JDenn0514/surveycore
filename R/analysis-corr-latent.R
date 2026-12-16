@@ -1404,7 +1404,7 @@
 # ── .corr_taylor_variance_latent() ───────────────────────────────────────────
 #
 # Design-based Taylor variance on the Fisher-z scale, reusing the existing
-# HT / Hájek machinery (see .vcov_pair_taylor() in R/analysis-corr-helpers.R;
+# HT / Hájek machinery (see .vcov_pair_taylor() in R/variance-taylor.R;
 # both paths drive .svy_recvar() with a cluster/strata/FPC matrix built
 # from the design).
 #
@@ -1422,8 +1422,6 @@
 # Arguments:
 #   design        — survey_taylor.
 #   if_z          — numeric length `sum(active_domain)`; Fisher-z IF values.
-#   w             — full-length weight vector (aligned to @data rows).
-#                   (Not used directly; design weights come from `design`.)
 #   active_domain — logical or 0/1 mask aligned to @data rows.
 #   mats          — the .build_cluster_matrices() list, or NULL to build it.
 #
@@ -1431,7 +1429,6 @@
 .corr_taylor_variance_latent <- function(
   design,
   if_z,
-  w,
   active_domain,
   mats = NULL,
   call = rlang::caller_env()
@@ -2046,7 +2043,6 @@
     var_out <- .corr_taylor_variance_latent(
       design,
       if_z = if_z,
-      w = w_full,
       active_domain = pair_active,
       mats = mats,
       call = call
