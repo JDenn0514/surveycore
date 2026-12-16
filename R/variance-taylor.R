@@ -8,7 +8,8 @@
 # .svy_recvar() are adapted from the survey package by Thomas Lumley
 # (https://cran.r-project.org/package=survey), licensed under GPL-2 | GPL-3.
 # Modifications: integrated with S7 classes; RCPP dispatch removed; error
-# messages converted to cli format.
+# messages converted to cli format; .svy_onestage() rewritten with no loop
+# over strata, and the vendored loop kept as .svy_onestage_loop().
 # ---------------------------------------------------------------------------
 
 # ===========================================================================
@@ -91,14 +92,187 @@
   )
 }
 
-# One stage of the multistage variance calculation (iterates over strata).
-# Adapted from survey:::onestage.
+# One stage of the multistage variance calculation, with no loop over strata.
+# Gives the matrix .svy_onestage_loop() gives, summed in another order.
+#
+# Stratum h has m_h = nPSU (its first row's value), k_h observed PSUs with
+# totals z_i, and the scale s_h of .svy_onestrat(). The stratum term is
+#   s_h * (sum_i (z_i - c_h)(z_i - c_h)' + (m_h - k_h)_+ c_h c_h'),
+# where c_h = sum_i z_i / max(k_h, m_h): the zero rows that .svy_onestrat()
+# adds when k_h < m_h each add c_h c_h'. Under "adjust", a stratum with one
+# observed PSU is centred on the stage mean in place of c_h. One crossprod()
+# sums every term: the PSU rows, plus one row sqrt(pad * s_h) * c_h for each
+# padded stratum.
+#
+# `strata` and `clusters` are the integer codes of .build_cluster_matrices()
+# (or of the two-phase and recursive callers). A code that is a positive
+# whole number no larger than 2n + 16 indexes a bin directly, so no code is
+# made again; other values are recoded with .group_codes(), which sorts as
+# factor() sorts.
+#
+# These inputs go to .svy_onestage_loop(), the vendored code kept unchanged:
+#   - a non-finite value in `x` (the loop drops a stratum element by element;
+#     see .taylor_cell_se());
+#   - strata or nPSU that are not whole numbers or hold NA (factor() merges
+#     near-equal doubles, and the loop pads a fractional count down);
+#   - a lonely.psu value outside the five known ones (the loop errors only
+#     when it reaches a stratum with one PSU);
+#   - NA in the finite population correction, or a correction
+#     that is not constant within a stratum (the loop pairs per-PSU scales
+#     in first-appearance order with rowsum() totals in sorted order).
 .svy_onestage <- function(
   x,
   strata,
   clusters,
   nPSU,
   fpc,
+  lonely.psu = "remove",
+  stage = 0L,
+  call = rlang::caller_env()
+) {
+  n <- NROW(x)
+  if (n == 0L) {
+    return(matrix(0, NCOL(x), NCOL(x)))
+  } # nocov — empty subsets excluded before call
+
+  x_tot <- colSums(x)
+  f <- if (is.null(fpc)) 1 else ifelse(fpc == Inf, 1, (fpc - nPSU) / fpc)
+  use_loop <- !all(is.finite(x_tot)) ||
+    !.onestage_whole(strata) ||
+    !(is.character(lonely.psu) && length(lonely.psu) == 1L) ||
+    !(lonely.psu %in% c("remove", "adjust", "certainty", "average", "fail")) ||
+    !.onestage_whole(nPSU) ||
+    anyNA(f)
+  if (use_loop) {
+    return(.svy_onestage_loop(
+      x,
+      strata,
+      clusters,
+      nPSU,
+      fpc,
+      lonely.psu = lonely.psu,
+      stage = stage,
+      call = call
+    ))
+  }
+
+  s <- .onestage_bins(strata, n)
+  n_s <- max(s)
+  # First row of each stratum: assigning in reverse leaves the first value
+  m_h <- numeric(n_s)
+  m_h[rev(s)] <- rev(nPSU)
+  f_h <- numeric(n_s)
+  f <- rep_len(f, n)
+  f_h[rev(s)] <- rev(f)
+  if (!all(f == f_h[s])) {
+    return(.svy_onestage_loop(
+      x,
+      strata,
+      clusters,
+      nPSU,
+      fpc,
+      lonely.psu = lonely.psu,
+      stage = stage,
+      call = call
+    ))
+  }
+
+  # PSU index: the cluster code when each cluster lies in one stratum,
+  # otherwise a code for each (stratum, cluster) pair, as the loop counts a
+  # cluster once in each stratum it appears in.
+  u <- if (is.numeric(clusters) && !anyNA(clusters)) {
+    .onestage_bins(clusters, n)
+  } else {
+    NULL
+  }
+  if (!is.null(u)) {
+    psu_stratum <- integer(max(u))
+    psu_stratum[u] <- s
+    if (!all(psu_stratum[u] == s)) u <- NULL
+  }
+  if (is.null(u)) {
+    u <- .group_codes(clusters, s)
+    psu_stratum <- integer(max(u))
+    psu_stratum[u] <- s
+  }
+
+  z <- rowsum(x, u, reorder = TRUE)
+  st <- psu_stratum[tabulate(u, nbins = length(psu_stratum)) > 0L]
+  present <- tabulate(s, nbins = n_s) > 0L
+  k_h <- tabulate(st, nbins = n_s)
+  sums <- matrix(0, n_s, NCOL(x))
+  sums[present, ] <- rowsum(z, st, reorder = TRUE)
+
+  scale_h <- ifelse(m_h > 1, f_h * m_h / (m_h - 1), f_h)
+  pad_h <- pmax(m_h - k_h, 0)
+  centre <- sums / pmax(k_h, m_h)
+  if (lonely.psu == "adjust") {
+    n_psus_all <- sum(m_h[present])
+    adj <- present & k_h == 1L
+    centre[adj, ] <- rep(x_tot / n_psus_all, each = sum(adj))
+  }
+
+  zero_h <- f_h < 1e-7
+  lonely_h <- present & !zero_h & m_h <= 1
+  if (lonely.psu == "fail" && any(lonely_h)) {
+    h <- which(lonely_h)[[1L]]
+    stratum <- strata[[match(h, s)]]
+    cli::cli_abort(
+      c("x" = "Stratum {.val {stratum}} has only one PSU at stage {stage}."),
+      call = call,
+      class = "surveycore_error_lonely_psu"
+    )
+  }
+  na_h <- if (lonely.psu == "average") {
+    present & !zero_h & (m_h <= 1 | (k_h == 1L & m_h > 1))
+  } else {
+    logical(n_s)
+  }
+  use_h <- present & !zero_h & !na_h
+
+  keep <- use_h[st]
+  dev <- (z[keep, , drop = FALSE] - centre[st[keep], , drop = FALSE]) *
+    sqrt(scale_h[st[keep]])
+  padded <- use_h & pad_h > 0
+  if (any(padded)) {
+    dev <- rbind(
+      dev,
+      centre[padded, , drop = FALSE] * sqrt(pad_h[padded] * scale_h[padded])
+    )
+  }
+  v <- crossprod(dev)
+  dimnames(v) <- NULL
+  v * sum(present) / sum(present & !na_h)
+}
+
+# Is `v` numeric, free of NA, and made of whole numbers?
+.onestage_whole <- function(v) {
+  is.numeric(v) && !anyNA(v) && (is.integer(v) || all(v == trunc(v)))
+}
+
+# Integer bins for .svy_onestage(): `v` itself when its values are positive
+# whole numbers no larger than 2n + 16, else dense codes in factor() order.
+.onestage_bins <- function(v, n) {
+  if (.onestage_whole(v)) {
+    r <- range(v)
+    if (r[[1L]] >= 1 && r[[2L]] <= 2 * n + 16) {
+      return(as.integer(v))
+    }
+  }
+  .group_codes(v)
+}
+
+# One stage of the multistage variance calculation (iterates over strata).
+# Adapted from survey:::onestage. .svy_onestage() calls it for the inputs it
+# does not vectorise.
+.svy_onestage_loop <- function(
+  x,
+  strata,
+  clusters,
+  # nolint next: object_name_linter.
+  nPSU,
+  fpc,
+  # nolint next: object_name_linter.
   lonely.psu = "remove",
   stage = 0L,
   call = rlang::caller_env()

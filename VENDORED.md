@@ -39,7 +39,8 @@ GPL-2/GPL-3 code into a GPL-3 package is compliant with both licenses.
 | surveycore name | Adapted from | survey version | Modified? | Notes |
 |-----------------|-------------|----------------|-----------|-------|
 | `.svy_onestrat()` | `survey:::onestrat` | 4.4.8 | Yes | cli errors; `getOption("survey.adjust.domain.lonely")` removed; `call` argument passed down so errors name the analysis function (#501) |
-| `.svy_onestage()` | `survey:::onestage` | 4.4.8 | Yes | `vapply` instead of `sapply`; cli error format; `call` argument passed down so errors name the analysis function (#501) |
+| `.svy_onestage()` | `survey:::onestage` | 4.4.8 | Yes | Rewritten with no loop over strata: two `rowsum()` calls and one `crossprod()` on the integer codes of `.build_cluster_matrices()`. Inputs it does not vectorise (non-finite influence, non-numeric strata, an unknown `lonely.psu`, an FPC that varies within a stratum) go to `.svy_onestage_loop()` |
+| `.svy_onestage_loop()` | `survey:::onestage` | 4.4.8 | Yes | The former `.svy_onestage()`: `vapply` instead of `sapply`; cli error format; `call` argument passed down so errors name the analysis function (#501) |
 | `.svy_multistage()` | `survey:::multistage` | 4.4.8 | Yes | RCPP path removed; renamed `fpcs` param to `popmat` for clarity; `call` argument passed down so errors name the analysis function (#501) |
 | `.svy_recvar()` | `survey:::svyrecvar` | 4.4.8 | Yes | RCPP dispatch and post-strata handling removed (Phase 0 scope); `call` argument passed down so errors name the analysis function (#501) |
 
