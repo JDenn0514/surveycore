@@ -371,21 +371,21 @@ test_that("get_t_test() df for a group with fewer rows than replicates matches s
   list(sc = as.numeric(res$df), sv = as.numeric(ref$parameter))
 }
 
-test_that("get_t_test() df with a replicate residual of 1e-6 matches svyttest()", {
+test_that("get_t_test() df, replicate residual 1e-6, matches svyttest()", {
   skip_if_not_installed("survey")
   out <- .rdf_near_df(.rdf_near_frame(611L, rel = 1e-6))
   expect_identical(out$sc, out$sv)
   expect_identical(out$sc, 7)
 })
 
-test_that("get_t_test() df with a replicate residual of 1e-4 matches svyttest()", {
+test_that("get_t_test() df, replicate residual 1e-4, matches svyttest()", {
   skip_if_not_installed("survey")
   out <- .rdf_near_df(.rdf_near_frame(612L, rel = 1e-4))
   expect_identical(out$sc, out$sv)
   expect_identical(out$sc, 8)
 })
 
-test_that("get_t_test() df with a replicate residual at the qr() tolerance matches svyttest()", {
+test_that("get_t_test() df at the qr() tolerance matches svyttest()", {
   skip_if_not_installed("survey")
   out <- .rdf_near_df(.rdf_near_frame(613L, rel = 1e-5))
   expect_identical(out$sc, out$sv)

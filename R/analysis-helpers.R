@@ -24,7 +24,7 @@
 #   .add_variance_cols()    — compute requested uncertainty columns
 #   .degf()                 — design degrees of freedom over estimate rows
 #   .degf_repweights()      — replicate-weight rank minus 1 over given rows
-#   .repweights_rank()      — qr() rank of the replicate weights, via crossprod()
+#   .repweights_rank()      — qr() rank of the replicate weights
 #   .gram_rank()            — the qr() rank rule on a Gram matrix
 #   TAYLOR_SE_BLOCK         — columns per stacked Taylor SE call
 #   .cell_context()         — per-call matrices and options for the cells
