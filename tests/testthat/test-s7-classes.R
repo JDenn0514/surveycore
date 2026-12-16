@@ -703,6 +703,20 @@ test_that("the non-finite replicate weight error names each column and the count
   )
 })
 
+test_that("as_survey_replicate() accepts finite weights whose sum overflows", {
+  df <- .df_rep_with(1e308, row = 3L)
+  df$repwt_2[[4L]] <- 1e308
+  expect_no_error(d <- .as_rep_brr(df))
+  expect_identical(d@data$repwt_2[[4L]], 1e308)
+})
+
+test_that("as_survey_replicate() takes integer weights summing past int max", {
+  df <- .df_rep_with(1)
+  df$repwt_2 <- rep(.Machine$integer.max, nrow(df))
+  expect_no_warning(d <- .as_rep_brr(df))
+  expect_identical(d@data$repwt_2[[1L]], .Machine$integer.max)
+})
+
 test_that("as_survey_replicate() accepts a zero replicate weight", {
   expect_no_error(d <- .as_rep_brr(.df_rep_with(0)))
   test_invariants(d)

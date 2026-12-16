@@ -1017,6 +1017,33 @@ test_that("get_freqs() refuses a nonprob non-finite replicate weight", {
   )
 })
 
+# The check first adds up every replicate weight and runs the count per
+# column only when that sum is not finite. Inf + -Inf is NaN, so an Inf and
+# a -Inf must still reach the count, in one column or in two.
+test_that("get_freqs() refuses an Inf and a -Inf in one replicate column", {
+  d <- .repwt_design_saved_pre_401(Inf)
+  bad <- d@data
+  bad$repwt_2[5L] <- -Inf
+  attr(d, "data") <- bad
+  expect_error(
+    get_freqs(d, group),
+    regexp = "column .*repwt_2.* has 2 non-finite values",
+    class = "surveycore_error_repweights_nonfinite"
+  )
+})
+
+test_that("get_freqs() refuses an Inf and a -Inf in two replicate columns", {
+  d <- .repwt_design_saved_pre_401(Inf)
+  bad <- d@data
+  bad$repwt_3[5L] <- -Inf
+  attr(d, "data") <- bad
+  expect_error(
+    get_freqs(d, group),
+    regexp = "columns .*repwt_2.* and .*repwt_3.* have 2 non-finite values",
+    class = "surveycore_error_repweights_nonfinite"
+  )
+})
+
 test_that("the non-finite replicate weight error names column and count", {
   d <- .repwt_design_saved_pre_401(NA_real_)
   expect_snapshot(error = TRUE, get_freqs(d, group))

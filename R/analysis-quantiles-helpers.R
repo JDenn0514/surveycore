@@ -95,9 +95,9 @@
 #   5. Back-transform CI for p_hat to quantile scale via .wtd_qs.
 #   6. se_q   = (ci_high - ci_low) / (2 * z_crit).
 #
-# The CDF indicator column "..surveycore_quantile_cdf.." is injected into a
-# local copy of design@data for the .mean_cell() call. S7 copy-on-modify
-# semantics ensure the caller's design is not modified.
+# The CDF indicator goes to .mean_cell() as a vector, not as a column of
+# design@data. A write to design@data runs the S7 class validators and
+# copies the data, once per probability.
 #
 # @param design        A survey design object.
 # @param y_all         Full-length numeric vector: the focal variable column
@@ -110,6 +110,9 @@
 #                      Use .degf(design, rows) over the cell's non-missing
 #                      rows. Finite df gives CI bounds that match
 #                      survey::svyquantile() at 1e-6 tolerance.
+# @param ctx           The call context from .cell_context(): ctx$mats and
+#                      ctx$rep_mat go to .mean_cell(), so a probability does
+#                      not build them again.
 # @return Named list: estimate, se, ci_low, ci_high, se_srs, n, n_weighted.
 #' @noRd
 .quantile_woodruff_cell <- function(
@@ -119,6 +122,7 @@
   prob,
   conf_level,
   degf_w,
+  ctx,
   call = rlang::caller_env()
 ) {
   dom_idx <- active_domain > 0
@@ -144,15 +148,21 @@
   # ── Weighted quantile ────────────────────────────────────────────────────
   qhat <- .wtd_qs(y_domain, w_domain, prob)
 
-  # ── Woodruff: CDF indicator column ───────────────────────────────────────
+  # ── Woodruff: CDF indicator ──────────────────────────────────────────────
   # z_i = I(y_i <= qhat) for in-domain rows; 0 for out-of-domain rows.
   # NAs in y_all are treated as > qhat (z_i = 0).
   z_full <- as.numeric(!is.na(y_all) & dom_idx & (y_all <= qhat))
-  tmp_col <- "..surveycore_quantile_cdf.."
-  design@data[[tmp_col]] <- z_full
 
   # ── SE of the CDF proportion via existing mean cell functions ────────────
-  cell <- .mean_cell(design, tmp_col, active_domain, call = call)
+  cell <- .mean_cell(
+    design,
+    "..surveycore_quantile_cdf..",
+    active_domain,
+    mats = ctx$mats,
+    rep_mat = ctx$rep_mat,
+    y = z_full,
+    call = call
+  )
   p_hat <- cell$mean
   se_p <- cell$se
 
