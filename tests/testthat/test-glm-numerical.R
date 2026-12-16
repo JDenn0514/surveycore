@@ -1920,14 +1920,15 @@ test_that("replicate fit with negative replicate weights matches svyglm()", {
     mse = TRUE
   )
   fit_sc <- survey_glm(d_sc, agep ~ sex)
-  # svyglm() does not silence the aic() warning of the two replicates that
-  # hold a negative weight.
-  expect_warning(
-    expect_warning(
-      fit_sv <- survey::svyglm(agep ~ sex, design = d_sv),
-      "NaNs produced"
-    ),
-    "NaNs produced"
+  # The survey side fits the gaussian model as quasi(identity, constant):
+  # the same coefficients and replicate SEs. gaussian()'s aic() takes
+  # log() of the weights, and glm.fit() in R 4.6 passes it the negative
+  # ones and warns; R-devel (PR#16008) leaves them out. quasi()'s aic()
+  # reads no weights, so no R version warns.
+  fit_sv <- survey::svyglm(
+    agep ~ sex,
+    design = d_sv,
+    family = stats::quasi(link = "identity", variance = "constant")
   )
   expect_equal(coef(fit_sc), coef(fit_sv), tolerance = 1e-10)
   expect_equal(
@@ -2068,9 +2069,14 @@ test_that(".glm_wls_refit() drops negative-weight rows as glm.fit() does", {
   x <- cbind(1, x1 = c(1, 2, 3, 4, 5))
   y <- c(1, 2, 2, 4, 6)
   w <- c(0.5, -0.1, 0.3, 0.3, 0.2)
-  expect_warning(
-    ref <- stats::glm.fit(x, y, weights = w, start = c(0, 1)),
-    "NaNs produced"
+  # quasi(identity, constant) gives the gaussian coefficients, and its
+  # aic() takes no log() of the negative weight, which warns in R 4.6.
+  ref <- stats::glm.fit(
+    x,
+    y,
+    weights = w,
+    start = c(0, 1),
+    family = stats::quasi(link = "identity", variance = "constant")
   )
   got <- .glm_wls_refit(x, y, w, NULL, 1e-11)
   expect_equal(got, ref$coefficients, tolerance = 1e-10)
