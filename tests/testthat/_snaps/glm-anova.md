@@ -31,7 +31,7 @@
     Code
       get_anova(fit, method = "Wald", null = c(0, 0))
     Condition
-      Error in `.reg_term_test()`:
+      Error in `get_anova()`:
       x `null` has length 2 but 1 coefficient are tested for term y3.
       v Supply one value per tested coefficient, or `null = NULL`.
 
@@ -50,7 +50,7 @@
     Code
       get_anova(fit)
     Condition
-      Error in `.anova_sequential()`:
+      Error in `get_anova()`:
       x Model is intercept-only; there are no terms to test.
       i Sequential ANOVA requires at least one non-intercept term in the formula.
       v Fit a model with at least one predictor, e.g. `y ~ x`.
@@ -112,7 +112,7 @@
     Code
       get_anova(list(fit_a, fit_b))
     Condition
-      Error in `.anova_compare()`:
+      Error in `get_anova()`:
       x Models are not symbolically nested.
       i Neither model's term set is a subset of the other.
       v Refit one model so its terms are a superset of the other's.
@@ -122,7 +122,7 @@
     Code
       get_anova(list(fit_y1, fit_y3))
     Condition
-      Error in `.anova_compare()`:
+      Error in `get_anova()`:
       x Models have different response variables.
       i y1 vs. y3.
 
@@ -131,7 +131,7 @@
     Code
       get_anova(list(fit_1, fit_2))
     Condition
-      Error in `.anova_compare()`:
+      Error in `get_anova()`:
       x Models were fit on designs with different @data or @variables slots.
       i Comparison mode requires both fits to reference semantically-identical designs (same rows, same design variables).
       v Confirm the two designs wrap the same data frame and use the same `ids` / `weights` / `strata` / `fpc` columns; typically this means fitting both models against one stored design object.
@@ -159,7 +159,7 @@
     Code
       get_anova(list(fit, fit))
     Condition
-      Error in `.anova_compare()`:
+      Error in `get_anova()`:
       x Both models have identical term sets; there are no terms to test.
       i Comparison mode requires one model's terms to be a strict superset of the other's.
       v Use `get_anova(model)` for sequential term tests, or fit one of the models with additional terms.

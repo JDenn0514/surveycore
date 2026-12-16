@@ -251,6 +251,7 @@ get_anova <- function(
         "x" = "{.arg object} is a zero-length list.",
         "v" = "Supply at least one {.cls survey_glm_fit}."
       ),
+      call = call,
       class = "surveycore_error_anova_empty_model_list"
     )
   }
@@ -273,6 +274,7 @@ get_anova <- function(
         "x" = "All elements of {.arg object} must inherit {.cls survey_glm_fit}.",
         "i" = "Bad element(s) at position(s) {.val {bad_idx}}: {.cls {bad_classes}}."
       ),
+      call = call,
       class = "surveycore_error_anova_object_invalid"
     )
   }
@@ -285,6 +287,7 @@ get_anova <- function(
         "x" = "{.arg null} must be numeric or {.code NULL}.",
         "i" = "Got {.cls {class(null)[1]}}."
       ),
+      call = call,
       class = "surveycore_error_null_length_mismatch"
     )
   }
@@ -436,6 +439,7 @@ get_anova <- function(
         "x" = "{.arg formula} (or {.arg response} / {.arg predictors}) is required when {.arg object} is a survey design.",
         "v" = "Supply a model formula, e.g. {.code get_anova(design, y ~ x1 + x2)}."
       ),
+      call = call,
       class = "surveycore_error_anova_formula_missing"
     )
   }

@@ -20,6 +20,6 @@
     Code
       .extract_clean_estimates(fit_noint, "treats2", 0.95)
     Condition
-      Error in `.extract_clean_estimates()`:
+      Error:
       x Reference row not found in model output. Expected exactly one intercept row.
 

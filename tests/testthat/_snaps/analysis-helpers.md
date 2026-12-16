@@ -30,7 +30,7 @@
     Code
       .build_meta(list(data = data.frame(x = 1)), list())
     Condition
-      Error in `.build_meta()`:
+      Error:
       x Unrecognized design class <list>.
 
 # .check_unsupported_class() throws for a plain data frame
@@ -38,7 +38,7 @@
     Code
       .check_unsupported_class(data.frame(x = 1), "get_means")
     Condition
-      Error in `.check_unsupported_class()`:
+      Error:
       x `get_means()` requires a survey design object.
       i Got <data.frame>.
 

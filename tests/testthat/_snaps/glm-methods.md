@@ -50,7 +50,7 @@
     Code
       summary(fit_null)
     Condition
-      Error in `.glm_check_fit_()`:
+      Error in `summary()`:
       x The internal fit_ slot is NULL. This can happen after serialization.
       v Refit the model to restore prediction support.
 
@@ -59,7 +59,7 @@
     Code
       predict(fit_null)
     Condition
-      Error in `.glm_check_fit_()`:
+      Error in `predict()`:
       x The internal fit_ slot is NULL. This can happen after serialization.
       v Refit the model to restore prediction support.
 
@@ -68,7 +68,7 @@
     Code
       residuals(fit_null, type = "response")
     Condition
-      Error in `.glm_check_fit_()`:
+      Error in `residuals()`:
       x The internal fit_ slot is NULL. This can happen after serialization.
       v Refit the model to restore prediction support.
 
@@ -77,7 +77,7 @@
     Code
       residuals(fit_null, type = "pearson")
     Condition
-      Error in `.glm_check_fit_()`:
+      Error in `residuals()`:
       x The internal fit_ slot is NULL. This can happen after serialization.
       v Refit the model to restore prediction support.
 
@@ -86,7 +86,7 @@
     Code
       residuals(fit_null, type = "deviance")
     Condition
-      Error in `.glm_check_fit_()`:
+      Error in `residuals()`:
       x The internal fit_ slot is NULL. This can happen after serialization.
       v Refit the model to restore prediction support.
 
@@ -95,7 +95,7 @@
     Code
       residuals(fit_null, type = "partial")
     Condition
-      Error in `.glm_check_fit_()`:
+      Error in `residuals()`:
       x The internal fit_ slot is NULL. This can happen after serialization.
       v Refit the model to restore prediction support.
 
@@ -112,7 +112,7 @@
     Code
       terms(fit_null)
     Condition
-      Error in `.glm_check_fit_()`:
+      Error in `terms()`:
       x The internal fit_ slot is NULL. This can happen after serialization.
       v Refit the model to restore prediction support.
 
@@ -121,7 +121,7 @@
     Code
       model.matrix(fit_null)
     Condition
-      Error in `.glm_check_fit_()`:
+      Error in `model.matrix()`:
       x The internal fit_ slot is NULL. This can happen after serialization.
       v Refit the model to restore prediction support.
 
@@ -130,7 +130,7 @@
     Code
       model.frame(fit_null)
     Condition
-      Error in `.glm_check_fit_()`:
+      Error in `model.frame()`:
       x The internal fit_ slot is NULL. This can happen after serialization.
       v Refit the model to restore prediction support.
 
@@ -139,7 +139,7 @@
     Code
       hatvalues(fit_null)
     Condition
-      Error in `.glm_check_fit_()`:
+      Error in `hatvalues()`:
       x The internal fit_ slot is NULL. This can happen after serialization.
       v Refit the model to restore prediction support.
 
@@ -168,7 +168,7 @@
     Code
       AIC(fit_null)
     Condition
-      Error in `.glm_check_fit_()`:
+      Error in `AIC()`:
       x The internal fit_ slot is NULL. This can happen after serialization.
       v Refit the model to restore prediction support.
 

@@ -3,7 +3,7 @@
     Code
       coef(rt)
     Condition
-      Error in `.check_result_preconditions()`:
+      Error in `coef()`:
       x `coef()` is not supported for <survey_t_test> objects.
       i These result types have dedicated columns (estimate, se, t_stat, df, p_value). Access them directly.
       v Use `result$estimate`, `result$se`, etc.
@@ -13,7 +13,7 @@
     Code
       coef(rp)
     Condition
-      Error in `.check_result_preconditions()`:
+      Error in `coef()`:
       x `coef()` is not supported for <survey_pairwise> objects.
       i These result types have dedicated columns (estimate, se, t_stat, df, p_value). Access them directly.
       v Use `result$estimate`, `result$se`, etc.
@@ -23,7 +23,7 @@
     Code
       vcov(rt)
     Condition
-      Error in `.check_result_preconditions()`:
+      Error in `vcov()`:
       x `vcov()` is not supported for <survey_t_test> objects.
       i These result types have dedicated columns (estimate, se, t_stat, df, p_value). Access them directly.
       v Use `result$estimate`, `result$se`, etc.
@@ -33,7 +33,7 @@
     Code
       SE(rt)
     Condition
-      Error in `.check_result_preconditions()`:
+      Error in `SE()`:
       x `vcov()` is not supported for <survey_t_test> objects.
       i These result types have dedicated columns (estimate, se, t_stat, df, p_value). Access them directly.
       v Use `result$estimate`, `result$se`, etc.
@@ -43,7 +43,7 @@
     Code
       confint(rt)
     Condition
-      Error in `.check_result_preconditions()`:
+      Error in `confint()`:
       x `coef()` is not supported for <survey_t_test> objects.
       i These result types have dedicated columns (estimate, se, t_stat, df, p_value). Access them directly.
       v Use `result$estimate`, `result$se`, etc.
@@ -53,7 +53,7 @@
     Code
       coef(r)
     Condition
-      Error in `.check_result_preconditions()`:
+      Error in `coef()`:
       x `coef()` requires a <survey_result> built with `get_means()`, `get_totals()`, or another supported `get_*()` function.
       i The `.survey_result` metadata attribute is absent.
 
@@ -99,7 +99,7 @@
     Code
       coef(rcorr_wide)
     Condition
-      Error in `.check_result_preconditions()`:
+      Error in `coef()`:
       x `coef()` is not supported for wide-format <survey_corr> objects.
       i Wide-format correlation results do not have an `estimate_cols` mapping.
       v Use `format = "long"` in `get_corr()` before calling `coef()`.
@@ -109,7 +109,7 @@
     Code
       coef(r)
     Condition
-      Error in `.check_result_preconditions()`:
+      Error in `coef()`:
       x `coef()` does not support a result with more than one estimate column.
       i The `.survey_result` attribute names 2 estimate columns: mean and se.
 
@@ -178,7 +178,7 @@
     Code
       vcov(r)
     Condition
-      Error in `.check_result_preconditions()`:
+      Error in `vcov()`:
       x `vcov()` requires a <survey_result> built with `get_means()`, `get_totals()`, or another supported `get_*()` function.
       i The `.survey_result` metadata attribute is absent.
 
@@ -187,7 +187,7 @@
     Code
       confint(r)
     Condition
-      Error in `.check_result_preconditions()`:
+      Error in `confint()`:
       x `coef()` requires a <survey_result> built with `get_means()`, `get_totals()`, or another supported `get_*()` function.
       i The `.survey_result` metadata attribute is absent.
 
@@ -196,7 +196,7 @@
     Code
       coef(result_broom)
     Condition
-      Error in `.check_result_preconditions()`:
+      Error in `coef()`:
       x `coef()` cannot find estimate column mean in <survey_means>.
       i Column was renamed by `name_style = "broom"`. The original column name mean is stored in `attr(x, '.survey_result')$estimate_cols`.
       v Call `coef()` before applying `name_style = "broom"`, or access the estimate directly.

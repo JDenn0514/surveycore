@@ -18,7 +18,7 @@
     Code
       get_t_test(df, x, by = by)
     Condition
-      Error in `.check_unsupported_class()`:
+      Error in `get_t_test()`:
       x `get_t_test()` requires a survey design object.
       i Got <data.frame>.
 

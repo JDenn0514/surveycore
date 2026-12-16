@@ -461,7 +461,7 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 #' @return Named list representing the full `.meta` structure, with
 #'   `design_type` and `n_respondents` prepended.
 #' @noRd
-.build_meta <- function(design, meta_args) {
+.build_meta <- function(design, meta_args, call = rlang::caller_env()) {
   design_type <-
     if (S7::S7_inherits(design, survey_taylor)) {
       "taylor"
@@ -474,6 +474,7 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
     } else {
       cli::cli_abort(
         c("x" = "Unrecognized design class {.cls {class(design)[1L]}}."),
+        call = call,
         class = "surveycore_error_unsupported_class"
       )
     }
@@ -868,13 +869,18 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 #' @param fn_name Character(1). Calling function name, used in error messages.
 #' @return `invisible(NULL)` on success.
 #' @noRd
-.check_unsupported_class <- function(design, fn_name) {
+.check_unsupported_class <- function(
+  design,
+  fn_name,
+  call = rlang::caller_env()
+) {
   if (!S7::S7_inherits(design, survey_base)) {
     cli::cli_abort(
       c(
         "x" = "{.fn {fn_name}} requires a survey design object.",
         "i" = "Got {.cls {class(design)[[1L]]}}."
       ),
+      call = call,
       class = "surveycore_error_unsupported_class"
     )
   }

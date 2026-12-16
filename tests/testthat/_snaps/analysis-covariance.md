@@ -3,7 +3,7 @@
     Code
       get_covariance(df, c(x, y))
     Condition
-      Error in `.check_unsupported_class()`:
+      Error in `get_covariance()`:
       x `get_covariance()` requires a survey design object.
       i Got <data.frame>.
 

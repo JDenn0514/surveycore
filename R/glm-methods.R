@@ -62,7 +62,11 @@
 #
 # @param object A survey_glm_fit.
 #' @noRd
-.glm_check_fit_ <- function(object, fn_name = "predict") {
+.glm_check_fit_ <- function(
+  object,
+  fn_name = "predict",
+  call = rlang::caller_env()
+) {
   if (is.null(object@fit_)) {
     cli::cli_abort(
       c(
@@ -72,6 +76,7 @@
         ),
         "v" = "Refit the model to restore prediction support."
       ),
+      call = call,
       class = "surveycore_error_predict_no_fit"
     )
   }
@@ -724,7 +729,7 @@ AIC.survey_glm_fit <- function(object, ..., k = 2, null_has_intercept = TRUE) {
       call = call
     )
   }
-  .glm_check_fit_(object, "AIC")
+  .glm_check_fit_(object, "AIC", call = call)
   fit_ <- object@fit_
   has_intercept <- attr(stats::terms(fit_), "intercept") > 0L
   if (null_has_intercept && !has_intercept) {

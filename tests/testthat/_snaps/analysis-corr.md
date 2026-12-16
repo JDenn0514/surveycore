@@ -3,7 +3,7 @@
     Code
       get_corr(list(x = 1), x = c(y1, y2))
     Condition
-      Error in `.check_unsupported_class()`:
+      Error in `get_corr()`:
       x `get_corr()` requires a survey design object.
       i Got <list>.
 

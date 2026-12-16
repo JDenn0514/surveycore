@@ -3,7 +3,7 @@
     Code
       get_quantiles(list(x = 1), y1)
     Condition
-      Error in `.check_unsupported_class()`:
+      Error in `get_quantiles()`:
       x `get_quantiles()` requires a survey design object.
       i Got <list>.
 

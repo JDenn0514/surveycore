@@ -175,6 +175,7 @@
       c(
         "x" = "Term(s) {.field {paste(these_labels[is.na(term_positions)], collapse = ', ')}} not found in model formula."
       ),
+      call = call,
       class = "surveycore_error_term_not_in_model"
     )
   }
@@ -190,6 +191,7 @@
         "x" = "{.arg null} has length {length(null)} but {q} coefficient{?s} are tested for term {.field {term_label_for_msg}}.",
         "v" = "Supply one value per tested coefficient, or {.code null = NULL}."
       ),
+      call = call,
       class = "surveycore_error_null_length_mismatch"
     )
   }
@@ -248,6 +250,7 @@
           "i" = "LRT requires the two fits to cover the same rows -- usually this means a dropped term was the only source of NAs in some rows.",
           "v" = "Filter the design to rows complete on all predictors, then re-fit both models."
         ),
+        call = call,
         class = "surveycore_error_n_mismatch"
       )
     }
@@ -436,6 +439,7 @@
         "i" = "Sequential ANOVA requires at least one non-intercept term in the formula.",
         "v" = "Fit a model with at least one predictor, e.g. {.code y ~ x}."
       ),
+      call = call,
       class = "surveycore_error_no_terms_to_test"
     )
   }
@@ -497,6 +501,7 @@
         "x" = "Models have different response variables.",
         "i" = "{.field {deparse(lhs1)}} vs. {.field {deparse(lhs2)}}."
       ),
+      call = call,
       class = "surveycore_error_response_mismatch"
     )
   }
@@ -509,6 +514,7 @@
         "i" = "Comparison mode requires one model's terms to be a strict superset of the other's.",
         "v" = "Use {.code get_anova(model)} for sequential term tests, or fit one of the models with additional terms."
       ),
+      call = call,
       class = "surveycore_error_identical_term_sets"
     )
   }
@@ -531,6 +537,7 @@
         "i" = "Neither model's term set is a subset of the other.",
         "v" = "Refit one model so its terms are a superset of the other's."
       ),
+      call = call,
       class = "surveycore_error_models_not_nested"
     )
   }
@@ -546,6 +553,7 @@
         "i" = "Comparison mode requires both fits to reference semantically-identical designs (same rows, same design variables).",
         "v" = "Confirm the two designs wrap the same data frame and use the same {.code ids} / {.code weights} / {.code strata} / {.code fpc} columns; typically this means fitting both models against one stored design object."
       ),
+      call = call,
       class = "surveycore_error_design_mismatch"
     )
   }
@@ -559,6 +567,7 @@
         "i" = "Sequential LRT needs {.field model@fit_}. Comparison mode (both LRT and Wald) needs {.field model@fit_} and {.field model2@fit_} for the row-identity check.",
         "v" = "Re-fit the model(s) in the current R session. Sequential Wald is unaffected and remains serialization-safe."
       ),
+      call = call,
       class = "surveycore_error_lrt_requires_fit_object"
     )
   }
@@ -573,6 +582,7 @@
         "i" = "Comparison requires the two fits to cover the same rows.",
         "v" = "Filter the design to rows complete on all predictors, then re-fit both models."
       ),
+      call = call,
       class = "surveycore_error_n_mismatch"
     )
   }

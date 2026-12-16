@@ -3,7 +3,7 @@
     Code
       get_variance(df, x)
     Condition
-      Error in `.check_unsupported_class()`:
+      Error in `get_variance()`:
       x `get_variance()` requires a survey design object.
       i Got <data.frame>.
 
