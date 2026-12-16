@@ -391,7 +391,7 @@ test_that("get_t_test() df at the qr() tolerance matches svyttest()", {
   expect_identical(out$sc, out$sv)
 })
 
-test_that("get_t_test() df for integer replicates above 46340 matches svyttest()", {
+test_that("get_t_test() df, integer replicates > 46340, matches svyttest()", {
   skip_if_not_installed("survey")
   df <- .rdf_frame(614L, R = 10L)
   set.seed(614L)
