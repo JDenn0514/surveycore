@@ -246,10 +246,8 @@
       p_value <- stats::pchisq(chisq, df = q, lower.tail = FALSE)
     }
   } else {
-    # LRT -- refit reduced model if not supplied.
-    if (is.null(reduced)) {
-      reduced <- .refit_drop_terms(model, test_terms, call = call)
-    }
+    # LRT: both callers pass the reduced fit. .anova_sequential() refits it
+    # once; .anova_compare() passes the smaller model.
 
     # n-invariance check: row identifiers must match between full and reduced.
     full_rows <- rownames(stats::model.frame(model@fit_))
@@ -266,19 +264,6 @@
       )
     }
     stopifnot(length(model@weights) == length(reduced@weights))
-
-    # Replicate-nonconvergence surfacing (A-19)
-    if (S7::S7_inherits(model@design, survey_replicate)) {
-      rep_failures <- tryCatch(reduced@fit_$rep_failures, error = function(e) {
-        NULL
-      })
-      if (is.null(rep_failures)) {
-        # survey_glm() currently only emits A-19 via surveycore_warning_glm_convergence
-        # at the replicate level; we don't re-raise at the ANOVA level when
-        # the refit succeeded. This branch is a placeholder for when the
-        # @rep_failures property lands on survey_glm_fit.
-      }
-    }
 
     # Rao-Scott working-LRT: the chi-square is built on rescaled weights,
     # as survey::svyglm(rescale = TRUE) does. Recompute both deviances on

@@ -1410,34 +1410,6 @@ test_glm_tidy_invariants <- function(result) {
 }
 
 # ------------------------------------------------------------------------------
-# .testhelper_clobber_domain()
-# ------------------------------------------------------------------------------
-
-#' Mutate the `..surveycore_domain..` column on a fit's design
-#'
-#' Test-only helper. Used to construct the A-20 trigger in get_anova() tests:
-#' fit a full model, then rewrite the stored design's domain indicator so the
-#' reduced-fit defensive assertion in `.refit_drop_terms()` fires.
-#'
-#' The S7 property slots are read-only by default; this helper chains
-#' `S7::set_props()` on both the design and the fit to replace the @data slot
-#' on the design, then re-attach the modified design to the fit.
-#'
-#' @param fit A `survey_glm_fit` whose design has a `..surveycore_domain..`
-#'   column (e.g. from `update_design()` / `filter()`).
-#' @param value Logical vector of length `nrow(fit@design@data)` — the new
-#'   domain indicator values.
-#' @return The `survey_glm_fit` with `@design@data$..surveycore_domain..`
-#'   set to `value`.
-#' @keywords internal
-.testhelper_clobber_domain <- function(fit, value) {
-  df <- fit@design@data
-  df[["..surveycore_domain.."]] <- value
-  new_design <- S7::set_props(fit@design, data = df)
-  S7::set_props(fit, design = new_design)
-}
-
-# ------------------------------------------------------------------------------
 # .testhelper_mark_domain()
 # ------------------------------------------------------------------------------
 
