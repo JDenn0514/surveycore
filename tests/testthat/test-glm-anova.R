@@ -974,6 +974,36 @@ test_that("get_anova() comparison errors on row-identifier mismatch (A-12)", {
   )
 })
 
+test_that("get_anova() sequential LRT errors on a row count mismatch (A-12)", {
+  # Only the last term has NAs, so dropping it refits on 20 more rows.
+  d <- .anova_taylor()
+  d@data$y3_missing <- d@data$y3
+  d@data$y3_missing[1:20] <- NA
+  fit <- survey_glm(d, y1 ~ y2 + y3_missing)
+  expect_error(
+    get_anova(fit, method = "LRT"),
+    class = "surveycore_error_n_mismatch"
+  )
+  expect_snapshot(error = TRUE, get_anova(fit, method = "LRT"))
+})
+
+test_that(".reg_term_test() errors on a term the model does not have", {
+  # get_anova() takes its terms from the model, so no public call reaches
+  # this check; the direct call covers it (#501).
+  d <- .anova_taylor()
+  fit <- survey_glm(d, y1 ~ y2 + y3)
+  expect_error(
+    .reg_term_test(
+      fit,
+      ~y1,
+      method = "Wald",
+      test = "F",
+      call = quote(get_anova(fit))
+    ),
+    class = "surveycore_error_term_not_in_model"
+  )
+})
+
 test_that("get_anova(list(fit, fit)) errors with identical term sets (A-16)", {
   d <- .anova_taylor()
   fit <- survey_glm(d, y1 ~ y2 + y3)
