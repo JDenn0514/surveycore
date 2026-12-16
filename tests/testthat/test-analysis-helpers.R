@@ -1625,6 +1625,15 @@ test_that(".build_group_cells() gives one cell for a single-level group", {
   expect_identical(result$rows, list(c(1L, 2L)))
 })
 
+test_that(".build_group_cells() puts NA and NaN group values in separate cells", {
+  # The old per-cell compare used is.na(), so it put the rows of both values
+  # in both cells. order() keeps NaN and NA in first-appearance order.
+  df <- data.frame(g = c(NaN, 1, NA, NaN, NA))
+  result <- .build_group_cells(df, "g", rep(TRUE, 5L), na.rm = FALSE)
+  expect_identical(result$combos$g, c(1, NaN, NA))
+  expect_identical(result$rows, list(2L, c(1L, 4L), c(3L, 5L)))
+})
+
 test_that(".build_group_cells() matches unique() and a per-cell compare", {
   set.seed(7L)
   n <- 400L
