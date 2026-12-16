@@ -1216,12 +1216,16 @@ survey_collection <- S7::new_class(
     # C13 — @id well-formed (length-1, character, non-NA, non-empty).
     # Run before C1/C2/C4/G1 so the most descriptive error fires first
     # when multiple invariants would otherwise trigger.
-    .validate_collection_id(self@id, "id")
+    .validate_collection_id(self@id, "id", call = NULL)
 
     # C15 — @if_missing_var well-formed (length-1, character, non-NA,
     # in c("error", "skip")). Run after @id so the @id error has
     # precedence when both are simultaneously invalid.
-    .validate_collection_if_missing_var(self@if_missing_var, "if_missing_var")
+    .validate_collection_if_missing_var(
+      self@if_missing_var,
+      "if_missing_var",
+      call = NULL
+    )
 
     # C1 — empty list
     if (length(self@surveys) == 0L) {
