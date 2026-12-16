@@ -154,6 +154,16 @@
       x anova() on <survey_glm_fit> accepts at most one additional <survey_glm_fit> model.
       i Got 1 extra argument(s).
 
+# get_anova() sequential LRT errors on a row count mismatch (A-12)
+
+    Code
+      get_anova(fit, method = "LRT")
+    Condition
+      Error in `get_anova()`:
+      x Full model was fit on 280 row(s); reduced fit has 300.
+      i LRT requires the two fits to cover the same rows -- usually this means a dropped term was the only source of NAs in some rows.
+      v Filter the design to rows complete on all predictors, then re-fit both models.
+
 # get_anova(list(fit, fit)) errors with identical term sets (A-16)
 
     Code
