@@ -269,8 +269,10 @@
   x,
   strata,
   clusters,
+  # nolint next: object_name_linter.
   nPSU,
   fpc,
+  # nolint next: object_name_linter.
   lonely.psu = "remove",
   stage = 0L,
   call = rlang::caller_env()
