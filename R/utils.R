@@ -15,8 +15,13 @@
 # with the flag clear. Key nonprob_srs_warned: FALSE means no copy of
 # surveycore_warning_nonprob_srs_fallback was raised since the package was
 # loaded; TRUE means a copy was raised, or a caller marked it as raised.
+#
+# Key glm_skip_variance: TRUE while get_anova() refits a reduced model whose
+# variance nothing reads (.refit_drop_terms() in R/glm-anova.R). survey_glm()
+# then stores an NA vcov and skips the variance step.
 .surveycore_session <- new.env(parent = emptyenv())
 .surveycore_session$nonprob_srs_warned <- FALSE
+.surveycore_session$glm_skip_variance <- FALSE
 
 # ── .reset_nonprob_srs_fallback() ─────────────────────────────────────────────
 #

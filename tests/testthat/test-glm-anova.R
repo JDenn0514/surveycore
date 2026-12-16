@@ -1124,3 +1124,67 @@ test_that("get_anova() LRT falls back to the fit deviances on the same scale", {
   expect_equal(result$statistic, expected$statistic, tolerance = 1e-8)
   expect_equal(result$p_value, expected$p_value, tolerance = 1e-8)
 })
+
+test_that("get_anova() LRT refits each reduced model once", {
+  # Three terms: three reduced models. The last one feeds only the LRT, so
+  # its refit computes no variance.
+  fit <- survey_glm(.anova_taylor(), y1 ~ y2 + y3 + grp)
+  refit <- .refit_drop_terms
+  vcov_dispatch <- .glm_vcov_dispatch
+  n_refit <- 0L
+  n_vcov <- 0L
+  local_mocked_bindings(
+    .refit_drop_terms = function(...) {
+      n_refit <<- n_refit + 1L
+      refit(...)
+    },
+    .glm_vcov_dispatch = function(...) {
+      n_vcov <<- n_vcov + 1L
+      vcov_dispatch(...)
+    }
+  )
+  get_anova(fit, method = "LRT")
+  expect_identical(n_refit, 3L)
+  expect_identical(n_vcov, 2L)
+})
+
+test_that("get_anova() Wald refits each reduced model once with variance", {
+  fit <- survey_glm(.anova_taylor(), y1 ~ y2 + y3 + grp)
+  refit <- .refit_drop_terms
+  vcov_dispatch <- .glm_vcov_dispatch
+  n_refit <- 0L
+  n_vcov <- 0L
+  local_mocked_bindings(
+    .refit_drop_terms = function(...) {
+      n_refit <<- n_refit + 1L
+      refit(...)
+    },
+    .glm_vcov_dispatch = function(...) {
+      n_vcov <<- n_vcov + 1L
+      vcov_dispatch(...)
+    }
+  )
+  get_anova(fit, method = "Wald")
+  expect_identical(n_refit, 2L)
+  expect_identical(n_vcov, 2L)
+})
+
+test_that("survey_glm() computes the variance after a get_anova() LRT", {
+  d <- .anova_taylor()
+  fit <- survey_glm(d, y1 ~ y2)
+  get_anova(fit, method = "LRT")
+  expect_false(.surveycore_session$glm_skip_variance)
+  expect_false(anyNA(survey_glm(d, y1 ~ y2)@vcov))
+})
+
+test_that("an error in a refit without variance clears the skip flag", {
+  # One term: the only refit skips the variance, and it fails.
+  pair <- .anova_rep_pair()
+  fit <- survey_glm(pair$good, y1 ~ y2)
+  attr(fit, "design") <- pair$bad
+  expect_error(
+    get_anova(fit, method = "LRT"),
+    class = "surveycore_error_repweights_nonfinite"
+  )
+  expect_false(.surveycore_session$glm_skip_variance)
+})
