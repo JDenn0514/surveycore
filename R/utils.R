@@ -1576,6 +1576,40 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 }
 
 
+# ── .group_codes() ──────────────────────────────────────────────────────────
+#
+# Dense integer codes 1..G for the distinct rows of one or more vectors of
+# the same length. The codes are the codes of
+# as.integer(interaction(..., drop = TRUE)): the last vector varies slowest,
+# and each vector sorts as factor() sorts it (a factor by its levels, a
+# character vector in the locale's order). vctrs hashes the values, so no
+# row goes through the as.character() call that factor() makes; only the G
+# distinct keys are sorted.
+#
+# The order matters. .svy_onestage() adds the strata in code order and names
+# a lonely stratum by its code, so other codes would change the last digits
+# of a variance and the text of the lonely-PSU error.
+#' @noRd
+.group_codes <- function(...) {
+  cols <- list(...)
+  key <- if (length(cols) == 1L) {
+    cols[[1L]]
+  } else {
+    vctrs::new_data_frame(
+      stats::setNames(cols, paste0("v", seq_along(cols)))
+    )
+  }
+  id <- vctrs::vec_group_id(key)
+  # id numbers the groups in order of first appearance; `first` is the row
+  # where each group first appears, so key[first] lists the groups by id.
+  first <- vctrs::vec_unique_loc(id)
+  ord <- do.call(order, rev(lapply(cols, function(col) col[first])))
+  code <- integer(length(ord))
+  code[ord] <- seq_along(ord)
+  code[id]
+}
+
+
 # ── .build_cluster_matrices() ───────────────────────────────────────────────
 #
 # Build the clusters, strata, and FPC matrices needed by the multi-stage
@@ -1589,7 +1623,9 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 # @param vars A list (the @variables from the survey design object).
 # @return A named list: clusters_mat (integer matrix n x k),
 #   strata_mat (integer matrix n x k), fpcs (list with sampsize and
-#   popsize matrices).
+#   popsize matrices). Each column of clusters_mat and strata_mat holds dense
+#   codes 1..G, numbered as .group_codes() numbers them, so a caller can use
+#   a column as a group index (rowsum(), tabulate()) without recoding it.
 #' @noRd
 .build_cluster_matrices <- function(data, vars) {
   n <- nrow(data)
@@ -1610,26 +1646,22 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   psu_id <- if (!is.null(vars$ids)) {
     raw_ids <- data[[vars$ids[[1L]]]]
     if (isTRUE(vars$nest) && !is.null(vars$strata)) {
-      as.integer(interaction(strata_id, raw_ids, drop = TRUE))
+      .group_codes(strata_id, raw_ids)
     } else {
-      as.integer(interaction(raw_ids, drop = TRUE))
+      .group_codes(raw_ids)
     }
   } else {
     seq_len(n) # each row is its own PSU
   }
 
-  # Columns 2..k — sub-unit IDs (globally unique via interaction())
+  # Columns 2..k — sub-unit IDs, made unique within the parent unit
   # IMPORTANT: Never use `2:k` directly. In R, `2:1` evaluates to c(2L, 1L),
   # not an empty vector. The `if (k > 1L)` guard is mandatory.
   extra_cols <- if (k > 1L) {
-    # Pre-allocate column 1 into a temp matrix so we can reference it
-    # during the loop
     cols <- vector("list", k - 1L)
     prev_col <- psu_id
     for (j in seq(2L, k)) {
-      cur_col <- as.integer(
-        interaction(prev_col, data[[vars$ids[[j]]]], drop = TRUE)
-      )
+      cur_col <- .group_codes(prev_col, data[[vars$ids[[j]]]])
       cols[[j - 1L]] <- cur_col
       prev_col <- cur_col
     }
@@ -1647,7 +1679,7 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   # Step 4: Build strata matrix (k columns)
   # Column 1: strata_id (integer-coded)
   # Column j (j = 2..k): parent cluster ID = clusters_mat[, j-1]
-  strata_col1 <- as.integer(interaction(strata_id, drop = TRUE))
+  strata_col1 <- .group_codes(strata_id)
   extra_strata <- if (k > 1L) {
     lapply(seq(2L, k), function(j) clusters_mat[, j - 1L])
   } else {
@@ -1667,15 +1699,13 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
     } else {
       clusters_mat[, j - 1L]
     }
-    cluster_j <- clusters_mat[, j]
-    units_per_parent <- tapply(
-      cluster_j,
-      parent_j,
-      function(ids) length(unique(ids))
+    # The first row of each (parent, unit) pair counts that unit once for
+    # its parent. The parent codes are dense, so tabulate() counts them.
+    first <- vctrs::vec_unique_loc(
+      vctrs::new_data_frame(list(p = parent_j, c = clusters_mat[, j]))
     )
-    sampsize_cols[[j]] <- as.integer(
-      units_per_parent[as.character(parent_j)]
-    )
+    units_per_parent <- tabulate(parent_j[first], nbins = max(0L, parent_j))
+    sampsize_cols[[j]] <- units_per_parent[parent_j]
   }
   sampsize_mat <- matrix(
     data = unlist(sampsize_cols),

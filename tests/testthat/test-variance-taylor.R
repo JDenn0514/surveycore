@@ -700,6 +700,54 @@ test_that(".build_cluster_matrices() sampsize matches PSU/SSU counts [unit]", {
   )
 })
 
+test_that(".build_cluster_matrices() codes equal interaction() codes [unit]", {
+  # Character strata in mixed case, factor PSU ids with unused levels in a
+  # non-sorted order, double SSU ids, and PSU ids that repeat across strata.
+  set.seed(11)
+  n <- 120L
+  df <- data.frame(
+    strata = sample(c("b", "B", "a", "A", "c"), n, replace = TRUE),
+    psu = factor(
+      sample(c("p3", "p1", "p2"), n, replace = TRUE),
+      levels = c("p3", "zz", "p1", "p2")
+    ),
+    ssu = sample(c(2.5, 10, 1), n, replace = TRUE)
+  )
+  old_codes <- function(...) as.integer(interaction(..., drop = TRUE))
+  for (nest in c(TRUE, FALSE)) {
+    vars <- list(ids = c("psu", "ssu"), strata = "strata", nest = nest)
+    mats <- surveycore:::.build_cluster_matrices(df, vars)
+    psu_old <- if (nest) old_codes(df$strata, df$psu) else old_codes(df$psu)
+    ssu_old <- old_codes(psu_old, df$ssu)
+    strata_old <- old_codes(df$strata)
+    expect_identical(
+      mats$clusters_mat,
+      cbind(psu_old, ssu_old, deparse.level = 0)
+    )
+    expect_identical(
+      mats$strata_mat,
+      cbind(strata_old, psu_old, deparse.level = 0)
+    )
+    n_old <- cbind(
+      as.integer(tapply(psu_old, strata_old, function(x) length(unique(x)))[
+        as.character(strata_old)
+      ]),
+      as.integer(tapply(ssu_old, psu_old, function(x) length(unique(x)))[
+        as.character(psu_old)
+      ])
+    )
+    expect_identical(mats$fpcs$sampsize, n_old)
+  }
+})
+
+test_that(".build_cluster_matrices() returns 0-row matrices on 0 rows [unit]", {
+  df <- data.frame(psu = integer(0), strata = character(0))
+  vars <- list(ids = "psu", strata = "strata", nest = TRUE)
+  mats <- surveycore:::.build_cluster_matrices(df, vars)
+  expect_identical(dim(mats$clusters_mat), c(0L, 1L))
+  expect_identical(dim(mats$fpcs$sampsize), c(0L, 1L))
+})
+
 # ---------------------------------------------------------------------------
 # Block 16: Multi-stage Taylor refactor — regression oracle + shape tests
 # ---------------------------------------------------------------------------

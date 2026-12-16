@@ -1726,6 +1726,26 @@ test_that(".degf_taylor() stratified cluster with nest=TRUE uses interaction for
   expect_gte(df_flat, 0L)
 })
 
+test_that(".degf_taylor() counts PSUs within strata when PSU ids repeat", {
+  # 3 strata of 4, 2 and 1 PSUs; PSU ids 1-4 repeat in every stratum.
+  df <- data.frame(
+    strata = c(rep("s1", 8), rep("s2", 4), rep("s3", 2)),
+    psu = c(rep(1:4, 2), rep(1:2, 2), 1, 1)
+  )
+  for (nest in c(TRUE, FALSE)) {
+    vars <- list(ids = "psu", strata = "strata", nest = nest)
+    expect_identical(surveycore:::.degf_taylor(df, vars), (4L + 2L + 1L) - 3L)
+  }
+  expect_identical(
+    surveycore:::.degf_taylor(df, list(ids = "psu")),
+    3L
+  )
+  expect_identical(
+    surveycore:::.degf_taylor(df, list(strata = "strata")),
+    14L - 3L
+  )
+})
+
 test_that("print.survey_result() outputs header with class and dims", {
   df <- make_survey_data(n = 60, n_psu = 10, n_strata = 2, seed = 704)
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
