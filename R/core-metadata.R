@@ -300,7 +300,8 @@
 .format_list_result <- function(
   result_list,
   format,
-  fn_name
+  fn_name,
+  call = rlang::caller_env()
 ) {
   valid_formats <- c("list", "data_frame")
   if (!format %in% valid_formats) {
@@ -312,6 +313,7 @@
         ),
         "i" = "{.arg format} must be one of {.val {valid_formats}}."
       ),
+      call = call,
       class = "surveycore_error_format_invalid"
     )
   }

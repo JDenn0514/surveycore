@@ -235,7 +235,7 @@ NULL
 # archive/nonprob-zero-weights/ (#80) and plans/error-messages.md rows 33 and
 # 101; confirmed as intended in issue #248.
 #' @noRd
-.validate_weights <- function(weights_var, data) {
+.validate_weights <- function(weights_var, data, call = rlang::caller_env()) {
   # Existence check
   if (!weights_var %in% names(data)) {
     cli::cli_abort(
@@ -243,6 +243,7 @@ NULL
         "x" = "Weight column {.field {weights_var}} not found in {.arg data}.",
         "i" = "Available columns: {.field {names(data)}}."
       ),
+      call = call,
       class = "surveycore_error_design_var_missing"
     )
   }
@@ -257,6 +258,7 @@ NULL
         "i" = "Got {.cls {class(wt_col)}}.",
         "v" = "Convert with {.code as.numeric({.field {weights_var}})}."
       ),
+      call = call,
       class = "surveycore_error_weights_not_numeric"
     )
   }
@@ -276,6 +278,7 @@ NULL
           "supply a different column."
         )
       ),
+      call = call,
       class = "surveycore_error_weights_all_zero"
     )
   }
@@ -295,12 +298,13 @@ NULL
           "is 0 or negative."
         )
       ),
+      call = call,
       class = "surveycore_error_weights_nonpositive"
     )
   }
 
   # Inf check (#402). -Inf was refused above as non-positive.
-  .validate_weights_finite(weights_var, wt_col)
+  .validate_weights_finite(weights_var, wt_col, call = call)
 
   invisible(TRUE)
 }
@@ -354,7 +358,7 @@ NULL
 # Validates that `fpc_var` column exists in `data` and contains no NA values.
 # Pass `fpc_var = NULL` to no-op.
 #' @noRd
-.validate_fpc <- function(fpc_var, data) {
+.validate_fpc <- function(fpc_var, data, call = rlang::caller_env()) {
   if (is.null(fpc_var)) {
     return(invisible(TRUE))
   }
@@ -366,6 +370,7 @@ NULL
         "x" = "FPC column {.field {fpc_var}} not found in {.arg data}.",
         "i" = "Available columns: {.field {names(data)}}."
       ),
+      call = call,
       class = "surveycore_error_design_var_missing"
     )
   }
@@ -385,6 +390,7 @@ NULL
           "omit the correction."
         )
       ),
+      call = call,
       class = "surveycore_error_fpc_na"
     )
   }
@@ -494,7 +500,11 @@ NULL
 # numeric. Pass `repweights_vars = NULL` or `repweights_vars = character(0)`
 # to no-op.
 #' @noRd
-.validate_repweights <- function(repweights_vars, data) {
+.validate_repweights <- function(
+  repweights_vars,
+  data,
+  call = rlang::caller_env()
+) {
   if (is.null(repweights_vars) || length(repweights_vars) == 0L) {
     return(invisible(TRUE))
   }
@@ -509,6 +519,7 @@ NULL
           "{.field {missing_vars}}."
         )
       ),
+      call = call,
       class = "surveycore_error_design_var_missing"
     )
   }
@@ -536,6 +547,7 @@ NULL
         ),
         "i" = "Classes: {.cls {bad_classes}}."
       ),
+      call = call,
       class = "surveycore_error_repweights_not_numeric"
     )
   }
@@ -603,7 +615,7 @@ NULL
 # Validates that `rscales` has exactly `n_rep` elements, matching the number
 # of replicate weight columns. Pass `rscales = NULL` to no-op.
 #' @noRd
-.validate_rscales <- function(rscales, n_rep) {
+.validate_rscales <- function(rscales, n_rep, call = rlang::caller_env()) {
   if (is.null(rscales)) {
     return(invisible(TRUE))
   }
@@ -616,6 +628,7 @@ NULL
           "number of replicate weights ({n_rep})."
         )
       ),
+      call = call,
       class = "surveycore_error_rscales_length"
     )
   }
@@ -638,6 +651,7 @@ NULL
           "all values >= 0."
         )
       ),
+      call = call,
       class = "surveycore_error_rscales_na"
     )
   }

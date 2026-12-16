@@ -540,7 +540,7 @@
     Code
       surveycore:::.format_list_result(result_list, format = "named_vector", fn_name = "extract_val_labels")
     Condition
-      Error in `surveycore:::.format_list_result()`:
+      Error:
       x `extract_val_labels()` received an invalid `format` value "named_vector".
       i `format` must be one of "list" and "data_frame".
 

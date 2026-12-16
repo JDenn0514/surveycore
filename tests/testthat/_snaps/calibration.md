@@ -151,7 +151,7 @@
     Code
       surveycore:::.validate_calibration_arg(c(1, 2, 3), 10L)
     Condition
-      Error in `surveycore:::.validate_calibration_arg()`:
+      Error:
       x `calibration` must be a list of `as_caldata()` outputs or `NULL`.
       i Got <numeric>.
 
@@ -160,7 +160,7 @@
     Code
       surveycore:::.validate_calibration_arg(data.frame(x = 1:3), 10L)
     Condition
-      Error in `surveycore:::.validate_calibration_arg()`:
+      Error:
       x `calibration` must be a list of `as_caldata()` outputs or `NULL`.
       i Got <data.frame>.
 
@@ -169,7 +169,7 @@
     Code
       surveycore:::.validate_calibration_arg(bare_cd, 10L)
     Condition
-      Error in `surveycore:::.validate_calibration_arg()`:
+      Error:
       x `calibration` must be a list of `as_caldata()` outputs or `NULL`.
       i Got <list>. It looks like you passed the result of `as_caldata()` directly -- wrap it in `list()`: `calibration = list(cd)`.
 
@@ -178,7 +178,7 @@
     Code
       surveycore:::.validate_calibration_arg(list(cd, NULL), 10L)
     Condition
-      Error in `surveycore:::.validate_calibration_arg()`:
+      Error:
       x Element 2 of `calibration` is not a valid caldata object.
       i Each element must be a named list with fields "qr", "w", "stage", and "index", produced by `as_caldata()`.
 
@@ -187,7 +187,7 @@
     Code
       surveycore:::.validate_calibration_arg(list(cd_bad), 10L)
     Condition
-      Error in `surveycore:::.validate_calibration_arg()`:
+      Error:
       x Element 1 of `calibration` is not a valid caldata object.
       i Each element must be a named list with fields "qr", "w", "stage", and "index", produced by `as_caldata()`.
 
@@ -196,7 +196,7 @@
     Code
       surveycore:::.validate_calibration_arg(list(cd), 5L)
     Condition
-      Error in `surveycore:::.validate_calibration_arg()`:
+      Error:
       x Element 1 of `calibration` is not a valid caldata object.
       i Each element must be a named list with fields "qr", "w", "stage", and "index", produced by `as_caldata()`.
 
@@ -205,7 +205,7 @@
     Code
       as_survey(df, weights = wt, calibration = bare_cd)
     Condition
-      Error in `.validate_calibration_arg()`:
+      Error in `as_survey()`:
       x `calibration` must be a list of `as_caldata()` outputs or `NULL`.
       i Got <list>. It looks like you passed the result of `as_caldata()` directly -- wrap it in `list()`: `calibration = list(cd)`.
 
@@ -214,7 +214,7 @@
     Code
       as_survey(df, weights = wt, calibration = c(1, 2, 3))
     Condition
-      Error in `.validate_calibration_arg()`:
+      Error in `as_survey()`:
       x `calibration` must be a list of `as_caldata()` outputs or `NULL`.
       i Got <numeric>.
 
@@ -223,7 +223,7 @@
     Code
       as_survey(df, weights = wt, calibration = data.frame(x = 1:3))
     Condition
-      Error in `.validate_calibration_arg()`:
+      Error in `as_survey()`:
       x `calibration` must be a list of `as_caldata()` outputs or `NULL`.
       i Got <data.frame>.
 
@@ -232,7 +232,7 @@
     Code
       as_survey(df, weights = wt, calibration = list(cd_bad))
     Condition
-      Error in `.validate_calibration_arg()`:
+      Error in `as_survey()`:
       x Element 1 of `calibration` is not a valid caldata object.
       i Each element must be a named list with fields "qr", "w", "stage", and "index", produced by `as_caldata()`.
 
@@ -241,7 +241,7 @@
     Code
       as_survey(df, weights = wt, calibration = list(cd, NULL))
     Condition
-      Error in `.validate_calibration_arg()`:
+      Error in `as_survey()`:
       x Element 2 of `calibration` is not a valid caldata object.
       i Each element must be a named list with fields "qr", "w", "stage", and "index", produced by `as_caldata()`.
 
@@ -250,7 +250,7 @@
     Code
       as_survey(df, weights = wt, calibration = list(cd_wrong))
     Condition
-      Error in `.validate_calibration_arg()`:
+      Error in `as_survey()`:
       x Element 1 of `calibration` is not a valid caldata object.
       i Each element must be a named list with fields "qr", "w", "stage", and "index", produced by `as_caldata()`.
 
@@ -259,7 +259,7 @@
     Code
       as_survey(df, weights = wt, calibration = list(cd_good, cd_bad))
     Condition
-      Error in `.validate_calibration_arg()`:
+      Error in `as_survey()`:
       x Element 2 of `calibration` is not a valid caldata object.
       i Each element must be a named list with fields "qr", "w", "stage", and "index", produced by `as_caldata()`.
 
@@ -269,7 +269,7 @@
       as_survey_replicate(df, weights = wt, repweights = tidyselect::all_of(
         repwt_cols), type = "BRR", calibration = c(1, 2, 3))
     Condition
-      Error in `.validate_calibration_arg()`:
+      Error in `as_survey_replicate()`:
       x `calibration` must be a list of `as_caldata()` outputs or `NULL`.
       i Got <numeric>.
 
@@ -279,7 +279,7 @@
       as_survey_replicate(df, weights = wt, repweights = tidyselect::all_of(
         repwt_cols), type = "BRR", calibration = list(cd_bad))
     Condition
-      Error in `.validate_calibration_arg()`:
+      Error in `as_survey_replicate()`:
       x Element 1 of `calibration` is not a valid caldata object.
       i Each element must be a named list with fields "qr", "w", "stage", and "index", produced by `as_caldata()`.
 
@@ -289,7 +289,7 @@
       as_survey_replicate(df, weights = wt, repweights = tidyselect::all_of(
         repwt_cols), type = "BRR", calibration = list(cd_wrong))
     Condition
-      Error in `.validate_calibration_arg()`:
+      Error in `as_survey_replicate()`:
       x Element 1 of `calibration` is not a valid caldata object.
       i Each element must be a named list with fields "qr", "w", "stage", and "index", produced by `as_caldata()`.
 

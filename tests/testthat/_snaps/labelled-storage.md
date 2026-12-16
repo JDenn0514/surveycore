@@ -3,7 +3,7 @@
     Code
       as_survey(df, ids = psu, weights = wt, strata = strata)
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey()`:
       x Weight column wt has 1 non-positive value(s).
       i All non-NA weights must be strictly greater than 0.
       v Remove or replace rows where wt is 0 or negative.
@@ -13,7 +13,7 @@
     Code
       as_survey(df, ids = psu, weights = wt, strata = strata)
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey()`:
       x All values in weight column wt are zero or missing.
       i No valid (non-NA, positive) weights found.
       v Check wt for data issues or supply a different column.
@@ -32,7 +32,7 @@
     Code
       as_survey(df, ids = psu, weights = wt, strata = strata, fpc = fpc)
     Condition
-      Error in `.validate_fpc()`:
+      Error in `as_survey()`:
       x `fpc` column fpc contains 1 NA value(s). FPC must be fully observed.
       v Remove rows with missing FPC or set `fpc = NULL` to omit the correction.
 
@@ -42,7 +42,7 @@
       as_survey_replicate(df, weights = wt, repweights = tidyselect::starts_with("rw"),
       type = "bootstrap")
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey_replicate()`:
       x Weight column wt has 1 non-positive value(s).
       i All non-NA weights must be strictly greater than 0.
       v Remove or replace rows where wt is 0 or negative.
@@ -53,7 +53,7 @@
       as_survey_nonprob(df, weights = wt, repweights = tidyselect::starts_with("rw"),
       type = "bootstrap")
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey_nonprob()`:
       x Weight column wt has 1 non-positive value(s).
       i All non-NA weights must be strictly greater than 0.
       v Remove or replace rows where wt is 0 or negative.
@@ -71,7 +71,7 @@
     Code
       as_survey(df, ids = psu, weights = wt, strata = strata, fpc = fpc)
     Condition
-      Error in `.validate_fpc()`:
+      Error in `as_survey()`:
       x `fpc` column fpc contains 1 NA value(s). FPC must be fully observed.
       v Remove rows with missing FPC or set `fpc = NULL` to omit the correction.
 

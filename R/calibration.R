@@ -294,14 +294,15 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
 # @param nrow_data    Integer. The number of rows in the design's data frame.
 #   Each caldata element's `w` vector must have this length. `NULL` skips
 #   the length check.
-# @param call         The call shown in the error. The default is this
-#   function's own frame; the class validators pass `NULL`.
+# @param call         The call shown in the error. The default is the
+#   caller's frame, so the error names as_survey() or as_survey_replicate()
+#   (issue #501); the class validators pass `NULL`.
 # @return Invisibly TRUE on success; aborts on failure.
 # @noRd
 .validate_calibration_arg <- function(
   calibration,
   nrow_data = NULL,
-  call = rlang::current_env()
+  call = rlang::caller_env()
 ) {
   # Case 1: NULL is always valid (no calibration)
   if (is.null(calibration)) {
