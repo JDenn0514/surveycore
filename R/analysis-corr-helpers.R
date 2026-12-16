@@ -177,6 +177,17 @@
   # Delta method gradient: g = (dr/da, dr/db, dr/dc)
   g <- c(-r / (2 * a), 1 / sqrt(a * c_val), -r / (2 * c_val))
   v <- as.numeric(t(g) %*% sigma %*% g)
+  # On a collinear pair (a variable and a rescaled copy) v is 0 in exact
+  # arithmetic, and its sign is rounding noise that changes with the BLAS:
+  # macOS (Accelerate) lands it below 0 where Linux and Windows land it above.
+  # A negative v within sqrt(eps) of the size of its terms is that noise and
+  # counts as 0. A larger negative v has no square root and gives NA.
+  if (!is.na(v) && v < 0) {
+    v_scale <- as.numeric(abs(g) %*% abs(sigma) %*% abs(g))
+    if (-v <= sqrt(.Machine$double.eps) * v_scale) {
+      v <- 0
+    }
+  }
   se_r <- if (is.na(v) || v < 0) NA_real_ else sqrt(v)
 
   # SRS-equivalent SE: (1 - r^2) / sqrt(max(n-3, 1)) (Fisher Z approximation)
