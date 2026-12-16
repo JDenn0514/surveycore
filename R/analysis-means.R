@@ -255,10 +255,10 @@ get_means <- function(
     cell <- .mean_cell(
       design,
       x_name,
+      x_col,
       domain,
-      mats = ctx$mats,
-      compute_se = FALSE,
-      rep_mat = ctx$rep_mat
+      ctx,
+      compute_se = FALSE
     )
 
     if (!is.na(cell$n) && cell$n > 0L && cell$n < min_cell_n) {
