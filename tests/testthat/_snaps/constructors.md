@@ -63,7 +63,7 @@
     Code
       as_survey(df, weights = wt)
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey()`:
       x Weight column wt has 2 non-positive value(s).
       i All non-NA weights must be strictly greater than 0.
       v Remove or replace rows where wt is 0 or negative.
@@ -73,7 +73,7 @@
     Code
       as_survey(df, weights = wt)
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey()`:
       x Weight column wt has 2 infinite values.
       i All non-NA weights must be finite.
       v Remove or replace rows where wt is `Inf`.
@@ -100,7 +100,7 @@
     Code
       as_survey(df, weights = wt, fpc = fpc)
     Condition
-      Error in `.validate_fpc()`:
+      Error in `as_survey()`:
       x `fpc` column fpc contains 1 NA value(s). FPC must be fully observed.
       v Remove rows with missing FPC or set `fpc = NULL` to omit the correction.
 
@@ -444,7 +444,7 @@
     Code
       as_survey_replicate(df, weights = wt, repweights = r1, type = "JK1")
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey_replicate()`:
       x All values in weight column wt are zero or missing.
       i No valid (non-NA, positive) weights found.
       v Check wt for data issues or supply a different column.
@@ -454,7 +454,7 @@
     Code
       as_survey_replicate(df, weights = wt, repweights = r1, type = "JK1")
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey_replicate()`:
       x Weight column wt has 2 non-positive value(s).
       i All non-NA weights must be strictly greater than 0.
       v Remove or replace rows where wt is 0 or negative.
@@ -464,7 +464,7 @@
     Code
       as_survey_replicate(df, weights = wt, repweights = r1, type = "JK1")
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey_replicate()`:
       x Weight column wt has 1 infinite value.
       i All non-NA weights must be finite.
       v Remove or replace rows where wt is `Inf`.
@@ -483,7 +483,7 @@
       as_survey_replicate(df, weights = wt, repweights = starts_with("repwt_"), type = "BRR",
       rscales = c(1, 2))
     Condition
-      Error in `.validate_rscales()`:
+      Error in `as_survey_replicate()`:
       x Length of `rscales` (2) must equal number of replicate weights (10).
 
 # as_survey_twophase() full-no-fpc warning message
@@ -724,7 +724,7 @@
     Code
       as_survey_nonprob(df, weights = w)
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey_nonprob()`:
       x Weight column w has 1 non-positive value(s).
       i All non-NA weights must be strictly greater than 0.
       v Remove or replace rows where w is 0 or negative.
@@ -734,7 +734,7 @@
     Code
       as_survey_nonprob(df, weights = w)
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey_nonprob()`:
       x Weight column w has 1 infinite value.
       i All non-NA weights must be finite.
       v Remove or replace rows where w is `Inf`.
@@ -938,7 +938,7 @@
     Code
       as_survey_nonprob(df, weights = w)
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey_nonprob()`:
       x Weight column w must be numeric.
       i Got <character>.
       v Convert with `as.numeric(w)`.
@@ -975,7 +975,7 @@
       as_survey_nonprob(df, weights = w, repweights = c(rw1, rw2), rscales = c(1, 1,
         1))
     Condition
-      Error in `.validate_rscales()`:
+      Error in `as_survey_nonprob()`:
       x Length of `rscales` (3) must equal number of replicate weights (2).
 
 # as_survey_nonprob() rejects rscales with NA values
@@ -984,7 +984,7 @@
       as_survey_nonprob(df, weights = w, repweights = c(rw1, rw2), rscales = c(1,
         NA_real_))
     Condition
-      Error in `.validate_rscales()`:
+      Error in `as_survey_nonprob()`:
       x `rscales` must be a non-negative numeric vector with no NA values.
       i Got 1 NA value(s) and/or 0 negative value(s).
       v Supply a numeric vector of length 2 with all values >= 0.
@@ -995,7 +995,7 @@
       as_survey_nonprob(df, weights = w, repweights = c(rw1, rw2), rscales = c(1,
         -0.5))
     Condition
-      Error in `.validate_rscales()`:
+      Error in `as_survey_nonprob()`:
       x `rscales` must be a non-negative numeric vector with no NA values.
       i Got 0 NA value(s) and/or 1 negative value(s).
       v Supply a numeric vector of length 2 with all values >= 0.
@@ -1067,7 +1067,7 @@
       as_survey_nonprob(df, weights = wt, repweights = c(r1, r2, r3, r4), type = "JK1",
       rscales = c(1, 1))
     Condition
-      Error in `.validate_rscales()`:
+      Error in `as_survey_nonprob()`:
       x Length of `rscales` (2) must equal number of replicate weights (4).
 
 # surveycore_error_rscales_na fires for NA in rscales with JK1
@@ -1076,7 +1076,7 @@
       as_survey_nonprob(df, weights = wt, repweights = c(r1, r2, r3, r4), type = "JK1",
       rscales = c(1, NA_real_, 1, 1))
     Condition
-      Error in `.validate_rscales()`:
+      Error in `as_survey_nonprob()`:
       x `rscales` must be a non-negative numeric vector with no NA values.
       i Got 1 NA value(s) and/or 0 negative value(s).
       v Supply a numeric vector of length 4 with all values >= 0.
@@ -1106,7 +1106,7 @@
     Code
       as_survey(df, ids = c(psu, ssu), weights = wt, fpc = c(fpc, fpc2_bad))
     Condition
-      Error in `.validate_fpc()`:
+      Error in `as_survey()`:
       x `fpc` column fpc2_bad contains 1 NA value(s). FPC must be fully observed.
       v Remove rows with missing FPC or set `fpc = NULL` to omit the correction.
 
@@ -1341,7 +1341,7 @@
     Code
       as_survey(df, weights = wt)
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey()`:
       x Weight column wt must be numeric.
       i Got <factor>.
       v Convert with `as.numeric(wt)`.
@@ -1387,7 +1387,7 @@
     Code
       as_survey_nonprob(df, weights = wt)
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey_nonprob()`:
       x All values in weight column wt are zero or missing.
       i No valid (non-NA, positive) weights found.
       v Check wt for data issues or supply a different column.
@@ -1397,7 +1397,7 @@
     Code
       as_survey_nonprob(df, weights = wt)
     Condition
-      Error in `.validate_weights()`:
+      Error in `as_survey_nonprob()`:
       x Weight column wt must be numeric.
       i Got <factor>.
       v Convert with `as.numeric(wt)`.
@@ -1407,7 +1407,7 @@
     Code
       as_survey_replicate(df, weights = wt, repweights = r1, type = "JK1")
     Condition
-      Error in `.validate_repweights()`:
+      Error in `as_survey_replicate()`:
       x 1 replicate weight column(s) are not numeric: r1.
       i Classes: <character>.
 

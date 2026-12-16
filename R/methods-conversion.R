@@ -329,7 +329,7 @@ as_svydesign <- function(x) {
 
 # survey_replicate → survey::svrepdesign
 #' @noRd
-.as_svydesign_replicate <- function(x) {
+.as_svydesign_replicate <- function(x, call = rlang::caller_env()) {
   wts_var <- x@variables$weights
   rep_vars <- x@variables$repweights
   fpc_var <- x@variables$fpc
@@ -355,6 +355,7 @@ as_svydesign <- function(x) {
           "replicate weight columns."
         )
       ),
+      call = call,
       class = "surveycore_error_repweights_empty"
     )
   }
@@ -419,6 +420,7 @@ as_svydesign <- function(x) {
             "{.code as_survey_replicate(type = \"Fay\", rho = )}."
           )
         ),
+        call = call,
         class = "surveycore_error_fay_rho_unrecoverable"
       )
     }
@@ -888,7 +890,7 @@ from_svydesign <- function(x) {
 
 # svyrep.design → survey_replicate
 #' @noRd
-.from_svydesign_replicate <- function(x) {
+.from_svydesign_replicate <- function(x, call = rlang::caller_env()) {
   # Check the replicate type first, before any column work. There is no
   # point expanding a matrix for a design the route refuses.
   # survey::as.svrepdesign() accepts "subbootstrap" and "mrbbootstrap" and
@@ -921,6 +923,7 @@ from_svydesign <- function(x) {
           "accepted type, then convert it again."
         )
       ),
+      call = call,
       class = "surveycore_error_replicate_type_unsupported"
     )
   }
@@ -945,6 +948,7 @@ from_svydesign <- function(x) {
         ),
         "v" = "Convert a design built on data with at least one row."
       ),
+      call = call,
       class = "surveycore_error_empty_data"
     )
   }
@@ -998,6 +1002,7 @@ from_svydesign <- function(x) {
           "replicate."
         )
       ),
+      call = call,
       class = "surveycore_error_repweights_names_lost"
     )
   }
@@ -1029,6 +1034,7 @@ from_svydesign <- function(x) {
             "design data, then convert again."
           )
         ),
+        call = call,
         class = "surveycore_error_repwt_name_collision"
       )
     }
@@ -1127,12 +1133,12 @@ from_svydesign <- function(x) {
 
 # twophase / twophase2 → survey_twophase
 #' @noRd
-.from_svydesign_twophase <- function(x) {
+.from_svydesign_twophase <- function(x, call = rlang::caller_env()) {
   # Refuse a multi-stage phase 2 before anything is converted (issue #338).
   .abort_twophase_multistage_phase2(
     .twophase_phase2_stages(x$phase2),
     fn = "from_svydesign",
-    call = rlang::caller_env()
+    call = call
   )
 
   # Convert the phase 1 full design to survey_taylor.
@@ -1160,7 +1166,7 @@ from_svydesign <- function(x) {
   # surveycore treats "simple" as "approx" (issue #330), so the class decides.
   method <- if (inherits(x, "twophase2")) "full" else "approx"
 
-  phase2 <- .from_svydesign_phase2(x, phase1_data)
+  phase2 <- .from_svydesign_phase2(x, phase1_data, call = call)
 
   variables <- list(
     phase1 = phase1_sc@variables,
@@ -1227,7 +1233,7 @@ from_svydesign <- function(x) {
 # every phase 1 row, since the variance counts the phase 2 population over
 # all of them. Returns list(vars, data).
 #' @noRd
-.from_svydesign_phase2 <- function(x, data) {
+.from_svydesign_phase2 <- function(x, data, call = rlang::caller_env()) {
   d2 <- x$phase2
   d2call <- d2$call
   full <- x$phase1$full$variables
@@ -1306,6 +1312,7 @@ from_svydesign <- function(x) {
             "column{?s} in the design data, then convert again."
           )
         ),
+        call = call,
         class = "surveycore_error_phase2_name_collision"
       )
     }

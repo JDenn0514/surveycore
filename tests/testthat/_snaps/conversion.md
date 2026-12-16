@@ -12,7 +12,7 @@
     Code
       from_svydesign(sv)
     Condition
-      Error in `.from_svydesign_replicate()`:
+      Error in `from_svydesign()`:
       x The survey design records replicate type "subbootstrap", which surveycore does not accept.
       i surveycore accepts "JK1", "JK2", "JKn", "BRR", "Fay", "bootstrap", "ACS", "successive-difference", and "other".
       v Rebuild the design with `survey::as.svrepdesign()` and an accepted type, then convert it again.
@@ -22,7 +22,7 @@
     Code
       from_svydesign(sv)
     Condition
-      Error in `.from_svydesign_replicate()`:
+      Error in `from_svydesign()`:
       x The survey design has no rows.
       i `from_svydesign()` needs at least one row to build a <survey_replicate> design.
       v Convert a design built on data with at least one row.
@@ -32,7 +32,7 @@
     Code
       from_svydesign(sv)
     Condition
-      Error in `.from_svydesign_replicate()`:
+      Error in `from_svydesign()`:
       x The survey design has 4 replicate weight columns but 2 usable column names.
       i `from_svydesign()` needs one name per replicate column to store the weights in the design data.
       v Rebuild the design with `survey::svrepdesign()` and pass `repweights` as a data frame with one named column per replicate.
@@ -42,7 +42,7 @@
     Code
       from_svydesign(sv)
     Condition
-      Error in `.from_svydesign_replicate()`:
+      Error in `from_svydesign()`:
       x `from_svydesign()` cannot store the replicate weights under generated names.
       i The design data already has a column named ..surveycore_repwt_2...
       i A generated name reaches the data when an earlier conversion left its replicate columns there.
@@ -65,7 +65,7 @@
     Code
       as_svydesign(d)
     Condition
-      Error in `.as_svydesign_replicate()`:
+      Error in `as_svydesign()`:
       x The design names no replicate weight column.
       i `survey::svrepdesign()` needs at least one replicate weight column, and fails with an untyped error without one.
       v Rebuild the design with `as_survey_replicate()` and name its replicate weight columns.
@@ -75,7 +75,7 @@
     Code
       as_svydesign(d)
     Condition
-      Error in `.as_svydesign_replicate()`:
+      Error in `as_svydesign()`:
       x `as_svydesign()` cannot export this "Fay" design: it records no usable `rho`.
       i `survey::svrepdesign()` requires `rho` for `type = "Fay"`.
       i A "Fay" design built before surveycore stored `rho` records none.
@@ -86,7 +86,7 @@
     Code
       as_svydesign(d)
     Condition
-      Error in `.as_svydesign_replicate()`:
+      Error in `as_svydesign()`:
       x `as_svydesign()` cannot export this "Fay" design: it records no usable `rho`.
       i `survey::svrepdesign()` requires `rho` for `type = "Fay"`.
       i A "Fay" design built before surveycore stored `rho` records none.
@@ -137,7 +137,7 @@
     Code
       from_svydesign(sv)
     Condition
-      Error in `.from_svydesign_phase2()`:
+      Error in `from_svydesign()`:
       x `from_svydesign()` cannot store the phase 2 design under generated names.
       i The design data already has a column named ..surveycore_probs2...
       v Rename the conflicting column in the design data, then convert again.
