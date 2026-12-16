@@ -57,6 +57,17 @@
       x `.id` must be a single non-empty, non-NA character string.
       i Got <character> of length 1: NA.
 
+# C14b: other vctrs bind errors abort with the surveycore class
+
+    Code
+      get_means(coll, y1)
+    Condition
+      Error in `get_means()`:
+      x Cannot combine per-survey results: column type mismatch. Each survey must produce compatible types for shared columns.
+      i Original error: Simulated bind failure.
+      Caused by error in `dplyr::bind_rows()`:
+      ! Simulated bind failure.
+
 # C10: tidy-selected variable absent raises surveycore_error_variable_not_found
 
     Code

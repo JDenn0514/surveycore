@@ -587,6 +587,35 @@ test_that("C14: bind-type mismatch across surveys aborts with surveycore class",
   )
 })
 
+test_that("C14b: other vctrs bind errors abort with the surveycore class", {
+  # bind_rows() on real results raises only the incompatible-type error, so
+  # the mock raises a vctrs error of another class to reach the fallback
+  # handler. The snapshot shows the error names get_means() (#501).
+  surveys <- list(
+    w1 = {
+      df <- make_survey_data(n = 120L, n_psu = 6L, n_strata = 2L, seed = 1L)
+      as_survey(df, ids = psu, weights = wt, strata = strata)
+    },
+    w2 = {
+      df <- make_survey_data(n = 120L, n_psu = 6L, n_strata = 2L, seed = 2L)
+      as_survey(df, ids = psu, weights = wt, strata = strata)
+    }
+  )
+  coll <- do.call(as_survey_collection, surveys)
+  testthat::local_mocked_bindings(
+    bind_rows = function(...) {
+      rlang::abort("Simulated bind failure.", class = "vctrs_error")
+    },
+    .package = "dplyr"
+  )
+
+  expect_error(
+    get_means(coll, y1),
+    class = "surveycore_error_collection_bind_type_mismatch"
+  )
+  expect_snapshot(error = TRUE, get_means(coll, y1))
+})
+
 test_that("C10: tidy-selected variable absent raises surveycore_error_variable_not_found", {
   d <- {
     df <- make_survey_data(n = 60L, n_psu = 6L, n_strata = 2L, seed = 1L)
