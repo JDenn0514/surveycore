@@ -1,0 +1,78 @@
+case: glm  expr: survey_glm(d_cc, bpxsy1 ~ ridageyr + race_f + gender_f)
+one call: 110 ms; profiled 28 calls; sampled 0.42 s
+
+--- by total (top 45) ---
+                         fn total.pct total.time self.pct
+                     "eval"    100.00      0.416     0.48
+               "survey_glm"    100.00      0.416     0.00
+       ".glm_vcov_dispatch"     57.69      0.240     0.00
+ ".taylor_var_score_matrix"     53.37      0.222     0.00
+                   "factor"     46.15      0.192    42.79
+  ".build_cluster_matrices"     36.54      0.152     0.48
+              "interaction"     35.10      0.146     0.96
+                "as.factor"     32.69      0.136     0.00
+                    ".degf"     27.88      0.116     0.00
+  ".glm_degrees_of_freedom"     27.88      0.116     0.00
+             ".degf_taylor"     26.44      0.110     0.00
+                    "paste"     24.04      0.100    24.04
+                   "lapply"     18.75      0.078     0.00
+                   "tapply"     18.75      0.078     0.00
+                      "FUN"     18.27      0.076     0.48
+          ".svy_multistage"     16.83      0.070     0.00
+            ".svy_onestage"     16.83      0.070     0.00
+              ".svy_recvar"     16.83      0.070     0.00
+              "<Anonymous>"     11.06      0.046     0.00
+                  "do.call"     10.58      0.044     0.00
+                  "glm.fit"      7.21      0.030     1.92
+                   "unique"      5.29      0.022     0.48
+           "unique.default"      4.81      0.020     4.81
+                    ".Call"      3.85      0.016     3.85
+              "summary.glm"      3.37      0.014     0.48
+            ".svy_onestrat"      3.37      0.014     0.00
+                        "["      3.37      0.014     0.00
+                  "summary"      3.37      0.014     0.00
+             "[.data.frame"      2.88      0.012     1.44
+                   "ifelse"      2.88      0.012     1.44
+     "model.matrix.default"      2.88      0.012     0.48
+      "model.frame.default"      2.88      0.012     0.00
+                "residuals"      2.88      0.012     0.00
+            "residuals.glm"      2.88      0.012     0.00
+       "stats::model.frame"      2.88      0.012     0.00
+                    "which"      1.92      0.008     1.92
+               "NextMethod"      1.92      0.008     0.48
+            "anyDuplicated"      1.44      0.006     0.96
+                    "order"      1.44      0.006     0.48
+                    "sweep"      1.44      0.006     0.48
+             "model.matrix"      1.44      0.006     0.00
+          "model.matrix.lm"      1.44      0.006     0.00
+      "stats::model.matrix"      1.44      0.006     0.00
+           "survey_glm_fit"      1.44      0.006     0.00
+            "[[.data.frame"      0.96      0.004     0.96
+
+--- by self (top 25) ---
+                        fn self.pct self.time
+                  "factor"    42.79     0.178
+                   "paste"    24.04     0.100
+          "unique.default"     4.81     0.020
+                   ".Call"     3.85     0.016
+                 "glm.fit"     1.92     0.008
+                   "which"     1.92     0.008
+            "[.data.frame"     1.44     0.006
+                  "ifelse"     1.44     0.006
+             "interaction"     0.96     0.004
+           "anyDuplicated"     0.96     0.004
+           "[[.data.frame"     0.96     0.004
+                    "eval"     0.48     0.002
+ ".build_cluster_matrices"     0.48     0.002
+                     "FUN"     0.48     0.002
+                  "unique"     0.48     0.002
+             "summary.glm"     0.48     0.002
+    "model.matrix.default"     0.48     0.002
+              "NextMethod"     0.48     0.002
+                   "order"     0.48     0.002
+                   "sweep"     0.48     0.002
+                   "apply"     0.48     0.002
+               "match.arg"     0.48     0.002
+      "na.omit.data.frame"     0.48     0.002
+                    "ncol"     0.48     0.002
+          "S7::new_object"     0.48     0.002

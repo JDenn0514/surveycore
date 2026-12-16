@@ -1,0 +1,27 @@
+case: means_1e6
+                          total.time total.pct
+"prof"                         0.474    100.00
+"get_means"                    0.472     99.58
+"fcode"                        0.336     70.89
+".build_cluster_matrices"      0.202     42.62
+".cell_context"                0.202     42.62
+".taylor_se_step"              0.190     40.08
+".svy_onestage"                0.186     39.24
+".joint_vcov"                  0.186     39.24
+".svy_multistage"              0.186     39.24
+".svy_recvar"                  0.186     39.24
+"unique.default"               0.168     35.44
+"unique"                       0.168     35.44
+"units_per_parent"             0.122     25.74
+".taylor_mean_cell"            0.072     15.19
+".mean_cell"                   0.072     15.19
+"ifelse"                       0.038      8.02
+".srs_mean_var"                0.022      4.64
+"duplicated.default"           0.018      3.80
+"rowsum.default"               0.018      3.80
+"duplicated"                   0.018      3.80
+"rowsum"                       0.018      3.80
+"matrix"                       0.014      2.95
+"sum"                          0.012      2.53
+"c"                            0.004      0.84
+"unlist"                       0.004      0.84

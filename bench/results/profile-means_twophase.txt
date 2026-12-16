@@ -1,0 +1,75 @@
+case: means_twophase  expr: get_means(tp, bpxsy1)
+one call: 200 ms; profiled 16 calls; sampled 0.42 s
+
+--- by total (top 45) ---
+                      fn total.pct total.time self.pct
+                  "eval"     99.53      0.422     0.47
+             "get_means"     99.53      0.422     0.00
+            ".mean_cell"     98.11      0.416     0.00
+   ".twophase_mean_cell"     98.11      0.416     0.00
+    ".twophase_full_var"     85.85      0.364     0.47
+          ".twophasevar"     85.85      0.364     0.00
+             "group_sum"     46.23      0.196     0.00
+            "stats::ave"     46.23      0.196     0.00
+          "as.character"     39.62      0.168    39.62
+           "interaction"     37.26      0.158     0.00
+                "factor"     36.32      0.154     2.83
+         ".phase2_units"     31.60      0.134     0.00
+             "as.factor"     30.19      0.128     0.00
+                 "order"     28.77      0.122    28.30
+ ".compute_phase2_probs"     24.53      0.104     0.00
+                 "paste"      8.96      0.038     8.96
+                "lapply"      6.60      0.028     2.36
+        "unique.default"      6.13      0.026     4.25
+                "unique"      6.13      0.026     0.47
+       "split<-.default"      4.25      0.018     2.36
+                     "["      4.25      0.018     0.00
+              "[.factor"      4.25      0.018     0.00
+               "split<-"      4.25      0.018     0.00
+          ".count_units"      3.77      0.016     0.94
+                   "FUN"      3.30      0.014     1.42
+                "tapply"      2.83      0.012     0.94
+         "split.default"      1.89      0.008     1.89
+                 "split"      1.89      0.008     0.00
+                    "%%"      0.94      0.004     0.94
+                "levels"      0.94      0.004     0.94
+                  "sort"      0.94      0.004     0.00
+          "sort.default"      0.94      0.004     0.00
+              "sort.int"      0.94      0.004     0.00
+                  "%in%"      0.47      0.002     0.47
+          ".deparseOpts"      0.47      0.002     0.47
+         ".makeSortEnum"      0.47      0.002     0.47
+         "anyDuplicated"      0.47      0.002     0.47
+   "as_indices_sel_impl"      0.47      0.002     0.47
+                 "Rprof"      0.47      0.002     0.47
+    ".add_variance_cols"      0.47      0.002     0.00
+           ".doSortWrap"      0.47      0.002     0.00
+  ".resolve_tidy_select"      0.47      0.002     0.00
+              "as_class"      0.47      0.002     0.00
+               "deparse"      0.47      0.002     0.00
+            "doTryCatch"      0.47      0.002     0.00
+
+--- by self (top 25) ---
+                    fn self.pct self.time
+        "as.character"    39.62     0.168
+               "order"    28.30     0.120
+               "paste"     8.96     0.038
+      "unique.default"     4.25     0.018
+              "factor"     2.83     0.012
+              "lapply"     2.36     0.010
+     "split<-.default"     2.36     0.010
+       "split.default"     1.89     0.008
+                 "FUN"     1.42     0.006
+        ".count_units"     0.94     0.004
+              "tapply"     0.94     0.004
+                  "%%"     0.94     0.004
+              "levels"     0.94     0.004
+                "eval"     0.47     0.002
+  ".twophase_full_var"     0.47     0.002
+              "unique"     0.47     0.002
+                "%in%"     0.47     0.002
+        ".deparseOpts"     0.47     0.002
+       ".makeSortEnum"     0.47     0.002
+       "anyDuplicated"     0.47     0.002
+ "as_indices_sel_impl"     0.47     0.002
+               "Rprof"     0.47     0.002

@@ -1,0 +1,78 @@
+case: means_rep_by  expr: get_means(r_nh, bpxsy1, group = race_f)
+one call: 60 ms; profiled 50 calls; sampled 0.33 s
+
+--- by total (top 45) ---
+                            fn total.pct total.time self.pct
+                   "get_means"     99.39      0.326     0.61
+                        "eval"     99.39      0.326     0.00
+                  ".mean_cell"     50.00      0.164     0.61
+        ".replicate_mean_cell"     49.39      0.162     0.00
+                   "crossprod"     39.63      0.130    39.63
+                      "vapply"     20.73      0.068     1.22
+                         "FUN"     19.51      0.064     3.05
+    ".check_unsupported_class"     19.51      0.064     0.00
+ ".validate_repweights_finite"     19.51      0.064     0.00
+                   "is.finite"      8.54      0.028     8.54
+               "[[.data.frame"      6.71      0.022     1.22
+               ".cell_context"      6.71      0.022     0.00
+                           "["      6.71      0.022     0.00
+                "[.data.frame"      6.71      0.022     0.00
+                          "[["      6.71      0.022     0.00
+                   "as.matrix"      6.71      0.022     0.00
+        "as.matrix.data.frame"      6.71      0.022     0.00
+          ".match_group_combo"      6.10      0.020     3.05
+                      "ifelse"      5.49      0.018     4.88
+                 "<Anonymous>"      4.27      0.014     1.22
+                      "unlist"      3.66      0.012     3.66
+         "withCallingHandlers"      3.66      0.012     0.00
+                      "levels"      3.05      0.010     3.05
+                         "sum"      3.05      0.010     3.05
+                        "%in%"      3.05      0.010     1.83
+                  "Ops.factor"      3.05      0.010     1.22
+         ".build_group_combos"      3.05      0.010     0.00
+        ".resolve_tidy_select"      3.05      0.010     0.00
+                  "doTryCatch"      3.05      0.010     0.00
+            "eval_select_impl"      3.05      0.010     0.00
+     "tidyselect::eval_select"      3.05      0.010     0.00
+                    "tryCatch"      3.05      0.010     0.00
+                "tryCatchList"      3.05      0.010     0.00
+                 "tryCatchOne"      3.05      0.010     0.00
+                      "unique"      3.05      0.010     0.00
+            "vars_select_eval"      3.05      0.010     0.00
+       "with_subscript_errors"      3.05      0.010     0.00
+           "unique.data.frame"      2.44      0.008     0.00
+       "anyDuplicated.default"      1.83      0.006     1.83
+                  "NextMethod"      1.83      0.006     1.83
+         ".make_result_tibble"      1.83      0.006     0.00
+               "anyDuplicated"      1.83      0.006     0.00
+                     "do.call"      1.83      0.006     0.00
+                       "rbind"      1.83      0.006     0.00
+            ".mean_domain_vec"      1.22      0.004     1.22
+
+--- by self (top 25) ---
+                      fn self.pct self.time
+             "crossprod"    39.63     0.130
+             "is.finite"     8.54     0.028
+                "ifelse"     4.88     0.016
+                "unlist"     3.66     0.012
+                   "FUN"     3.05     0.010
+    ".match_group_combo"     3.05     0.010
+                "levels"     3.05     0.010
+                   "sum"     3.05     0.010
+                  "%in%"     1.83     0.006
+ "anyDuplicated.default"     1.83     0.006
+            "NextMethod"     1.83     0.006
+                "vapply"     1.22     0.004
+         "[[.data.frame"     1.22     0.004
+           "<Anonymous>"     1.22     0.004
+            "Ops.factor"     1.22     0.004
+      ".mean_domain_vec"     1.22     0.004
+         ".srs_mean_var"     1.22     0.004
+              ".subset2"     1.22     0.004
+                   "all"     1.22     0.004
+    "duplicated.default"     1.22     0.004
+                "length"     1.22     0.004
+             "stopifnot"     1.22     0.004
+              "sys.call"     1.22     0.004
+      "vctrs::vec_split"     1.22     0.004
+             "get_means"     0.61     0.002

@@ -1,0 +1,78 @@
+case: big_means_by  expr: get_means(d_big, y1, group = c(g1, g2))
+one call: 9760 ms; profiled 3 calls; sampled 3.41 s
+
+--- by total (top 45) ---
+                        fn total.pct total.time self.pct
+               "get_means"     99.94      3.404     0.65
+                    "eval"     99.94      3.404     0.12
+         ".taylor_se_step"     37.05      1.262     0.00
+             ".joint_vcov"     33.94      1.156     0.00
+         ".svy_multistage"     32.59      1.110     0.00
+           ".svy_onestage"     32.59      1.110     0.00
+             ".svy_recvar"     32.59      1.110     0.00
+                  "tapply"     32.12      1.094     0.23
+                     "FUN"     30.24      1.030     3.93
+                  "lapply"     30.24      1.030     0.00
+                  "factor"     24.72      0.842    23.25
+      ".match_group_combo"     19.79      0.674     6.05
+              ".mean_cell"     18.50      0.630     0.00
+       ".taylor_mean_cell"     18.38      0.626     2.82
+                       "["     17.15      0.584     0.00
+                  "unique"     16.50      0.562     0.00
+            "[.data.frame"     15.03      0.512     0.23
+     ".build_group_combos"     14.56      0.496     0.00
+              "duplicated"     14.50      0.494     0.29
+       "unique.data.frame"     14.15      0.482     0.00
+             "<Anonymous>"     14.09      0.480     2.82
+                 "do.call"     14.03      0.478     0.00
+   "duplicated.data.frame"     14.03      0.478     0.00
+              "Ops.factor"     13.62      0.464     9.34
+                  "mapply"     12.16      0.414    11.27
+                  "ifelse"      7.22      0.246     5.23
+           ".cell_context"      6.05      0.206     0.00
+ ".build_cluster_matrices"      5.99      0.204     0.82
+              "NextMethod"      4.46      0.152     4.46
+           ".srs_mean_var"      4.35      0.148     4.17
+             "interaction"      3.70      0.126     0.35
+          "unique.default"      3.17      0.108     3.11
+           ".svy_onestrat"      3.11      0.106     1.06
+         ".taylor_cell_se"      2.58      0.088     0.00
+                     "sum"      2.35      0.080     2.35
+        ".mean_domain_vec"      2.35      0.080     1.41
+                "[.factor"      2.29      0.078     0.00
+               "is.finite"      2.23      0.076     2.23
+      "duplicated.default"      2.00      0.068     2.00
+                   "which"      2.00      0.068     2.00
+           "split.default"      1.47      0.050     1.47
+                   "split"      1.47      0.050     0.00
+                  "matrix"      1.41      0.048     1.00
+                  "rowsum"      1.17      0.040     0.12
+                "sort.int"      1.17      0.040     0.06
+
+--- by self (top 25) ---
+                        fn self.pct self.time
+                  "factor"    23.25     0.792
+                  "mapply"    11.27     0.384
+              "Ops.factor"     9.34     0.318
+      ".match_group_combo"     6.05     0.206
+                  "ifelse"     5.23     0.178
+              "NextMethod"     4.46     0.152
+           ".srs_mean_var"     4.17     0.142
+                     "FUN"     3.93     0.134
+          "unique.default"     3.11     0.106
+       ".taylor_mean_cell"     2.82     0.096
+             "<Anonymous>"     2.82     0.096
+                     "sum"     2.35     0.080
+               "is.finite"     2.23     0.076
+      "duplicated.default"     2.00     0.068
+                   "which"     2.00     0.068
+           "split.default"     1.47     0.050
+        ".mean_domain_vec"     1.41     0.048
+           ".svy_onestrat"     1.06     0.036
+                  "matrix"     1.00     0.034
+ ".build_cluster_matrices"     0.82     0.028
+             ".joint_infl"     0.82     0.028
+                   "is.na"     0.76     0.026
+                 "colSums"     0.70     0.024
+               "get_means"     0.65     0.022
+     "as.character.factor"     0.59     0.020

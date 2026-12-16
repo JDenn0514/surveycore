@@ -1,0 +1,78 @@
+case: corr  expr: get_corr(d_nh, c(bpxsy1, bpxdi1, bpxpls))
+one call: 300 ms; profiled 10 calls; sampled 0.37 s
+
+--- by total (top 45) ---
+                        fn total.pct total.time self.pct
+                    "eval"     99.46      0.366     0.54
+                "get_corr"     99.46      0.366     0.00
+         ".corr_vcov_pair"     85.87      0.316     0.00
+       ".vcov_pair_taylor"     85.33      0.314     0.54
+                  "factor"     71.74      0.264    18.48
+ ".build_cluster_matrices"     59.78      0.220     0.00
+             "interaction"     56.52      0.208     0.54
+               "as.factor"     51.63      0.190     0.00
+            "as.character"     50.00      0.184    50.00
+                  "tapply"     26.63      0.098     0.54
+           ".svy_onestage"     23.91      0.088     0.54
+         ".svy_multistage"     23.91      0.088     0.00
+             ".svy_recvar"     23.91      0.088     0.00
+                     "FUN"     23.37      0.086     0.54
+                  "lapply"     23.37      0.086     0.00
+                   ".degf"     13.04      0.048     0.00
+                   "paste"     12.50      0.046    12.50
+            ".degf_taylor"     12.50      0.046     0.00
+                  "unique"      4.89      0.018     1.63
+           ".svy_onestrat"      4.89      0.018     0.54
+          "unique.default"      4.35      0.016     3.80
+                       "["      3.80      0.014     0.00
+                "[.factor"      3.26      0.012     0.00
+           "split.default"      2.17      0.008     2.17
+                   "sweep"      2.17      0.008     1.09
+                   "split"      2.17      0.008     0.00
+                "sort.int"      1.63      0.006     0.54
+                  "rowsum"      1.63      0.006     0.00
+          "rowsum.default"      1.63      0.006     0.00
+           "[[.data.frame"      1.09      0.004     0.54
+                   "aperm"      1.09      0.004     0.54
+                      "[["      1.09      0.004     0.00
+               "match.arg"      1.09      0.004     0.00
+                   "order"      1.09      0.004     0.00
+                    "sort"      1.09      0.004     0.00
+                    "%in%"      0.54      0.002     0.54
+              "as.integer"      0.54      0.002     0.54
+                    "attr"      0.54      0.002     0.54
+              "duplicated"      0.54      0.002     0.54
+              "has_length"      0.54      0.002     0.54
+               "is.finite"      0.54      0.002     0.54
+                   "Rprof"      0.54      0.002     0.54
+            "sys.function"      0.54      0.002     0.54
+                  "vapply"      0.54      0.002     0.54
+                    "%||%"      0.54      0.002     0.00
+
+--- by self (top 25) ---
+                  fn self.pct self.time
+      "as.character"    50.00     0.184
+            "factor"    18.48     0.068
+             "paste"    12.50     0.046
+    "unique.default"     3.80     0.014
+     "split.default"     2.17     0.008
+            "unique"     1.63     0.006
+             "sweep"     1.09     0.004
+              "eval"     0.54     0.002
+ ".vcov_pair_taylor"     0.54     0.002
+       "interaction"     0.54     0.002
+            "tapply"     0.54     0.002
+     ".svy_onestage"     0.54     0.002
+               "FUN"     0.54     0.002
+     ".svy_onestrat"     0.54     0.002
+          "sort.int"     0.54     0.002
+     "[[.data.frame"     0.54     0.002
+             "aperm"     0.54     0.002
+              "%in%"     0.54     0.002
+        "as.integer"     0.54     0.002
+              "attr"     0.54     0.002
+        "duplicated"     0.54     0.002
+        "has_length"     0.54     0.002
+         "is.finite"     0.54     0.002
+             "Rprof"     0.54     0.002
+      "sys.function"     0.54     0.002

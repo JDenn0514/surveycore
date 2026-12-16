@@ -1,0 +1,78 @@
+case: diffs  expr: get_diffs(d_nh, bpxsy1, treats = gender_f)
+one call: 120 ms; profiled 25 calls; sampled 0.43 s
+
+--- by total (top 45) ---
+                         fn total.pct total.time self.pct
+                     "eval"     99.54      0.432     0.00
+                "get_diffs"     99.54      0.432     0.00
+               "survey_glm"     91.24      0.396     0.00
+       ".glm_vcov_dispatch"     62.21      0.270     0.00
+ ".taylor_var_score_matrix"     58.06      0.252     0.00
+                   "factor"     53.46      0.232    11.52
+  ".build_cluster_matrices"     42.86      0.186     0.46
+              "interaction"     41.47      0.180     0.46
+                "as.factor"     41.01      0.178     0.00
+             "as.character"     39.63      0.172    39.63
+                    ".degf"     21.66      0.094     0.00
+  ".glm_degrees_of_freedom"     21.66      0.094     0.00
+             ".degf_taylor"     20.28      0.088     0.00
+                    "paste"     18.89      0.082    17.97
+                   "tapply"     17.51      0.076     0.00
+                      "FUN"     16.13      0.070     0.00
+                   "lapply"     15.67      0.068     0.46
+          ".svy_multistage"     15.21      0.066     0.00
+            ".svy_onestage"     15.21      0.066     0.00
+              ".svy_recvar"     15.21      0.066     0.00
+              "<Anonymous>"      6.45      0.028     0.00
+                  "do.call"      4.61      0.020     0.00
+                    "which"      4.15      0.018     2.76
+             "[.data.frame"      3.69      0.016     2.76
+                        "["      3.69      0.016     0.00
+            "residuals.glm"      3.23      0.014     0.46
+                "residuals"      3.23      0.014     0.00
+                  "summary"      3.23      0.014     0.00
+              "summary.glm"      3.23      0.014     0.00
+           "unique.default"      2.76      0.012     2.76
+                    "clean"      2.76      0.012     0.46
+                   "unique"      2.76      0.012     0.46
+ ".extract_clean_estimates"      2.76      0.012     0.00
+                  "glm.fit"      2.76      0.012     0.00
+                   "ifelse"      2.76      0.012     0.00
+               ".External2"      2.30      0.010     0.46
+                  "deparse"      2.30      0.010     0.46
+      "model.frame.default"      2.30      0.010     0.00
+       "stats::model.frame"      2.30      0.010     0.00
+                     "%in%"      1.84      0.008     0.92
+             ".deparseOpts"      1.84      0.008     0.46
+            ".svy_onestrat"      1.84      0.008     0.46
+                      "@<-"      1.84      0.008     0.00
+            "@<-.S7_object"      1.84      0.008     0.00
+       "na.omit.data.frame"      1.84      0.008     0.00
+
+--- by self (top 25) ---
+                        fn self.pct self.time
+            "as.character"    39.63     0.172
+                   "paste"    17.97     0.078
+                  "factor"    11.52     0.050
+                   "which"     2.76     0.012
+            "[.data.frame"     2.76     0.012
+          "unique.default"     2.76     0.012
+           "split.default"     1.38     0.006
+               "validator"     1.38     0.006
+                    "%in%"     0.92     0.004
+                   "order"     0.92     0.004
+                       "@"     0.92     0.004
+                     "aic"     0.92     0.004
+                     "sum"     0.92     0.004
+ ".build_cluster_matrices"     0.46     0.002
+             "interaction"     0.46     0.002
+                  "lapply"     0.46     0.002
+           "residuals.glm"     0.46     0.002
+                   "clean"     0.46     0.002
+                  "unique"     0.46     0.002
+              ".External2"     0.46     0.002
+                 "deparse"     0.46     0.002
+            ".deparseOpts"     0.46     0.002
+           ".svy_onestrat"     0.46     0.002
+                  "vapply"     0.46     0.002
+              ".glm_score"     0.46     0.002
