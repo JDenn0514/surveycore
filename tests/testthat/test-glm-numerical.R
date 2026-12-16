@@ -2098,15 +2098,80 @@ test_that("gaussian replicate variance matches glm.fit(): negative weights", {
   .expect_wls_matches_glm_fit(d, agep ~ sex + wkhp, "negative weights")
 })
 
+# The least-squares solve as a mock that stops, so a call shows which path
+# ran without a test on a computed variance.
+.local_wls_refit_stops <- function(env = parent.frame()) {
+  testthat::local_mocked_bindings(
+    .glm_wls_refit = function(...) stop("least-squares path ran"),
+    .env = env
+  )
+}
+
 test_that("gaussian replicate fit with maxit = 1 keeps the glm.fit() path", {
-  # With maxit = 1 no glm.fit() refit passes its convergence check, so each
-  # replicate gets zero deviation. The least-squares solve would converge.
+  # With maxit = 1 glm.fit() stops before its convergence check passes;
+  # the least-squares solve would converge, so the paths would differ.
   pair <- .offset_rep_pair()
   fml <- y1 ~ y2 + group
   q_fam <- stats::quasi(link = "identity", variance = "constant")
   ctl <- list(maxit = 1L)
-  fit_g <- survey_glm(pair$sc, fml, control = ctl, quiet = TRUE)
   fit_q <- survey_glm(pair$sc, fml, family = q_fam, control = ctl, quiet = TRUE)
+  .local_wls_refit_stops()
+  expect_error(survey_glm(pair$sc, fml), "least-squares path ran")
+  fit_g <- survey_glm(pair$sc, fml, control = ctl, quiet = TRUE)
   expect_equal(vcov(fit_g), vcov(fit_q), tolerance = 1e-8)
-  expect_true(all(vcov(fit_g) == 0))
+})
+
+# A full-sample gaussian fit on the BRR pair, with a control list that
+# glm.control() in R 4.6 cannot build: R > 4.6 adds tol and wtol.
+.rep_vcov_with_control <- function(...) {
+  d <- .offset_rep_pair()$sc
+  dat <- survey_data(d)
+  fit <- stats::glm(y1 ~ y3, data = dat, weights = wt / mean(wt))
+  fit$control <- utils::modifyList(fit$control, list(...))
+  .glm_replicate_vcov(fit, d, seq_len(nrow(dat)), NULL)
+}
+
+test_that("gaussian replicate fit with wtol > 0 keeps the glm.fit() path", {
+  .local_wls_refit_stops()
+  expect_error(.rep_vcov_with_control(wtol = 0), "least-squares path ran")
+  expect_no_error(.rep_vcov_with_control(wtol = 1e-6))
+})
+
+test_that("gaussian replicate fit passes control$tol to the solve", {
+  seen <- NULL
+  testthat::local_mocked_bindings(
+    .glm_wls_refit = function(x, y, w, offset, tol) {
+      seen <<- c(seen, tol)
+      NULL
+    }
+  )
+  .rep_vcov_with_control(tol = 1e-5)
+  expect_identical(unique(seen), 1e-5)
+  seen <- NULL
+  .rep_vcov_with_control(epsilon = 1e-6, tol = NULL)
+  expect_identical(unique(seen), 1e-9)
+})
+
+test_that("a replicate with weight 0 on every domain row gets zero deviation", {
+  # Replicate k gives the rows of PSU k weight 0, and the domain is PSU 1,
+  # so replicate 1 divides its weights by a sum of 0. glm.fit() raises an
+  # error on the NaN weights and the least-squares solve returns NULL; on
+  # both paths that replicate gets zero deviation.
+  df <- make_survey_data(design = "replicate", type = "JK1", seed = 557L)
+  rc <- grep("^repwt_", names(df), value = TRUE)
+  psus <- unique(df$psu)
+  for (k in seq_along(rc)) {
+    df[df$psu == psus[[k]], rc[[k]]] <- 0
+  }
+  d <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(rc),
+    type = "JK1",
+    mse = TRUE
+  )
+  d@data[[SURVEYCORE_DOMAIN_COL]] <- df$psu == psus[[1L]]
+  w1 <- df[df$psu == psus[[1L]], rc[[1L]]]
+  expect_true(all(w1 == 0))
+  .expect_wls_matches_glm_fit(d, y1 ~ y2, "1-PSU domain")
 })

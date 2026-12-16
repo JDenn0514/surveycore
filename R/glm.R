@@ -490,12 +490,18 @@ survey_glm_fit <- S7::new_class(
 
   # A gaussian identity-link fit solves each replicate as one weighted
   # least-squares fit, the solution glm.fit() reaches in its first IRLS
-  # step. With maxit = 1, glm.fit() stops before its convergence check
-  # passes, so that case stays on glm.fit().
+  # step. Two control settings keep a fit on glm.fit():
+  # - maxit = 1: glm.fit() stops before its convergence check passes.
+  # - wtol > 0 (glm.control() in R > 4.6): glm.fit() treats weights at or
+  #   below wtol * sum(w) as 0, which the solve here does not do.
+  # The rank tolerance is control$tol where glm.control() has one, else the
+  # value glm.fit() uses.
+  ctl <- fit$control
   use_wls <- identical(fam$family, "gaussian") &&
     identical(fam$link, "identity") &&
-    fit$control$maxit >= 2L
-  wls_tol <- min(1e-7, fit$control$epsilon / 1000)
+    ctl$maxit >= 2L &&
+    (is.null(ctl$wtol) || ctl$wtol == 0)
+  wls_tol <- if (is.null(ctl$tol)) min(1e-7, ctl$epsilon / 1000) else ctl$tol
 
   # Accumulate variance: sigma = scale * Σ rscales_r * d_r d_r'
   sigma <- matrix(0.0, p, p)
