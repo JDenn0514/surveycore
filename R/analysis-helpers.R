@@ -10,8 +10,8 @@
 #   .extract_var_meta()     — variable/value label lookup for one variable
 #   .build_group_meta()     — metadata lookup for all group variables
 #   .apply_group_labels()   — convert coded group columns to labelled factors
-#   .build_group_combos()   — unique group value combinations from domain data
-#   .match_group_combo()    — row mask matching one group combination
+#   .build_group_cells()    — group value combinations and their rows
+#   .cell_mask()            — logical row mask of one group cell
 #   .degf_taylor()          — Taylor df formula over a data frame
 #   .resolve_groups()       — combine @groups + group= arg
 #   .apply_domain()         — extract domain membership mask
@@ -258,34 +258,42 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 }
 
 
-#' Build unique group value combinations from domain data
+#' Build the group cells of one analysis call
 #'
-#' Builds the data frame of unique group value combinations from `domain_data`
-#' (a data frame already filtered to the active domain rows, containing only
-#' group variable columns). When `na.rm = TRUE`, rows with any `NA` are
-#' excluded before `unique()`. Output is sorted: non-`NA` combos first
-#' (ascending by leftmost group variable), then `NA`-containing combos.
+#' Finds the group value combinations among the domain rows of `data`, and
+#' the row index of each combination, in one pass with
+#' `vctrs::vec_group_loc()`. When `na.rm = TRUE`, rows with an `NA` in any
+#' group column belong to no cell.
 #'
-#' @param domain_data data.frame. Rows are the active domain; columns are group
-#'   variables only — not the full design data frame.
-#' @param na.rm Logical. If `TRUE`, rows with any `NA` in any group column are
-#'   excluded before computing unique combinations.
-#' @return data.frame of unique group combinations, sorted with non-`NA` rows
-#'   first.
+#' The combinations come in the order `unique()` and `order()` gave before:
+#' non-`NA` combinations first,
+#' ascending by the leftmost group variable, then `NA`-containing
+#' combinations. Only combinations with at least one domain row are cells.
+#'
+#' @param data data.frame. The full design data (`design@data`).
+#' @param group_vars Character vector of group column names.
+#' @param domain_mask Logical vector of length `nrow(data)`, with no `NA`.
+#' @param na.rm Logical. If `TRUE`, rows with any `NA` in any group column
+#'   are left out of every cell.
+#' @return List: `combos`, a data.frame with one row per cell and one column
+#'   per group variable; `rows`, a list of integer vectors, element `i` the
+#'   rows of `data` in cell `i`. Pass `rows[[i]]` to `.cell_mask()`.
 #' @noRd
-# Sync note: spec §II is authoritative — keep this block in sync with the spec
-# if either changes. Do not edit one without updating the other.
-.build_group_combos <- function(domain_data, na.rm) {
+.build_group_cells <- function(data, group_vars, domain_mask, na.rm) {
+  dom_rows <- which(domain_mask)
+  domain_data <- data[dom_rows, group_vars, drop = FALSE]
   if (na.rm) {
-    domain_data <- domain_data[
-      stats::complete.cases(domain_data),
-      ,
-      drop = FALSE
-    ]
+    keep <- stats::complete.cases(domain_data)
+    dom_rows <- dom_rows[keep]
+    domain_data <- domain_data[keep, , drop = FALSE]
   }
-  combos <- unique(domain_data)
+  # Groups come in first-appearance order, so the first row of each group
+  # gives the rows that unique() keeps, in the same order.
+  locs <- vctrs::vec_group_loc(domain_data)$loc
+  first <- vapply(locs, `[[`, integer(1L), 1L)
+  combos <- domain_data[first, , drop = FALSE]
   if (nrow(combos) == 0L) {
-    return(combos)
+    return(list(combos = combos, rows = list()))
   }
   # Sort: non-NA combos first, NA combos last.
   # Leftmost group variable is the primary sort key.
@@ -296,42 +304,16 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
   ord <- do.call(order, c(sort_vecs, list(na.last = TRUE)))
   combos <- combos[ord, , drop = FALSE]
   rownames(combos) <- NULL
-  combos
+  rows <- lapply(locs[ord], function(loc) dom_rows[loc])
+  list(combos = combos, rows = rows)
 }
 
 
-#' Match rows to a single group value combination
-#'
-#' Returns a logical vector indicating which rows in `data_cols` match the
-#' single group combination `combo_row`. Handles `NA` correctly: when
-#' `combo_row[[gv]]` is `NA`, matches rows where `data_cols[[gv]]` is also
-#' `NA` (using `is.na()` rather than `==`, which would not match `NA`).
-#'
-#' `data_cols` must be full-design-length (not domain-filtered). Build it as
-#' `as.list(design@data[group_vars])` and combine with `domain_mask` after:
-#' `active_mask <- domain_mask & .match_group_combo(data_cols, combo_row)`.
-#'
-#' @param data_cols Named list. One element per group variable, each a vector
-#'   of length `nrow(design@data)` — the **full** design, not domain-filtered.
-#' @param combo_row Single-row data.frame whose column names match
-#'   `names(data_cols)`.
-#' @return Logical vector of length `length(data_cols[[1]])`. `TRUE` where the
-#'   row matches every column of `combo_row`.
-#' @noRd
-# Sync note: spec §II is authoritative — keep this block in sync with the spec
-# if either changes. Do not edit one without updating the other.
-.match_group_combo <- function(data_cols, combo_row) {
-  match_vec <- rep(TRUE, length(data_cols[[1L]]))
-  for (gv in names(combo_row)) {
-    gv_col <- data_cols[[gv]]
-    cv <- combo_row[[gv]]
-    if (is.na(cv)) {
-      match_vec <- match_vec & is.na(gv_col)
-    } else {
-      match_vec <- match_vec & !is.na(gv_col) & (gv_col == cv)
-    }
-  }
-  match_vec
+# The logical row mask of one group cell: TRUE on `rows`, FALSE elsewhere.
+.cell_mask <- function(rows, n) {
+  mask <- logical(n)
+  mask[rows] <- TRUE
+  mask
 }
 
 

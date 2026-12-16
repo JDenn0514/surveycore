@@ -274,8 +274,13 @@ get_freqs <- function(
   # If no groups, group_combos is a data.frame with 0 columns and 1 row
   # (representing the single "all in-domain rows" group).
   if (length(group_vars) > 0L) {
-    domain_data <- design@data[domain_mask, group_vars, drop = FALSE]
-    group_combos <- .build_group_combos(domain_data, na.rm)
+    group_cells <- .build_group_cells(
+      design@data,
+      group_vars,
+      domain_mask,
+      na.rm
+    )
+    group_combos <- group_cells$combos
     n_combos <- nrow(group_combos)
   } else {
     group_combos <- data.frame()
@@ -364,9 +369,10 @@ get_freqs <- function(
       if (length(group_vars) > 0L) {
         # Build mask: domain AND all group variable values match this combo
         combo_row <- group_combos[ci, , drop = FALSE]
-        data_cols <- as.list(design@data[group_vars])
-        group_match <- .match_group_combo(data_cols, combo_row)
-        active_mask <- domain_mask & group_match
+        active_mask <- .cell_mask(
+          group_cells$rows[[ci]],
+          nrow(design@data)
+        )
       } else {
         active_mask <- domain_mask
       }

@@ -1517,120 +1517,146 @@ test_that('.validate_shared_args() rejects na.rm = "yes" (character)', {
 })
 
 
-# ── Category 11: .build_group_combos() ───────────────────────────────────────
+# ── Category 11: .build_group_cells() ────────────────────────────────────────
 
-test_that(".build_group_combos() excludes NA rows when na.rm = TRUE", {
-  df <- data.frame(
-    grp = c("A", "B", NA_character_, "A"),
-    stringsAsFactors = FALSE
-  )
-  result <- .build_group_combos(df, na.rm = TRUE)
-  expect_false(anyNA(result$grp))
-  expect_equal(nrow(result), 2L)
+# The rule the cells replace: unique() of the domain rows, sorted with order(),
+# and each cell's rows found by a per-column compare over all rows.
+.old_group_cells <- function(data, group_vars, domain_mask, na.rm) {
+  domain_data <- data[domain_mask, group_vars, drop = FALSE]
+  if (na.rm) {
+    domain_data <- domain_data[
+      stats::complete.cases(domain_data),
+      ,
+      drop = FALSE
+    ]
+  }
+  combos <- unique(domain_data)
+  if (nrow(combos) > 0L) {
+    sort_vecs <- unname(lapply(names(combos), function(v) combos[[v]]))
+    combos <- combos[
+      do.call(order, c(sort_vecs, list(na.last = TRUE))),
+      ,
+      drop = FALSE
+    ]
+    rownames(combos) <- NULL
+  }
+  rows <- lapply(seq_len(nrow(combos)), function(ci) {
+    hit <- domain_mask
+    for (gv in group_vars) {
+      cv <- combos[[gv]][[ci]]
+      col <- data[[gv]]
+      hit <- hit & if (is.na(cv)) is.na(col) else (!is.na(col) & col == cv)
+    }
+    which(hit)
+  })
+  list(combos = combos, rows = rows)
+}
+
+test_that(".build_group_cells() leaves out NA rows when na.rm = TRUE", {
+  df <- data.frame(grp = c("A", "B", NA_character_, "A"))
+  result <- .build_group_cells(df, "grp", rep(TRUE, 4L), na.rm = TRUE)
+  expect_identical(result$combos$grp, c("A", "B"))
+  expect_identical(result$rows, list(c(1L, 4L), 2L))
 })
 
-test_that(".build_group_combos() includes NA rows when na.rm = FALSE", {
-  df <- data.frame(
-    grp = c("A", "B", NA_character_, "A"),
-    stringsAsFactors = FALSE
-  )
-  result <- .build_group_combos(df, na.rm = FALSE)
-  expect_true(anyNA(result$grp))
-  expect_equal(nrow(result), 3L)
+test_that(".build_group_cells() keeps NA rows as a cell when na.rm = FALSE", {
+  df <- data.frame(grp = c("A", "B", NA_character_, "A"))
+  result <- .build_group_cells(df, "grp", rep(TRUE, 4L), na.rm = FALSE)
+  expect_identical(result$combos$grp, c("A", "B", NA_character_))
+  expect_identical(result$rows, list(c(1L, 4L), 2L, 3L))
 })
 
-test_that(".build_group_combos() sorts NA combos after non-NA combos", {
-  df <- data.frame(
-    grp = c(NA_character_, "B", "A", NA_character_),
-    stringsAsFactors = FALSE
-  )
-  result <- .build_group_combos(df, na.rm = FALSE)
-  # Non-NA rows come first; NA row is last
-  non_na_rows <- which(!is.na(result$grp))
-  na_rows <- which(is.na(result$grp))
-  expect_true(all(na_rows > max(non_na_rows)))
+test_that(".build_group_cells() sorts NA combos after non-NA combos", {
+  df <- data.frame(grp = c(NA_character_, "B", "A", NA_character_))
+  result <- .build_group_cells(df, "grp", rep(TRUE, 4L), na.rm = FALSE)
+  expect_identical(result$combos$grp, c("A", "B", NA_character_))
+  expect_identical(result$rows, list(3L, 2L, c(1L, 4L)))
 })
 
-test_that(".build_group_combos() sorts NA combos last with multi-column input", {
+test_that(".build_group_cells() sorts NA combos last with two group columns", {
   df <- data.frame(
     grp = c("A", NA_character_, "B", "A"),
-    grp2 = c("X", "Y", "X", "Y"),
-    stringsAsFactors = FALSE
+    grp2 = c("X", "Y", "X", "Y")
   )
-  result <- .build_group_combos(df, na.rm = FALSE)
-  na_rows <- which(is.na(result$grp))
-  non_na_rows <- which(!is.na(result$grp))
-  expect_true(length(na_rows) > 0L)
-  expect_true(all(na_rows > max(non_na_rows)))
+  result <- .build_group_cells(df, c("grp", "grp2"), rep(TRUE, 4L), FALSE)
+  expect_identical(result$combos$grp, c("A", "A", "B", NA_character_))
+  expect_identical(result$combos$grp2, c("X", "Y", "X", "Y"))
+  expect_identical(result$rows, list(1L, 4L, 3L, 2L))
 })
 
-test_that(".build_group_combos() returns empty data.frame when input has 0 rows", {
-  df <- data.frame(grp = character(0L), stringsAsFactors = FALSE)
-  result <- .build_group_combos(df, na.rm = TRUE)
-  expect_equal(nrow(result), 0L)
-  result2 <- .build_group_combos(df, na.rm = FALSE)
-  expect_equal(nrow(result2), 0L)
+test_that(".build_group_cells() keeps only rows in the domain", {
+  df <- data.frame(grp = c("A", "B", "A", "C"))
+  result <- .build_group_cells(df, "grp", c(TRUE, TRUE, FALSE, FALSE), TRUE)
+  expect_identical(result$combos$grp, c("A", "B"))
+  expect_identical(result$rows, list(1L, 2L))
 })
 
-test_that(".build_group_combos() returns empty data.frame when na.rm=TRUE removes all rows", {
+test_that(".build_group_cells() returns no cells when the domain is empty", {
+  df <- data.frame(grp = c("A", "B"))
+  result <- .build_group_cells(df, "grp", c(FALSE, FALSE), na.rm = TRUE)
+  expect_identical(nrow(result$combos), 0L)
+  expect_identical(names(result$combos), "grp")
+  expect_identical(result$rows, list())
+  result2 <- .build_group_cells(df, "grp", c(FALSE, FALSE), na.rm = FALSE)
+  expect_identical(nrow(result2$combos), 0L)
+})
+
+test_that(".build_group_cells() returns no cells when na.rm = TRUE removes all rows", {
+  df <- data.frame(grp = c(NA_character_, NA_character_))
+  result <- .build_group_cells(df, "grp", c(TRUE, TRUE), na.rm = TRUE)
+  expect_identical(nrow(result$combos), 0L)
+  expect_identical(result$rows, list())
+})
+
+test_that(".build_group_cells() keeps factor levels and level order in combos", {
   df <- data.frame(
-    grp = c(NA_character_, NA_character_),
-    stringsAsFactors = FALSE
+    grp = factor(c("lo", "hi", "lo"), levels = c("lo", "mid", "hi"))
   )
-  result <- .build_group_combos(df, na.rm = TRUE)
-  expect_equal(nrow(result), 0L)
+  result <- .build_group_cells(df, "grp", rep(TRUE, 3L), na.rm = TRUE)
+  expect_identical(levels(result$combos$grp), c("lo", "mid", "hi"))
+  expect_identical(as.character(result$combos$grp), c("lo", "hi"))
+  expect_identical(result$rows, list(c(1L, 3L), 2L))
+})
+
+test_that(".build_group_cells() gives one cell for a single-level group", {
+  df <- data.frame(grp = factor(c("a", "a", NA)))
+  result <- .build_group_cells(df, "grp", rep(TRUE, 3L), na.rm = TRUE)
+  expect_identical(as.character(result$combos$grp), "a")
+  expect_identical(result$rows, list(c(1L, 2L)))
+})
+
+test_that(".build_group_cells() matches unique() and a per-cell compare", {
+  set.seed(7L)
+  n <- 400L
+  df <- data.frame(
+    f = factor(
+      sample(c("c", "a", "b", NA), n, replace = TRUE),
+      levels = c("c", "b", "a", "unused")
+    ),
+    num = sample(c(2.5, -1, 10, NA), n, replace = TRUE),
+    chr = sample(c("x", "y", NA), n, replace = TRUE),
+    int = sample(c(3L, 1L, NA), n, replace = TRUE)
+  )
+  domain <- sample(c(TRUE, FALSE), n, replace = TRUE, prob = c(0.8, 0.2))
+  for (gv in list("f", c("f", "num"), c("chr", "int", "f"), c("int", "chr"))) {
+    for (na_rm in c(TRUE, FALSE)) {
+      expect_identical(
+        .build_group_cells(df, gv, domain, na_rm),
+        .old_group_cells(df, gv, domain, na_rm)
+      )
+    }
+  }
 })
 
 
-# ── Category 12: .match_group_combo() ────────────────────────────────────────
+# ── Category 12: .cell_mask() ────────────────────────────────────────────────
 
-test_that(".match_group_combo() matches NA values via is.na()", {
-  data_cols <- list(grp = c("A", NA_character_, "B", NA_character_))
-  combo_row <- data.frame(grp = NA_character_, stringsAsFactors = FALSE)
-  result <- .match_group_combo(data_cols, combo_row)
-  expect_equal(result, c(FALSE, TRUE, FALSE, TRUE))
-})
-
-test_that(".match_group_combo() does not match non-NA values when combo value is NA", {
-  data_cols <- list(grp = c("A", "B", "C"))
-  combo_row <- data.frame(grp = NA_character_, stringsAsFactors = FALSE)
-  result <- .match_group_combo(data_cols, combo_row)
-  expect_equal(result, c(FALSE, FALSE, FALSE))
-})
-
-test_that(".match_group_combo() matches non-NA values correctly", {
-  data_cols <- list(grp = c("A", "B", "A", NA_character_))
-  combo_row <- data.frame(grp = "A", stringsAsFactors = FALSE)
-  result <- .match_group_combo(data_cols, combo_row)
-  expect_equal(result, c(TRUE, FALSE, TRUE, FALSE))
-})
-
-test_that(".match_group_combo() handles multi-column combos with NA in first var", {
-  data_cols <- list(
-    grp = c("A", NA_character_, "B", NA_character_),
-    grp2 = c("X", "X", "X", "Y")
+test_that(".cell_mask() is TRUE on the cell rows and FALSE elsewhere", {
+  expect_identical(
+    .cell_mask(c(2L, 4L), 5L),
+    c(FALSE, TRUE, FALSE, TRUE, FALSE)
   )
-  combo_row <- data.frame(
-    grp = NA_character_,
-    grp2 = "X",
-    stringsAsFactors = FALSE
-  )
-  result <- .match_group_combo(data_cols, combo_row)
-  expect_equal(result, c(FALSE, TRUE, FALSE, FALSE))
-})
-
-test_that(".match_group_combo() handles multi-column combos with NA in second var", {
-  data_cols <- list(
-    grp = c("A", "A", "B"),
-    grp2 = c(NA_character_, "X", NA_character_)
-  )
-  combo_row <- data.frame(
-    grp = "A",
-    grp2 = NA_character_,
-    stringsAsFactors = FALSE
-  )
-  result <- .match_group_combo(data_cols, combo_row)
-  expect_equal(result, c(TRUE, FALSE, FALSE))
+  expect_identical(.cell_mask(integer(0L), 3L), c(FALSE, FALSE, FALSE))
 })
 
 

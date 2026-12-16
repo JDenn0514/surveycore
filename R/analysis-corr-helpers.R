@@ -16,6 +16,7 @@
 # @param y_col   Character: second variable name.
 # @param domain  Numeric 0/1 vector (full length): domain membership mask.
 # @param na.rm   Logical.
+# @param mats    Taylor only: the .build_cluster_matrices() list, or NULL.
 # @return Named list: a, b, c, sigma (3x3), n, n_weighted.
 .corr_vcov_pair <- function(
   design,
@@ -24,10 +25,19 @@
   domain,
   # nolint next: object_name_linter.
   na.rm,
+  mats = NULL,
   call = rlang::caller_env()
 ) {
   if (S7::S7_inherits(design, survey_taylor)) {
-    .vcov_pair_taylor(design, x_col, y_col, domain, na.rm, call = call)
+    .vcov_pair_taylor(
+      design,
+      x_col,
+      y_col,
+      domain,
+      na.rm,
+      mats = mats,
+      call = call
+    )
   } else if (S7::S7_inherits(design, survey_replicate)) {
     .vcov_pair_replicate(design, x_col, y_col, domain, na.rm)
   } else if (S7::S7_inherits(design, survey_twophase)) {
