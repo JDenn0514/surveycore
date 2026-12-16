@@ -24,7 +24,11 @@
 # Applied in order: unsupported-class check, absent-attribute check,
 # wide-format survey_corr check (Template 4), broom-rename check (Template 3).
 # Returns the .survey_result attribute invisibly on success.
-.check_result_preconditions <- function(object, fn_name) {
+.check_result_preconditions <- function(
+  object,
+  fn_name,
+  call = rlang::caller_env()
+) {
   # Template 1: unsupported class (survey_t_test / survey_pairwise)
   if (
     inherits(object, "survey_t_test") || inherits(object, "survey_pairwise")
@@ -42,6 +46,7 @@
         ),
         "v" = "Use {.code result$estimate}, {.code result$se}, etc."
       ),
+      call = call,
       class = "surveycore_error_result_method_unsupported"
     )
   }
@@ -66,6 +71,7 @@
           "{.fn {fn_name}}."
         )
       ),
+      call = call,
       class = "surveycore_error_result_method_unsupported"
     )
   }
@@ -83,6 +89,7 @@
         ),
         "i" = "The {.code .survey_result} metadata attribute is absent."
       ),
+      call = call,
       class = "surveycore_error_result_method_unsupported"
     )
   }
@@ -102,6 +109,7 @@
           "{.field {sr$estimate_cols}}."
         )
       ),
+      call = call,
       class = "surveycore_error_result_method_unsupported"
     )
   }
@@ -125,6 +133,7 @@
           "or access the estimate directly."
         )
       ),
+      call = call,
       class = "surveycore_error_result_method_unsupported"
     )
   }
@@ -515,6 +524,8 @@ vcov.survey_result <- function(object, ...) {
 #' SE(result)
 #' @export
 SE.survey_result <- function(object, ...) {
+  # Check here first, so an error names SE() and not vcov() (#501).
+  .check_result_preconditions(object, "vcov")
   sqrt(diag(suppressWarnings(stats::vcov(object))))
 }
 
@@ -614,6 +625,8 @@ confint.survey_result <- function(object, parm, level = 0.95, ...) {
   }
 
   # ── 2. Apply preconditions (via coef) ────────────────────────────────────
+  # Check here first, so an error names confint() and not coef() (#501).
+  .check_result_preconditions(object, "coef")
   cf <- stats::coef(object)
   sr <- attr(object, ".survey_result")
   df_vec <- sr$df # length p

@@ -12,7 +12,7 @@
     Code
       survey_glm(list(x = 1), y ~ x)
     Condition
-      Error in `.check_unsupported_class()`:
+      Error in `survey_glm()`:
       x `survey_glm()` requires a survey design object.
       i Got <list>.
 

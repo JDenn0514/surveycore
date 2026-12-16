@@ -3,7 +3,7 @@
     Code
       get_freqs(data.frame(x = 1:3, w = 1), x)
     Condition
-      Error in `.check_unsupported_class()`:
+      Error in `get_freqs()`:
       x `get_freqs()` requires a survey design object.
       i Got <data.frame>.
 

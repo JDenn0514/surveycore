@@ -3,7 +3,7 @@
     Code
       get_diffs(df, dv, treats)
     Condition
-      Error in `.check_unsupported_class()`:
+      Error in `get_diffs()`:
       x `get_diffs()` requires a survey design object.
       i Got <data.frame>.
 

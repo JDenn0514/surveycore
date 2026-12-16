@@ -3,7 +3,7 @@
     Code
       get_effective_n(list(x = 1))
     Condition
-      Error in `.check_unsupported_class()`:
+      Error in `get_effective_n()`:
       x `get_effective_n()` requires a survey design object.
       i Got <list>.
 

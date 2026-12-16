@@ -59,7 +59,12 @@
 #   result_levels, result_estimates, result_ses, result_ci_lows,
 #   result_ci_highs, result_p_values, result_means, result_groups,
 #   reference_mean, preds_df
-.extract_clean_estimates <- function(fit, treats_name, conf_level) {
+.extract_clean_estimates <- function(
+  fit,
+  treats_name,
+  conf_level,
+  call = rlang::caller_env()
+) {
   tidy_result <- clean(
     fit,
     conf_level = conf_level,
@@ -78,6 +83,7 @@
           "Expected exactly one intercept row."
         )
       ),
+      call = call,
       class = "surveycore_error_reference_row_not_found"
     )
   }

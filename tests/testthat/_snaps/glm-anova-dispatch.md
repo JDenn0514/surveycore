@@ -12,7 +12,7 @@
     Code
       get_anova(list(fit, "not a fit", fit))
     Condition
-      Error in `.anova_dispatch_list()`:
+      Error in `get_anova()`:
       x All elements of `object` must inherit <survey_glm_fit>.
       i Bad element(s) at position(s) 2: <character>.
 
@@ -21,7 +21,7 @@
     Code
       get_anova(list())
     Condition
-      Error in `.anova_dispatch_list()`:
+      Error in `get_anova()`:
       x `object` is a zero-length list.
       v Supply at least one <survey_glm_fit>.
 
@@ -30,7 +30,7 @@
     Code
       get_anova(d)
     Condition
-      Error in `.anova_dispatch_design()`:
+      Error in `get_anova()`:
       x `formula` (or `response` / `predictors`) is required when `object` is a survey design.
       v Supply a model formula, e.g. `get_anova(design, y ~ x1 + x2)`.
 
