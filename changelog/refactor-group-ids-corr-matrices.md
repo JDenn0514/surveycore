@@ -51,6 +51,16 @@ rows were counted twice. Each cell now holds only its own rows.
   `tests/testthat/test-analysis-corr-latent.R`: `get_corr()` builds the
   cluster matrices once (Pearson and polychoric)
 
+## Changes
+
+- Grouped estimates find their cells and cell rows once with
+  `vctrs::vec_group_loc()`, in place of `unique.data.frame()` and a
+  compare over all rows for each cell
+- `get_corr()` builds the Taylor cluster matrices once per call, not once
+  per pair of variables in each cell
+- A double group column with both `NA` and `NaN` (`na.rm = FALSE`) no
+  longer counts those rows in both cells
+
 ## Verification
 
 The same grouped calls ran on the base and on this branch: 420 cases over
