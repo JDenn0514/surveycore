@@ -1141,23 +1141,18 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 #
 # qr(rep_mat, tol = 1e-5)$rank, the rank survey uses, without qr() on the
 # n x R matrix (plans/speed-profile.md, hotspot 2). qr() costs about
-# 2 n R^2 flops; crossprod() costs about n R^2.
+# 2 n R^2 flops in unblocked LINPACK code.
 #
 # LINPACK dqrdc2, the code behind qr(), takes the columns left to right. It
 # keeps a column when the norm of its part orthogonal to the kept columns is
-# at least tol times the column's own norm. That rule reads only the inner
-# products of the columns, so .gram_rank() applies it to a Gram matrix.
-#
-# Three routes, the first that decides gives the rank:
+# at least tol times the column's own norm, and drops it otherwise.
+# .gram_rank() makes the same decisions from a Gram matrix and proves each
+# one. Three routes; the first that proves every decision gives the rank:
 #   1. With at least 40 R rows, the Gram matrix of 20 R rows spread over the
-#      data, scaled by the column norms over all rows. More rows never lower
-#      the residual sum of squares of a column, so if every column passes
-#      here, every column passes over all rows: the rank is R. Cost: n R for
-#      the norms and 20 R^3 for the small Gram matrix.
-#   2. The Gram matrix of all rows, when n > R.
+#      data. Cost: about 20 R^3 flops plus n R per proof.
+#   2. The Gram matrix of all rows, when n > R. Cost: about n R^2 flops.
 #   3. qr() itself: when n <= R, when a column total is not finite, or when
-#      route 2 finds a column too close to the tolerance to decide. The Gram
-#      route squares the condition number, so .gram_rank() gives NA there.
+#      a decision cannot be proved.
 #
 # @param rep_mat Numeric matrix, the replicate weights over the rows that
 #   count.
@@ -1172,14 +1167,12 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
     if (all(is.finite(col_sq))) {
       if (n >= 40L * n_rep) {
         sub_rows <- unique(round(seq(1, n, length.out = 20L * n_rep)))
-        gram_sub <- crossprod(rep_mat[sub_rows, , drop = FALSE])
-        rank <- .gram_rank(gram_sub, length(sub_rows), tol, col_sq)
-        if (identical(rank, n_rep)) {
+        rank <- .gram_rank(rep_mat, col_sq, tol, sub_rows)
+        if (!is.na(rank)) {
           return(rank)
         }
       }
-      gram <- crossprod(rep_mat)
-      rank <- .gram_rank(gram, n, tol, diag(gram))
+      rank <- .gram_rank(rep_mat, col_sq, tol)
       if (!is.na(rank)) {
         return(rank)
       }
@@ -1191,35 +1184,51 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 
 # ── .gram_rank() ──────────────────────────────────────────────────────────────
 #
-# The dqrdc2 rank rule of .repweights_rank() on a Gram matrix. Each column is
-# scaled by its norm over all rows, sqrt(col_sq); a column with col_sq 0 is
-# zero and never counts, as in dqrdc2. For column j, `proj` holds its inner
-# products with an orthonormal basis of the kept columns, so
-# corr[j, j] - sum(proj^2) is its squared relative residual. `upper` is the
-# Cholesky factor of the kept columns.
+# The dqrdc2 rule of .repweights_rank() on the Gram matrix of `gram_rows`.
+# Each column is scaled by its norm over all rows, sqrt(col_sq). A column
+# with col_sq 0 is zero, and dqrdc2 never keeps it. For column j, `proj`
+# holds its inner products with an orthonormal basis of the kept columns, so
+# corr[j, j] - sum(proj^2) is its squared relative residual over
+# `gram_rows`. `upper` is the Cholesky factor of the kept columns, and
+# `coef` holds the coefficients of column j on them.
 #
-# The error bound: a perturbation E of the scaled Gram matrix moves the
-# squared residual by at most max|E| * (1 + sum(|coef|))^2 to first order,
-# where `coef` holds the coefficients of column j on the kept columns.
-# `noise` stands in for max|E|: 100 times (sqrt(n) + R) units of rounding.
-# sqrt(n) units is the usual size of the rounding error of an n-term inner
-# product; R units covers the Cholesky steps.
+# A keep is proved on the Gram matrix. More rows never lower a residual sum
+# of squares, so a residual over `gram_rows` is a lower bound for the
+# residual over all rows. The squared residual must pass tol^2 by more than
+# its error bound, noise * (1 + sum(|coef|))^2: the first-order effect of a
+# perturbation of size `noise` in the scaled Gram matrix. `noise` is 100
+# times (sqrt(n) + R) units of rounding; sqrt(n) units is the usual size of
+# the rounding error of an n-term inner product.
 #
-# @param gram   The R x R crossprod() of the replicate weights over n rows.
-# @param n      The number of rows behind `gram`.
-# @param tol    The relative tolerance of qr().
-# @param col_sq Numeric(R), the squared column norms over all rows.
-# @return Integer(1), the number of kept columns, or NA_integer_ when a
-#   column lies within the error bound of the tolerance.
+# A drop is proved over all rows. Any coefficients give a residual at least
+# as large as the least-squares residual, so when x_j - X_K coef, computed
+# over all rows, is below tol times the norm of x_j by more than its
+# rounding error, dqrdc2 drops column j too.
+#
+# @param rep_mat   Numeric matrix, n x R, with finite column totals.
+# @param col_sq    Numeric(R), the squared column norms of `rep_mat`.
+# @param tol       The relative tolerance of qr().
+# @param gram_rows Integer row indices for the Gram matrix, or NULL for all
+#   rows.
+# @return Integer(1), the rank, or NA_integer_ when a decision cannot be
+#   proved.
 #' @noRd
-.gram_rank <- function(gram, n, tol, col_sq) {
+.gram_rank <- function(rep_mat, col_sq, tol, gram_rows = NULL) {
+  gram <- if (is.null(gram_rows)) {
+    crossprod(rep_mat)
+  } else {
+    crossprod(rep_mat[gram_rows, , drop = FALSE])
+  }
   nonzero <- which(col_sq > 0)
   col_norm <- sqrt(col_sq[nonzero])
   corr <- gram[nonzero, nonzero, drop = FALSE] / tcrossprod(col_norm)
-  noise <- 100 * (sqrt(n) + ncol(gram)) * .Machine$double.eps
-  upper <- matrix(0, length(nonzero), length(nonzero))
+  noise <- 100 * (sqrt(nrow(rep_mat)) + ncol(rep_mat)) * .Machine$double.eps
+  n_col <- length(nonzero)
+  upper <- matrix(0, n_col, n_col)
+  drop_coef <- matrix(0, n_col, n_col)
   kept <- integer(0)
-  for (j in seq_along(nonzero)) {
+  dropped <- integer(0)
+  for (j in seq_len(n_col)) {
     k <- length(kept)
     if (k == 0L) {
       proj <- numeric(0)
@@ -1230,13 +1239,27 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
       coef <- backsolve(upper_k, proj)
     }
     resid2 <- corr[j, j] - sum(proj^2)
-    if (abs(resid2 - tol^2) <= noise * (1 + sum(abs(coef)))^2) {
-      return(NA_integer_)
-    }
-    if (resid2 > tol^2) {
+    if (resid2 > tol^2 + noise * (1 + sum(abs(coef)))^2) {
       upper[seq_len(k), k + 1L] <- proj
       upper[k + 1L, k + 1L] <- sqrt(resid2)
       kept <- c(kept, j)
+    } else if (resid2 < tol^2) {
+      drop_coef[kept, j] <- coef
+      dropped <- c(dropped, j)
+    } else {
+      return(NA_integer_)
+    }
+  }
+  if (length(dropped) > 0L) {
+    n <- nrow(rep_mat)
+    coef_d <- drop_coef[kept, dropped, drop = FALSE] / col_norm[kept]
+    resid <- rep_mat[, nonzero[dropped], drop = FALSE] *
+      rep(1 / col_norm[dropped], each = n) -
+      rep_mat[, nonzero[kept], drop = FALSE] %*% coef_d
+    rel_resid <- sqrt(colSums(resid * resid))
+    err <- noise * (1 + colSums(abs(drop_coef[, dropped, drop = FALSE])))
+    if (any(rel_resid + err >= tol)) {
+      return(NA_integer_)
     }
   }
   length(kept)
