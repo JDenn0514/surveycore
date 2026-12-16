@@ -1,0 +1,78 @@
+case: quantiles  expr: get_quantiles(d_nh, bpxsy1)
+one call: 330 ms; profiled 10 calls; sampled 0.39 s
+
+--- by total (top 45) ---
+                         fn total.pct total.time self.pct
+                     "eval"     99.49      0.388     0.00
+            "get_quantiles"     99.49      0.388     0.00
+  ".quantile_woodruff_cell"     89.74      0.350     0.51
+               ".mean_cell"     85.64      0.334     0.00
+        ".taylor_mean_cell"     85.13      0.332     0.51
+                   "factor"     72.82      0.284    19.49
+  ".build_cluster_matrices"     56.92      0.222     1.03
+              "interaction"     54.36      0.212     1.54
+             "as.character"     50.77      0.198    50.26
+                "as.factor"     50.77      0.198     0.00
+          ".svy_multistage"     25.64      0.100     0.00
+              ".svy_recvar"     25.64      0.100     0.00
+                   "tapply"     25.64      0.100     0.00
+            ".svy_onestage"     25.13      0.098     0.51
+                      "FUN"     22.56      0.088     1.03
+                   "lapply"     22.56      0.088     0.00
+                    ".degf"      9.23      0.036     0.00
+             ".degf_taylor"      8.72      0.034     0.00
+                    "paste"      8.21      0.032     8.21
+                   "unique"      3.08      0.012     1.03
+                        "["      2.56      0.010     0.00
+           "unique.default"      2.05      0.008     2.05
+            ".svy_onestrat"      2.05      0.008     1.03
+                      "@<-"      2.05      0.008     0.00
+            "@<-.S7_object"      2.05      0.008     0.00
+                 "[.factor"      2.05      0.008     0.00
+              "<Anonymous>"      2.05      0.008     0.00
+           "class_validate"      2.05      0.008     0.00
+                   "prop<-"      2.05      0.008     0.00
+            "validate_from"      2.05      0.008     0.00
+                "validator"      2.05      0.008     0.00
+            "split.default"      1.54      0.006     1.54
+                    "order"      1.54      0.006     1.03
+                  ".wtd_qs"      1.54      0.006     0.00
+                    "split"      1.54      0.006     0.00
+                   "ifelse"      1.03      0.004     1.03
+              "is.infinite"      1.03      0.004     1.03
+               "sys.parent"      1.03      0.004     1.03
+            ".srs_mean_var"      1.03      0.004     0.51
+                 "sort.int"      1.03      0.004     0.51
+                 "tryCatch"      1.03      0.004     0.51
+  ".set_ops_need_as_vector"      1.03      0.004     0.00
+ ".validate_weights_finite"      1.03      0.004     0.00
+                  "formals"      1.03      0.004     0.00
+                "match.arg"      1.03      0.004     0.00
+
+--- by self (top 25) ---
+                        fn self.pct self.time
+            "as.character"    50.26     0.196
+                  "factor"    19.49     0.076
+                   "paste"     8.21     0.032
+          "unique.default"     2.05     0.008
+             "interaction"     1.54     0.006
+           "split.default"     1.54     0.006
+ ".build_cluster_matrices"     1.03     0.004
+                     "FUN"     1.03     0.004
+                  "unique"     1.03     0.004
+           ".svy_onestrat"     1.03     0.004
+                   "order"     1.03     0.004
+                  "ifelse"     1.03     0.004
+             "is.infinite"     1.03     0.004
+              "sys.parent"     1.03     0.004
+ ".quantile_woodruff_cell"     0.51     0.002
+       ".taylor_mean_cell"     0.51     0.002
+           ".svy_onestage"     0.51     0.002
+           ".srs_mean_var"     0.51     0.002
+                "sort.int"     0.51     0.002
+                "tryCatch"     0.51     0.002
+            "[.data.frame"     0.51     0.002
+     "as.character.factor"     0.51     0.002
+                       "c"     0.51     0.002
+                "colnames"     0.51     0.002
+                 "colSums"     0.51     0.002

@@ -1,0 +1,78 @@
+case: ratios  expr: get_ratios(d_nh, bpxsy1, bpxdi1)
+one call: 210 ms; profiled 15 calls; sampled 0.3 s
+
+--- by total (top 45) ---
+                        fn total.pct total.time self.pct
+              "get_ratios"    100.00      0.300     1.33
+                    "eval"    100.00      0.300     0.00
+                  "factor"     75.33      0.226    43.33
+                  "tapply"     56.00      0.168     1.33
+         ".svy_multistage"     55.33      0.166     0.00
+           ".svy_onestage"     55.33      0.166     0.00
+             ".svy_recvar"     55.33      0.166     0.00
+                     "FUN"     52.67      0.158     0.67
+                  "lapply"     51.33      0.154     0.00
+ ".build_cluster_matrices"     38.67      0.116     1.33
+           ".cell_context"     38.67      0.116     0.00
+             "interaction"     34.67      0.104     1.33
+               "as.factor"     32.00      0.096     0.00
+            "as.character"     31.33      0.094    31.33
+             ".total_cell"     29.33      0.088     0.00
+      ".taylor_total_cell"     28.67      0.086     0.00
+             ".joint_vcov"     15.33      0.046     0.00
+         ".taylor_cell_se"     12.67      0.038     0.00
+           ".svy_onestrat"      6.67      0.020     0.67
+           "split.default"      2.67      0.008     2.67
+          "unique.default"      2.67      0.008     2.67
+                   "sweep"      2.67      0.008     1.33
+                   "split"      2.67      0.008     0.00
+                   "which"      2.00      0.006     1.33
+                  "rowsum"      2.00      0.006     0.00
+          "rowsum.default"      2.00      0.006     0.00
+                  "unique"      2.00      0.006     0.00
+                   "aperm"      1.33      0.004     0.67
+              "duplicated"      1.33      0.004     0.67
+                  "ifelse"      1.33      0.004     0.67
+     ".make_result_tibble"      1.33      0.004     0.00
+          "as_tibble.list"      1.33      0.004     0.00
+           "lst_to_tibble"      1.33      0.004     0.00
+       "tibble::as_tibble"      1.33      0.004     0.00
+                  "vapply"      1.33      0.004     0.00
+            ".deparseOpts"      0.67      0.002     0.67
+                   "anyNA"      0.67      0.002     0.67
+           "aperm.default"      0.67      0.002     0.67
+                       "c"      0.67      0.002     0.67
+                 "cumprod"      0.67      0.002     0.67
+      "duplicated.default"      0.67      0.002     0.67
+               "is.finite"      0.67      0.002     0.67
+              "is.numeric"      0.67      0.002     0.67
+          "levels.default"      0.67      0.002     0.67
+           "obj_is_vector"      0.67      0.002     0.67
+
+--- by self (top 25) ---
+                        fn self.pct self.time
+                  "factor"    43.33     0.130
+            "as.character"    31.33     0.094
+           "split.default"     2.67     0.008
+          "unique.default"     2.67     0.008
+              "get_ratios"     1.33     0.004
+                  "tapply"     1.33     0.004
+ ".build_cluster_matrices"     1.33     0.004
+             "interaction"     1.33     0.004
+                   "sweep"     1.33     0.004
+                   "which"     1.33     0.004
+                     "FUN"     0.67     0.002
+           ".svy_onestrat"     0.67     0.002
+                   "aperm"     0.67     0.002
+              "duplicated"     0.67     0.002
+                  "ifelse"     0.67     0.002
+            ".deparseOpts"     0.67     0.002
+                   "anyNA"     0.67     0.002
+           "aperm.default"     0.67     0.002
+                       "c"     0.67     0.002
+                 "cumprod"     0.67     0.002
+      "duplicated.default"     0.67     0.002
+               "is.finite"     0.67     0.002
+              "is.numeric"     0.67     0.002
+          "levels.default"     0.67     0.002
+           "obj_is_vector"     0.67     0.002

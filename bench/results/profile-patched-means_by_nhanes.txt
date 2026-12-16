@@ -1,0 +1,27 @@
+case: means_by_nhanes
+                          total.time total.pct
+"prof"                         0.274    100.00
+"get_means"                    0.272     99.27
+"unique"                       0.086     31.39
+"["                            0.072     26.28
+"[.data.frame"                 0.072     26.28
+"<Anonymous>"                  0.062     22.63
+".build_group_combos"          0.062     22.63
+"unique.data.frame"            0.062     22.63
+"duplicated"                   0.058     21.17
+"duplicated.data.frame"        0.058     21.17
+".match_group_combo"           0.056     20.44
+".taylor_mean_cell"            0.040     14.60
+".mean_cell"                   0.040     14.60
+"mapply"                       0.038     13.87
+"Ops.factor"                   0.038     13.87
+"fcode"                        0.034     12.41
+".taylor_se_step"              0.030     10.95
+".joint_vcov"                  0.028     10.22
+"NextMethod"                   0.026      9.49
+".build_cluster_matrices"      0.026      9.49
+".cell_context"                0.026      9.49
+".svy_recvar"                  0.024      8.76
+"unique.default"               0.022      8.03
+".svy_multistage"              0.022      8.03
+".svy_onestage"                0.022      8.03

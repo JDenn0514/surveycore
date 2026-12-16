@@ -1,0 +1,78 @@
+case: means_by  expr: get_means(d_nh, bpxsy1, group = c(race_f, gender_f))
+one call: 110 ms; profiled 28 calls; sampled 0.51 s
+
+--- by total (top 45) ---
+                        fn total.pct total.time self.pct
+               "get_means"    100.00      0.512     1.17
+                    "eval"    100.00      0.512     0.39
+                  "factor"     53.91      0.276    16.41
+ ".build_cluster_matrices"     47.66      0.244     0.39
+           ".cell_context"     47.66      0.244     0.00
+             "interaction"     40.23      0.206     1.17
+               "as.factor"     36.33      0.186     0.00
+            "as.character"     34.37      0.176    33.98
+                  "tapply"     25.00      0.128     0.39
+         ".taylor_se_step"     20.70      0.106     0.00
+             ".joint_vcov"     19.92      0.102     0.00
+         ".svy_multistage"     19.53      0.100     0.00
+           ".svy_onestage"     19.53      0.100     0.00
+             ".svy_recvar"     19.53      0.100     0.00
+                     "FUN"     17.97      0.092     0.39
+                  "lapply"     17.97      0.092     0.00
+                       "["     10.16      0.052     0.39
+                  "unique"     10.16      0.052     0.39
+      ".match_group_combo"      8.98      0.046     1.95
+            "[.data.frame"      8.59      0.044     0.78
+             "<Anonymous>"      7.42      0.038     0.78
+     ".build_group_combos"      7.42      0.038     0.00
+              "Ops.factor"      6.64      0.034     1.17
+                 "do.call"      6.64      0.034     0.00
+       "unique.data.frame"      6.64      0.034     0.00
+           "split.default"      6.25      0.032     6.25
+              ".mean_cell"      6.25      0.032     0.00
+              "duplicated"      6.25      0.032     0.00
+   "duplicated.data.frame"      6.25      0.032     0.00
+                   "split"      6.25      0.032     0.00
+       ".taylor_mean_cell"      5.47      0.028     0.00
+                  "mapply"      4.69      0.024     4.30
+          "unique.default"      3.52      0.018     3.12
+              "NextMethod"      3.12      0.016     3.12
+                       "@"      1.95      0.010     1.17
+               "match.arg"      1.95      0.010     1.17
+                   "order"      1.95      0.010     0.78
+           ".srs_mean_var"      1.56      0.008     1.56
+                  "ifelse"      1.56      0.008     1.56
+                  "levels"      1.56      0.008     1.56
+                "sort.int"      1.56      0.008     0.39
+           ".svy_onestrat"      1.56      0.008     0.00
+                "[.factor"      1.56      0.008     0.00
+             ".joint_infl"      1.17      0.006     1.17
+      "duplicated.default"      1.17      0.006     1.17
+
+--- by self (top 25) ---
+                        fn self.pct self.time
+            "as.character"    33.98     0.174
+                  "factor"    16.41     0.084
+           "split.default"     6.25     0.032
+                  "mapply"     4.30     0.022
+          "unique.default"     3.12     0.016
+              "NextMethod"     3.12     0.016
+      ".match_group_combo"     1.95     0.010
+           ".srs_mean_var"     1.56     0.008
+                  "ifelse"     1.56     0.008
+                  "levels"     1.56     0.008
+               "get_means"     1.17     0.006
+             "interaction"     1.17     0.006
+              "Ops.factor"     1.17     0.006
+                       "@"     1.17     0.006
+               "match.arg"     1.17     0.006
+             ".joint_infl"     1.17     0.006
+      "duplicated.default"     1.17     0.006
+                   "is.na"     1.17     0.006
+            "[.data.frame"     0.78     0.004
+             "<Anonymous>"     0.78     0.004
+                   "order"     0.78     0.004
+             "@.S7_object"     0.78     0.004
+                     "all"     0.78     0.004
+                    "eval"     0.39     0.002
+ ".build_cluster_matrices"     0.39     0.002

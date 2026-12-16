@@ -1,0 +1,78 @@
+case: freqs  expr: get_freqs(d_nh, race_f)
+one call: 100 ms; profiled 31 calls; sampled 0.41 s
+
+--- by total (top 45) ---
+                        fn total.pct total.time self.pct
+               "get_freqs"     99.51      0.406     0.98
+                    "eval"     99.51      0.406     0.49
+                  "factor"     76.47      0.312    19.61
+ ".build_cluster_matrices"     62.25      0.254     0.98
+           ".cell_context"     62.25      0.254     0.00
+             "interaction"     58.82      0.240     0.49
+               "as.factor"     54.90      0.224     0.00
+            "as.character"     51.96      0.212    51.96
+         ".taylor_se_step"     25.49      0.104     0.00
+                  "tapply"     25.00      0.102     0.00
+             ".joint_vcov"     24.51      0.100     0.00
+                     "FUN"     24.02      0.098     1.47
+         ".svy_multistage"     24.02      0.098     0.00
+           ".svy_onestage"     24.02      0.098     0.00
+             ".svy_recvar"     24.02      0.098     0.00
+                  "lapply"     24.02      0.098     0.00
+                  "unique"      5.88      0.024     0.98
+              ".freq_cell"      5.88      0.024     0.00
+       ".taylor_freq_cell"      5.39      0.022     0.00
+          "unique.default"      4.41      0.018     3.43
+           ".srs_mean_var"      3.92      0.016     2.45
+                       "["      3.92      0.016     0.00
+                "[.factor"      3.92      0.016     0.00
+           ".svy_onestrat"      2.94      0.012     0.49
+        "eval_select_impl"      2.45      0.010     0.49
+    ".resolve_tidy_select"      2.45      0.010     0.00
+              "doTryCatch"      2.45      0.010     0.00
+ "tidyselect::eval_select"      2.45      0.010     0.00
+                "tryCatch"      2.45      0.010     0.00
+            "tryCatchList"      2.45      0.010     0.00
+             "tryCatchOne"      2.45      0.010     0.00
+     "withCallingHandlers"      2.45      0.010     0.00
+                   "order"      1.96      0.008     0.49
+        "vars_select_eval"      1.96      0.008     0.00
+   "with_subscript_errors"      1.96      0.008     0.00
+                  "levels"      1.47      0.006     1.47
+                      "!="      0.98      0.004     0.98
+                       "@"      0.98      0.004     0.98
+               "is.finite"      0.98      0.004     0.98
+               "set_names"      0.98      0.004     0.98
+                "sort.int"      0.98      0.004     0.98
+                     "sum"      0.98      0.004     0.98
+                  "vapply"      0.98      0.004     0.98
+                  "matrix"      0.98      0.004     0.49
+         ".taylor_cell_se"      0.98      0.004     0.00
+
+--- by self (top 25) ---
+                        fn self.pct self.time
+            "as.character"    51.96     0.212
+                  "factor"    19.61     0.080
+          "unique.default"     3.43     0.014
+           ".srs_mean_var"     2.45     0.010
+                     "FUN"     1.47     0.006
+                  "levels"     1.47     0.006
+               "get_freqs"     0.98     0.004
+ ".build_cluster_matrices"     0.98     0.004
+                  "unique"     0.98     0.004
+                      "!="     0.98     0.004
+                       "@"     0.98     0.004
+               "is.finite"     0.98     0.004
+               "set_names"     0.98     0.004
+                "sort.int"     0.98     0.004
+                     "sum"     0.98     0.004
+                  "vapply"     0.98     0.004
+                    "eval"     0.49     0.002
+             "interaction"     0.49     0.002
+           ".svy_onestrat"     0.49     0.002
+        "eval_select_impl"     0.49     0.002
+                   "order"     0.49     0.002
+                  "matrix"     0.49     0.002
+            ".deparseOpts"     0.49     0.002
+                     "any"     0.49     0.002
+                   "array"     0.49     0.002

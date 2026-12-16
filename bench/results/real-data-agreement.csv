@@ -1,0 +1,6 @@
+"case","max_est_diff","max_se_diff"
+"means nhanes taylor",0,0
+"means nhanes replicate",0,3.60822483003176e-14
+"means by race nhanes",1.4210854715202e-14,6.66133814775094e-16
+"totals nhanes",0,0
+"ratios nhanes",0,1.73472347597681e-18

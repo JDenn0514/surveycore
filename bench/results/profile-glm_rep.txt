@@ -1,0 +1,78 @@
+case: glm_rep  expr: survey_glm(r_nh, bpxsy1 ~ ridageyr + race_f + gender_f)
+one call: 970 ms; profiled 4 calls; sampled 0.56 s
+
+--- by total (top 45) ---
+                        fn total.pct total.time self.pct
+                    "eval"     99.64      0.558     0.36
+              "survey_glm"     99.64      0.558     0.00
+      ".glm_vcov_dispatch"     88.57      0.496     0.00
+     ".glm_replicate_vcov"     88.21      0.494     0.00
+             "<Anonymous>"     87.86      0.492     0.00
+                 "do.call"     87.86      0.492     0.00
+            "tryCatchList"     87.14      0.488     0.36
+                "tryCatch"     87.14      0.488     0.00
+              "doTryCatch"     86.79      0.486     0.00
+        "suppressWarnings"     86.79      0.486     0.00
+             "tryCatchOne"     86.79      0.486     0.00
+     "withCallingHandlers"     86.79      0.486     0.00
+                 "glm.fit"     64.29      0.360    16.43
+                   ".Call"     18.93      0.106    18.93
+     "model.frame.default"     17.14      0.096     0.00
+      "stats::model.frame"     17.14      0.096     0.00
+                    "%||%"     13.93      0.078     0.36
+               "as.vector"     13.57      0.076    12.86
+              ".External2"     12.14      0.068     5.00
+                   ".degf"      8.57      0.048     0.00
+        ".degf_repweights"      8.57      0.048     0.00
+ ".glm_degrees_of_freedom"      8.57      0.048     0.00
+                ".Fortran"      7.14      0.040     7.14
+                      "qr"      7.14      0.040     0.00
+              "qr.default"      7.14      0.040     0.00
+                       "["      6.07      0.034     0.00
+      "na.omit.data.frame"      5.71      0.032     1.43
+                     "aic"      5.36      0.030     5.36
+            "[.data.frame"      4.64      0.026     2.50
+                  "vapply"      4.64      0.026     0.00
+            "model.matrix"      4.29      0.024     0.00
+    "model.matrix.default"      4.29      0.024     0.00
+                 "rep.int"      3.93      0.022     3.93
+                     "FUN"      3.93      0.022     0.00
+                  "unique"      3.57      0.020     0.00
+                   "paste"      3.21      0.018     1.07
+               "as.matrix"      2.50      0.014     0.71
+                      "[["      2.50      0.014     0.36
+                     "%*%"      2.14      0.012     2.14
+                 "deparse"      2.14      0.012     1.43
+          "unique.default"      2.14      0.012     1.43
+           "[[.data.frame"      2.14      0.012     0.36
+                  "levels"      1.79      0.010     1.79
+                    "%in%"      1.79      0.010     0.36
+               "structure"      1.79      0.010     0.00
+
+--- by self (top 25) ---
+                      fn self.pct self.time
+                 ".Call"    18.93     0.106
+               "glm.fit"    16.43     0.092
+             "as.vector"    12.86     0.072
+              ".Fortran"     7.14     0.040
+                   "aic"     5.36     0.030
+            ".External2"     5.00     0.028
+               "rep.int"     3.93     0.022
+          "[.data.frame"     2.50     0.014
+                   "%*%"     2.14     0.012
+                "levels"     1.79     0.010
+    "na.omit.data.frame"     1.43     0.008
+               "deparse"     1.43     0.008
+        "unique.default"     1.43     0.008
+            "dev.resids"     1.43     0.008
+              "sys.call"     1.43     0.008
+                 "paste"     1.07     0.006
+ "anyDuplicated.default"     1.07     0.006
+                 "is.na"     1.07     0.006
+            "NextMethod"     1.07     0.006
+                   "sum"     1.07     0.006
+             "as.matrix"     0.71     0.004
+                     "c"     0.71     0.004
+               "linkinv"     0.71     0.004
+                "unlist"     0.71     0.004
+                  "eval"     0.36     0.002

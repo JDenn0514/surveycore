@@ -34,3 +34,4 @@
 ^\.lintr$
 ^tests/\.lintr$
 ^\.editorconfig$
+^bench$
