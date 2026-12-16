@@ -1259,7 +1259,13 @@ test_that("get_means() replicate single-row domain hits se_srs=0 branch in .repl
 test_that(".mean_cell() errors for unsupported design class", {
   df <- data.frame(y = 1:5, wt = rep(1, 5))
   expect_error(
-    surveycore:::.mean_cell(list(fake = TRUE), "y", rep(1, 5)),
+    surveycore:::.mean_cell(
+      list(fake = TRUE),
+      "y",
+      rep(1, 5),
+      rep(1, 5),
+      list()
+    ),
     class = "surveycore_error_unsupported_class"
   )
 })

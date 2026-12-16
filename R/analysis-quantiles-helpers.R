@@ -157,10 +157,9 @@
   cell <- .mean_cell(
     design,
     "..surveycore_quantile_cdf..",
+    z_full,
     active_domain,
-    mats = ctx$mats,
-    rep_mat = ctx$rep_mat,
-    y = z_full,
+    ctx,
     call = call
   )
   p_hat <- cell$mean
