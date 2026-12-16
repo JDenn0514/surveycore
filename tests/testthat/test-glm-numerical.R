@@ -1954,3 +1954,153 @@ test_that("replicate fit on a 1-d array response matches a vector response", {
   fit_arr <- survey_glm(build(df_arr), y1 ~ y2)
   expect_equal(vcov(fit_arr), vcov(fit_vec), tolerance = 1e-8)
 })
+
+# ===========================================================================
+# Gaussian replicate refits as one least-squares solve (speed-profile step 8)
+# ===========================================================================
+
+# quasi(identity, constant) is the gaussian model on the stats::glm.fit()
+# path, so the two fits must give the same replicate variance.
+.expect_wls_matches_glm_fit <- function(design, fml, lbl) {
+  fit_g <- survey_glm(design, fml)
+  fit_q <- survey_glm(
+    design,
+    fml,
+    family = stats::quasi(link = "identity", variance = "constant")
+  )
+  expect_equal(coef(fit_g), coef(fit_q), tolerance = 1e-10, label = lbl)
+  expect_equal(vcov(fit_g), vcov(fit_q), tolerance = 1e-8, label = lbl)
+}
+
+test_that("gaussian replicate variance matches the glm.fit() path: BRR", {
+  pair <- .offset_rep_pair()
+  .expect_wls_matches_glm_fit(
+    pair$sc,
+    y1 ~ y2 + group + offset(2 * ex),
+    "BRR offset"
+  )
+})
+
+test_that("gaussian replicate variance matches the glm.fit() path: domain", {
+  pair <- .offset_rep_pair()
+  d <- pair$sc
+  d@data[[SURVEYCORE_DOMAIN_COL]] <- d@data$y3 == 1L
+  .expect_wls_matches_glm_fit(d, y1 ~ y2 + group, "BRR domain")
+})
+
+test_that("gaussian replicate variance matches the glm.fit() path: JK1", {
+  # Replicate k gives the rows of PSU k weight 0, as JK1 drops a PSU, so
+  # every refit has zero-weight rows.
+  df <- make_survey_data(design = "replicate", type = "JK1", seed = 551L)
+  rc <- grep("^repwt_", names(df), value = TRUE)
+  psus <- unique(df$psu)
+  for (k in seq_along(rc)) {
+    df[df$psu == psus[[k]], rc[[k]]] <- 0
+  }
+  d <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(rc),
+    type = "JK1",
+    mse = TRUE
+  )
+  expect_true(any(as.matrix(df[, rc]) == 0))
+  .expect_wls_matches_glm_fit(d, y1 ~ y2 + y3 + group, "JK1")
+})
+
+test_that("gaussian replicate fit matches svyglm() SEs: JK1, mse = FALSE", {
+  skip_if_not_installed("survey")
+  df <- make_survey_data(design = "replicate", type = "JK1", seed = 552L)
+  rc <- grep("^repwt_", names(df), value = TRUE)
+  d_sc <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(rc),
+    type = "JK1",
+    mse = FALSE
+  )
+  expect_warning(
+    d_sv <- survey::svrepdesign(
+      data = df,
+      weights = ~wt,
+      repweights = df[, rc],
+      type = "JK1",
+      mse = FALSE
+    ),
+    "guessing n=number of replicates"
+  )
+  fit_sc <- survey_glm(d_sc, y1 ~ y2 + y3 + group)
+  fit_sv <- survey::svyglm(y1 ~ y2 + y3 + group, design = d_sv)
+  expect_equal(coef(fit_sc), coef(fit_sv), tolerance = 1e-10)
+  expect_equal(
+    unname(sqrt(diag(vcov(fit_sc)))),
+    as.numeric(survey::SE(fit_sv)),
+    tolerance = 1e-8
+  )
+})
+
+test_that(".glm_wls_refit() matches glm.fit() on an aliased column", {
+  # A replicate whose positive-weight rows all share one level of a factor
+  # leaves that factor's column all zero. The public API cannot build it:
+  # survey_glm() aborts on a singular full-sample fit.
+  x <- cbind(1, x1 = c(1, 2, 3, 4, 5, 6), lvl = c(0, 0, 0, 1, 1, 1))
+  y <- c(1.2, 2.1, 2.9, 4.2, 5.1, 5.8)
+  w <- c(0.2, 0.3, 0.5, 0, 0, 0)
+  ref <- stats::glm.fit(x, y, weights = w, start = c(0, 1, 0))
+  got <- .glm_wls_refit(x, y, w, NULL, 1e-11)
+  expect_identical(is.na(got), is.na(ref$coefficients))
+  expect_equal(got, ref$coefficients, tolerance = 1e-10)
+})
+
+test_that(".glm_wls_refit() returns NULL where glm.fit() raises an error", {
+  # The validator rejects a replicate weight that is not finite, but a
+  # replicate with weight 0 on every fitting row gives NaN after the
+  # division by its sum.
+  x <- cbind(1, x1 = c(1, 2, 3, 4))
+  y <- c(1, 2, 2, 4)
+  for (w in list(c(NA, 0.2, 0.4, 0.4), rep(0, 4) / 0, c(Inf, -Inf, 1, 1))) {
+    expect_error(stats::glm.fit(x, y, weights = w, start = c(0, 1)))
+    expect_null(.glm_wls_refit(x, y, w, NULL, 1e-11))
+  }
+})
+
+test_that(".glm_wls_refit() drops negative-weight rows as glm.fit() does", {
+  x <- cbind(1, x1 = c(1, 2, 3, 4, 5))
+  y <- c(1, 2, 2, 4, 6)
+  w <- c(0.5, -0.1, 0.3, 0.3, 0.2)
+  expect_warning(
+    ref <- stats::glm.fit(x, y, weights = w, start = c(0, 1)),
+    "NaNs produced"
+  )
+  got <- .glm_wls_refit(x, y, w, NULL, 1e-11)
+  expect_equal(got, ref$coefficients, tolerance = 1e-10)
+})
+
+test_that("gaussian replicate variance matches glm.fit(): negative weights", {
+  a <- as.data.frame(acs_pums_wy)
+  rc <- paste0("pwgtp", 1:80)
+  a$pwgtp5 <- as.double(a$pwgtp5)
+  a[1:3, "pwgtp5"] <- -20
+  a[4L, "pwgtp9"] <- -5L
+  d <- as_survey_replicate(
+    a,
+    weights = pwgtp,
+    repweights = tidyselect::all_of(rc),
+    type = "successive-difference",
+    mse = TRUE
+  )
+  .expect_wls_matches_glm_fit(d, agep ~ sex + wkhp, "negative weights")
+})
+
+test_that("gaussian replicate fit with maxit = 1 keeps the glm.fit() path", {
+  # With maxit = 1 no glm.fit() refit passes its convergence check, so each
+  # replicate gets zero deviation. The least-squares solve would converge.
+  pair <- .offset_rep_pair()
+  fml <- y1 ~ y2 + group
+  q_fam <- stats::quasi(link = "identity", variance = "constant")
+  ctl <- list(maxit = 1L)
+  fit_g <- survey_glm(pair$sc, fml, control = ctl, quiet = TRUE)
+  fit_q <- survey_glm(pair$sc, fml, family = q_fam, control = ctl, quiet = TRUE)
+  expect_equal(vcov(fit_g), vcov(fit_q), tolerance = 1e-8)
+  expect_true(all(vcov(fit_g) == 0))
+})

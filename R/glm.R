@@ -488,6 +488,15 @@ survey_glm_fit <- S7::new_class(
   fam <- stats::family(fit)
   has_intercept <- attr(stats::terms(fit), "intercept") > 0L
 
+  # A gaussian identity-link fit solves each replicate as one weighted
+  # least-squares fit, the solution glm.fit() reaches in its first IRLS
+  # step. With maxit = 1, glm.fit() stops before its convergence check
+  # passes, so that case stays on glm.fit().
+  use_wls <- identical(fam$family, "gaussian") &&
+    identical(fam$link, "identity") &&
+    fit$control$maxit >= 2L
+  wls_tol <- min(1e-7, fit$control$epsilon / 1000)
+
   # Accumulate variance: sigma = scale * Σ rscales_r * d_r d_r'
   sigma <- matrix(0.0, p, p)
   center <- if (mse) coef_0 else NULL
@@ -500,6 +509,11 @@ survey_glm_fit <- S7::new_class(
     # matrix built above gives the coefficients stats::glm() gives, without
     # a new model frame per replicate.
     wr <- rep_mat[fit_rows, r]
+    if (use_wls) {
+      coef_r <- .glm_wls_refit(x_mat, y_vec, wr / sum(wr), offset, wls_tol)
+      rep_coefs[r, ] <- if (is.null(coef_r)) coef_0 else coef_r
+      next
+    }
     fit_r <- tryCatch(
       suppressWarnings(
         stats::glm.fit(
@@ -542,6 +556,50 @@ survey_glm_fit <- S7::new_class(
     sigma <- sigma + rscales[r] * outer(d_r, d_r)
   }
   sigma * scale
+}
+
+
+# ── .glm_wls_refit() ──────────────────────────────────────────────────────────
+#
+# One replicate refit of a gaussian identity-link GLM as one weighted
+# least-squares solve. stats::glm.fit() reaches the same solution in its
+# first IRLS iteration: for this family the working response is y - offset
+# and the working weights are the prior weights. This helper runs that
+# iteration once, with glm.fit()'s QR routine (.lm.fit(), the C routine
+# Cdqrls) and rank tolerance, on the rows with a positive weight. A row
+# with a negative weight is left out, as glm.fit() leaves it out.
+#
+# It returns NULL where stats::glm.fit() raises an error: a weight that is
+# not finite, such as the NaN of a replicate with weight 0 on every row,
+# divided by its sum. An aliased column gets NA, as glm.fit() gives it.
+#
+# @param x      Model matrix of the full-sample fit.
+# @param y      Numeric response.
+# @param w      Prior weights for this replicate.
+# @param offset Offset vector, or NULL.
+# @param tol    Rank tolerance, min(1e-7, control$epsilon / 1000).
+# @return Named coefficient vector, or NULL.
+#' @noRd
+.glm_wls_refit <- function(x, y, w, offset, tol) {
+  if (!all(is.finite(w))) {
+    return(NULL)
+  }
+  good <- w > 0
+  z <- if (is.null(offset)) y else y - offset
+  sw <- sqrt(w[good])
+  qr_fit <- stats::.lm.fit(
+    x[good, , drop = FALSE] * sw,
+    z[good] * sw,
+    tol = tol
+  )
+  coef <- qr_fit$coefficients
+  p <- ncol(x)
+  if (qr_fit$rank < p) {
+    coef[seq.int(qr_fit$rank + 1L, p)] <- NA_real_
+  }
+  coef[qr_fit$pivot] <- coef
+  names(coef) <- colnames(x)
+  coef
 }
 
 
