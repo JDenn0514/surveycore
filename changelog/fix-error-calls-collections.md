@@ -41,6 +41,9 @@ the test suite names an internal helper as its call.
   argument checks. The dispatcher keeps the local name: a `call` formal
   after `...` would catch an argument named `call` meant for the
   `get_*()` function.
+- `style`: air put `.validate_collection_if_missing_var <- function(` on a
+  changed line, and lintr flags its 35-character name there. The line has a
+  `# nolint next:` comment, as in #544.
 - `test(utils)`: block g in `tests/testthat/test-source-conventions.R`.
 
 ## Files Modified

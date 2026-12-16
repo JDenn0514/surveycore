@@ -87,6 +87,7 @@
 #'
 #' @keywords internal
 #' @noRd
+# nolint next: object_length_linter.
 .validate_collection_if_missing_var <- function(
   value,
   arg_name,
