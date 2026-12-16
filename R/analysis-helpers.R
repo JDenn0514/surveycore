@@ -1151,7 +1151,8 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 #   1. With at least 40 R rows, the Gram matrix of 20 R rows spread over the
 #      data. Cost: about 20 R^3 flops plus n R per proof.
 #   2. The Gram matrix of all rows, when n > R. Cost: about n R^2 flops.
-#   3. qr() itself: when n <= R, when a column total is not finite, or when
+#   3. qr() itself: when n <= R, when a squared column norm is outside 1e-200
+#      to 1e200 (where the squares can underflow or overflow), or when
 #      a decision cannot be proved.
 #
 # @param rep_mat Numeric matrix, the replicate weights over the rows that
@@ -1163,8 +1164,16 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
   n <- nrow(rep_mat)
   n_rep <- ncol(rep_mat)
   if (n > n_rep) {
+    # Integer weights would overflow in the squares.
+    storage.mode(rep_mat) <- "double"
     col_sq <- colSums(rep_mat * rep_mat)
-    if (all(is.finite(col_sq))) {
+    # dqrdc2 scales its norms; these squares do not. Outside 1e-200 to 1e200
+    # a square can underflow or overflow, so those weights take qr().
+    zero <- col_sq == 0
+    in_range <- all(is.finite(col_sq)) &&
+      all(col_sq[!zero] > 1e-200 & col_sq[!zero] < 1e200) &&
+      !any(rep_mat[, zero, drop = FALSE] != 0)
+    if (in_range) {
       if (n >= 40L * n_rep) {
         sub_rows <- unique(round(seq(1, n, length.out = 20L * n_rep)))
         rank <- .gram_rank(rep_mat, col_sq, tol, sub_rows)

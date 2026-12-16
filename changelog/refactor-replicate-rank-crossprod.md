@@ -24,7 +24,8 @@ Three routes; the first that proves every decision gives the rank:
    data. More rows never lower a residual, so a keep on these rows is a
    keep on all rows.
 2. The R x R `crossprod()` of all rows.
-3. `qr()` itself: when n <= R, or when a decision cannot be proved, as for
+3. `qr()` itself: when n <= R, when a squared column norm is outside
+   1e-200 to 1e200, or when a decision cannot be proved, as for
    a column within rounding error of the tolerance.
 
 R on Windows uses the reference BLAS, where a full `crossprod()` costs
@@ -46,9 +47,10 @@ from 1e-7 to 1e-4 around the tolerance.
 
 - `R/analysis-helpers.R`: `.degf_repweights()` calls the new
   `.repweights_rank()` and `.gram_rank()`
-- `tests/testthat/test-degf-replicate.R`: 3 blocks with a replicate whose
-  residual is 1e-6, 1e-4 and 1e-5 (the tolerance) of its norm, against
-  `svyttest()`
+- `tests/testthat/test-degf-replicate.R`: 5 blocks against `svyttest()`:
+  a replicate whose residual is 1e-6, 1e-4 and 1e-5 (the tolerance) of
+  its norm, integer replicates above 46340 (their squares overflow as
+  integers), and replicates near 1e-170 (their squares underflow)
 
 ## Changes
 

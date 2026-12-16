@@ -391,6 +391,30 @@ test_that("get_t_test() df at the qr() tolerance matches svyttest()", {
   expect_identical(out$sc, out$sv)
 })
 
+test_that("get_t_test() df for integer replicates above 46340 matches svyttest()", {
+  skip_if_not_installed("survey")
+  df <- .rdf_frame(614L, R = 10L)
+  set.seed(614L)
+  for (r in 1:10) {
+    df[[paste0("rw", r)]] <- as.integer(round(5e4 + 1e4 * stats::runif(400)))
+  }
+  out <- .rdf_near_df(df)
+  expect_identical(out$sc, out$sv)
+  expect_identical(out$sc, 8)
+})
+
+test_that("get_t_test() df for replicates near 1e-170 matches svyttest()", {
+  skip_if_not_installed("survey")
+  df <- .rdf_frame(615L, R = 10L)
+  df$wt <- df$wt * 1e-170
+  for (r in 1:10) {
+    df[[paste0("rw", r)]] <- df[[paste0("rw", r)]] * 1e-170
+  }
+  out <- .rdf_near_df(df)
+  expect_identical(out$sc, out$sv)
+  expect_identical(out$sc, 8)
+})
+
 # ── Domains and groups ───────────────────────────────────────────────────────
 
 test_that("quantile SE for a 35-row group under 60 bootstrap replicates matches survey", {
