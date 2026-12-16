@@ -2149,7 +2149,7 @@ test_that("gaussian replicate fit passes control$tol to the solve", {
   expect_identical(unique(seen), 1e-5)
   seen <- NULL
   .rep_vcov_with_control(epsilon = 1e-6, tol = NULL)
-  expect_identical(unique(seen), 1e-9)
+  expect_identical(unique(seen), min(1e-7, 1e-6 / 1000))
 })
 
 test_that("a replicate with weight 0 on every domain row gets zero deviation", {
