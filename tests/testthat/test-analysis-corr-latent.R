@@ -1399,7 +1399,7 @@ test_that("PC-15 fires on the replicate path too", {
   )
 })
 
-test_that("get_corr() polychoric builds the Taylor cluster matrices once per call", {
+test_that("get_corr() polychoric builds the cluster matrices once per call", {
   d <- make_latent_taylor(n = 200L, seed = 11L)
   n_builds <- 0L
   real_build <- .build_cluster_matrices

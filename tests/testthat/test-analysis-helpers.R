@@ -1521,9 +1521,9 @@ test_that('.validate_shared_args() rejects na.rm = "yes" (character)', {
 
 # The rule the cells replace: unique() of the domain rows, sorted with order(),
 # and each cell's rows found by a per-column compare over all rows.
-.old_group_cells <- function(data, group_vars, domain_mask, na.rm) {
+.old_group_cells <- function(data, group_vars, domain_mask, na_rm) {
   domain_data <- data[domain_mask, group_vars, drop = FALSE]
-  if (na.rm) {
+  if (na_rm) {
     domain_data <- domain_data[
       stats::complete.cases(domain_data),
       ,
@@ -1601,14 +1601,14 @@ test_that(".build_group_cells() returns no cells when the domain is empty", {
   expect_identical(nrow(result2$combos), 0L)
 })
 
-test_that(".build_group_cells() returns no cells when na.rm = TRUE removes all rows", {
+test_that(".build_group_cells() returns no cells when na.rm drops all rows", {
   df <- data.frame(grp = c(NA_character_, NA_character_))
   result <- .build_group_cells(df, "grp", c(TRUE, TRUE), na.rm = TRUE)
   expect_identical(nrow(result$combos), 0L)
   expect_identical(result$rows, list())
 })
 
-test_that(".build_group_cells() keeps factor levels and level order in combos", {
+test_that(".build_group_cells() keeps factor levels and their order", {
   df <- data.frame(
     grp = factor(c("lo", "hi", "lo"), levels = c("lo", "mid", "hi"))
   )
@@ -1625,7 +1625,7 @@ test_that(".build_group_cells() gives one cell for a single-level group", {
   expect_identical(result$rows, list(c(1L, 2L)))
 })
 
-test_that(".build_group_cells() puts NA and NaN group values in separate cells", {
+test_that(".build_group_cells() puts NA and NaN values in separate cells", {
   # The old per-cell compare used is.na(), so it put the rows of both values
   # in both cells. order() keeps NaN and NA in first-appearance order.
   df <- data.frame(g = c(NaN, 1, NA, NaN, NA))

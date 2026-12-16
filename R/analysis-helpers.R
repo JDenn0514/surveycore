@@ -279,7 +279,13 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 #'   per group variable; `rows`, a list of integer vectors, element `i` the
 #'   rows of `data` in cell `i`. Pass `rows[[i]]` to `.cell_mask()`.
 #' @noRd
-.build_group_cells <- function(data, group_vars, domain_mask, na.rm) {
+.build_group_cells <- function(
+  data,
+  group_vars,
+  domain_mask,
+  # nolint next: object_name_linter.
+  na.rm
+) {
   dom_rows <- which(domain_mask)
   domain_data <- data[dom_rows, group_vars, drop = FALSE]
   if (na.rm) {
