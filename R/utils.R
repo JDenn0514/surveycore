@@ -1616,8 +1616,8 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 # Taylor variance engine (.svy_recvar / .svy_multistage). Generalizes the
 # single-stage logic from .taylor_build_inputs() to k >= 1 stages.
 #
-# Used across 8+ files (variance-taylor.R, variance-srs.R, etc.); lives in
-# utils.R per code-style.md Section 4 internal helper placement rule.
+# Called from the Taylor and two-phase variance code, the analysis helpers,
+# glm.R and core-constructors.R, so it lives in utils.R (code-style.md).
 #
 # @param data A data.frame (the @data from the survey design object).
 # @param vars A list (the @variables from the survey design object).
