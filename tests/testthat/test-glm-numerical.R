@@ -1834,3 +1834,63 @@ test_that("response residuals match svyglm(), factor response: calibrated", {
   skip_if_not_installed("survey")
   .expect_glm_factor_response(.resid_pair("calibrated"), "calibrated")
 })
+
+# ===========================================================================
+# Replicate refits on a model matrix built once (speed-profile step 3)
+# ===========================================================================
+
+# A BRR pair with a count response, an exposure for an offset and two NA
+# rows in y2, which na.omit drops before the replicate refits.
+.offset_rep_pair <- function() {
+  df <- make_survey_data(design = "replicate", type = "BRR", seed = 548L)
+  withr::with_seed(548L, {
+    df$ex <- stats::runif(nrow(df), 1, 3)
+    df$cnt <- stats::rpois(nrow(df), lambda = df$ex * exp(0.3 * df$y2))
+  })
+  df$y2[c(3L, 9L)] <- NA
+  rc <- grep("^repwt_", names(df), value = TRUE)
+  list(
+    sc = as_survey_replicate(
+      df,
+      weights = wt,
+      repweights = tidyselect::all_of(rc),
+      type = "BRR",
+      mse = FALSE
+    ),
+    sv = survey::svrepdesign(
+      data = df,
+      weights = ~wt,
+      repweights = df[, rc],
+      type = "BRR",
+      mse = FALSE
+    )
+  )
+}
+
+test_that("replicate poisson fit with an offset matches svyglm() SEs", {
+  skip_if_not_installed("survey")
+  pair <- .offset_rep_pair()
+  fml <- cnt ~ y2 + y3 + offset(log(ex))
+  fit_sc <- survey_glm(pair$sc, fml, family = stats::poisson())
+  fit_sv <- survey::svyglm(fml, design = pair$sv, family = stats::poisson())
+  expect_equal(coef(fit_sc), coef(fit_sv), tolerance = 1e-10)
+  expect_equal(
+    unname(sqrt(diag(vcov(fit_sc)))),
+    as.numeric(survey::SE(fit_sv)),
+    tolerance = 1e-8
+  )
+})
+
+test_that("replicate gaussian fit with an offset matches svyglm() SEs", {
+  skip_if_not_installed("survey")
+  pair <- .offset_rep_pair()
+  fml <- y1 ~ y2 + group + offset(2 * ex)
+  fit_sc <- survey_glm(pair$sc, fml)
+  fit_sv <- survey::svyglm(fml, design = pair$sv)
+  expect_equal(coef(fit_sc), coef(fit_sv), tolerance = 1e-10)
+  expect_equal(
+    unname(sqrt(diag(vcov(fit_sc)))),
+    as.numeric(survey::SE(fit_sv)),
+    tolerance = 1e-8
+  )
+})

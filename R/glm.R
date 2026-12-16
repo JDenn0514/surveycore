@@ -473,7 +473,20 @@ survey_glm_fit <- S7::new_class(
     fit_rows <- fit_rows[domain_mask[fit_rows]]
   }
 
-  fit_data <- data[fit_rows, , drop = FALSE]
+  # The model matrix, response and offset of the full-sample fit, built
+  # once. Their rows are design@data[fit_rows, ], the rows the full fit
+  # kept. The response comes from the model frame, not fit$y, so a
+  # two-column binomial response reaches glm.fit() as stats::glm() passes
+  # it.
+  mf <- stats::model.frame(fit)
+  x_mat <- stats::model.matrix(fit)
+  y_vec <- stats::model.response(mf, "any")
+  if (length(dim(y_vec)) == 1L) {
+    y_vec <- drop(y_vec)
+  }
+  offset <- stats::model.offset(mf)
+  fam <- stats::family(fit)
+  has_intercept <- attr(stats::terms(fit), "intercept") > 0L
 
   # Accumulate variance: sigma = scale * Σ rscales_r * d_r d_r'
   sigma <- matrix(0.0, p, p)
@@ -483,21 +496,21 @@ survey_glm_fit <- S7::new_class(
   for (r in seq_len(n_rep)) {
     # Each refit gets its replicate weights divided by their sum, starts at
     # the full-sample coefficients and uses the full fit's control, as
-    # survey::svyglm() refits a replicate design (#456).
+    # survey::svyglm() refits a replicate design (#456). glm.fit() on the
+    # matrix built above gives the coefficients stats::glm() gives, without
+    # a new model frame per replicate.
     wr <- rep_mat[fit_rows, r]
     fit_r <- tryCatch(
       suppressWarnings(
-        do.call(
-          stats::glm,
-          list(
-            formula = stats::formula(fit),
-            family = stats::family(fit),
-            data = fit_data,
-            weights = wr / sum(wr),
-            start = coef_0,
-            control = fit$control,
-            na.action = stats::na.omit
-          )
+        stats::glm.fit(
+          x = x_mat,
+          y = y_vec,
+          weights = wr / sum(wr),
+          start = coef_0,
+          offset = offset,
+          family = fam,
+          control = fit$control,
+          intercept = has_intercept
         )
       ),
       error = function(e) NULL
