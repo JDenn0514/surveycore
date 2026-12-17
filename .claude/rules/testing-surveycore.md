@@ -20,7 +20,8 @@ variance 1e-8, CI bounds 1e-6. A spec may fix another value with a reason.
 - `test-fast.R` and `run-gates.sh` wait for one R job lock per machine,
   so sessions in other worktrees do not run test workers at the same
   time. A bare `devtools::test()` or `R CMD check` skips the lock; run it
-  through `r-job-lock.sh`.
+  through `r-job-lock.sh`. A waiting job never takes the lock from a job
+  that is still running, however long that job runs.
 - `devtools::test()` runs the test files in parallel
   (`Config/testthat/parallel` in `DESCRIPTION`). testthat starts
   `TESTTHAT_CPUS` workers, or 2 when it is unset. 8 workers run the suite
