@@ -48,9 +48,13 @@ Default \code{0.95}.}
 Valid values: \code{"se"}, \code{"ci"}. Default \code{"ci"}. Both may be requested:
 \code{c("se", "ci")}.}
 
-\item{na.rm}{Logical(1). Accepted for API uniformity with other
-\verb{get_*()} functions. NA rows in \code{x} or \code{by} are always excluded
-(the GLM requires complete cases). Default \code{TRUE}.}
+\item{na.rm}{Logical(1). Controls \code{NA} handling for \code{group} variables.
+If \code{TRUE} (default), observations where any group variable is \code{NA} are
+excluded from the output; when every group value is \code{NA}, the result
+has 0 rows. If \code{FALSE}, observations where a group variable is \code{NA} are
+tested as their own group row (appearing after all non-\code{NA} group rows).
+Rows with \code{NA} in \code{x} or \code{by} are always excluded, because the model
+requires complete cases.}
 
 \item{min_cell_n}{Integer(1). Warn when either group has fewer than
 this many unweighted observations. Default \code{30L}. Use \code{0L} to

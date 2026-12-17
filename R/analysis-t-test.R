@@ -2,7 +2,7 @@
 #
 # Design-based two-sample t-test and all-pairs pairwise comparisons.
 # Exported functions: get_t_test(), get_pairwise()
-# Internal helpers: .enumerate_pairs()
+# Internal helpers: .enumerate_pairs(), .t_test_row(), .abort_by_one_level()
 # Shared helpers: analysis-helpers.R, analysis-diffs-helpers.R (.stars_pval)
 
 # ── .enumerate_pairs() ────────────────────────────────────────────────────────
@@ -15,6 +15,60 @@
 # @return List of length C(k,2), each element a character(2) vector.
 .enumerate_pairs <- function(levels) {
   utils::combn(levels, 2, simplify = FALSE)
+}
+
+# ── .t_test_row() ─────────────────────────────────────────────────────────────
+
+# Build one row of a get_t_test() result, or the 0-row result when every
+# element of `stats` has length 0. The columns come in output order; `se`,
+# `ci_low` and `ci_high` are kept only when `variance` asks for them.
+#
+# @param stats Named list: level_a, level_b, estimate, mean_a, mean_b, n_a,
+#   n_b, se, ci_low, ci_high, t_stat, df, p_value.
+# @param variance Character vector, a subset of c("se", "ci").
+# @return A data.frame with one row per element of `stats$p_value`.
+.t_test_row <- function(stats, variance) {
+  row_list <- stats[c(
+    "level_a",
+    "level_b",
+    "estimate",
+    "mean_a",
+    "mean_b",
+    "n_a",
+    "n_b"
+  )]
+  if ("se" %in% variance) {
+    row_list$se <- stats$se
+  }
+  if ("ci" %in% variance) {
+    row_list$ci_low <- stats$ci_low
+    row_list$ci_high <- stats$ci_high
+  }
+  row_list$t_stat <- stats$t_stat
+  row_list$df <- stats$df
+  row_list$p_value <- stats$p_value
+  # as.character(): ifelse() in .stars_pval() returns logical(0) on 0 rows.
+  row_list$stars <- as.character(.stars_pval(stats$p_value))
+  as.data.frame(row_list, stringsAsFactors = FALSE)
+}
+
+# ── .abort_by_one_level() ─────────────────────────────────────────────────────
+
+# Refuse a by variable with fewer than 2 active levels (#461). `gv_str`
+# names the group stratum, or is NULL for the whole domain.
+.abort_by_one_level <- function(by_name, n_active, gv_str = NULL) {
+  msg_x <- paste0(
+    "{.arg by} ({.field {by_name}}) must have at least 2 active ",
+    "groups, not {n_active}."
+  )
+  if (!is.null(gv_str)) {
+    msg_x <- paste0("In group stratum {.val {gv_str}}, ", msg_x)
+  }
+  cli::cli_abort(
+    c("x" = msg_x),
+    class = "surveycore_error_by_one_level",
+    call = rlang::caller_env()
+  )
 }
 
 
@@ -46,9 +100,13 @@
 #' @param variance Character. Which uncertainty columns to include.
 #'   Valid values: `"se"`, `"ci"`. Default `"ci"`. Both may be requested:
 #'   `c("se", "ci")`.
-#' @param na.rm Logical(1). Accepted for API uniformity with other
-#'   `get_*()` functions. NA rows in `x` or `by` are always excluded
-#'   (the GLM requires complete cases). Default `TRUE`.
+#' @param na.rm Logical(1). Controls `NA` handling for `group` variables.
+#'   If `TRUE` (default), observations where any group variable is `NA` are
+#'   excluded from the output; when every group value is `NA`, the result
+#'   has 0 rows. If `FALSE`, observations where a group variable is `NA` are
+#'   tested as their own group row (appearing after all non-`NA` group rows).
+#'   Rows with `NA` in `x` or `by` are always excluded, because the model
+#'   requires complete cases.
 #' @param min_cell_n Integer(1). Warn when either group has fewer than
 #'   this many unweighted observations. Default `30L`. Use `0L` to
 #'   suppress.
@@ -224,34 +282,41 @@ get_t_test <- function(
   if (length(group_vars) == 0L) {
     combos <- data.frame(row.names = 1L)
   } else {
+    # na.rm = TRUE leaves rows with an NA group value out of every cell;
+    # na.rm = FALSE tests them as their own cell, as in get_means().
     group_cells <- .build_group_cells(
       design@data,
       group_vars,
       domain_mask_full,
-      TRUE
+      na.rm
     )
     combos <- group_cells$combos
     group_rows <- group_cells$rows
-    if (nrow(combos) == 0L) {
-      # No domain row has a full group combination. The loop below still
-      # runs once: one test on the domain rows whose group columns are all
-      # NA, reported with NA group values (the behaviour before #559).
-      combos <- combos[1L, , drop = FALSE]
-      rownames(combos) <- NULL
-      all_na <- Reduce(`&`, lapply(design@data[group_vars], is.na))
-      group_rows <- list(which(domain_mask_full & all_na))
-    }
   }
+  n_cells <- if (length(group_vars) == 0L) 1L else nrow(combos)
 
   # Capture the call for .meta
   cl <- match.call()
 
   # Step 9: For each group stratum
-  all_rows <- vector("list", max(nrow(combos), 1L))
+  all_rows <- vector("list", n_cells)
   meta_level_a <- NA_character_
   meta_level_b <- NA_character_
 
-  for (i in seq_len(max(nrow(combos), 1L))) {
+  if (n_cells == 0L) {
+    # No cell to test: every domain row has an NA group value under
+    # na.rm = TRUE, or the domain is empty. The result has 0 rows. A domain
+    # with fewer than 2 by levels is refused, as the ungrouped call is.
+    by_domain <- design@data[[by_name]][domain_mask_full]
+    domain_levels <- levels(droplevels(by_domain[!is.na(by_domain)]))
+    if (length(domain_levels) < 2L) {
+      .abort_by_one_level(by_name, length(domain_levels))
+    }
+    meta_level_a <- domain_levels[[1L]]
+    meta_level_b <- domain_levels[[2L]]
+  }
+
+  for (i in seq_len(n_cells)) {
     # Build active_mask: group membership AND non-NA x AND non-NA by
     if (length(group_vars) == 0L) {
       group_mask <- domain_mask_full
@@ -329,19 +394,10 @@ get_t_test <- function(
     # A by with one active level, such as a one-row domain, has no second
     # group to compare (#461).
     if (length(active_levels_here) < 2L) {
-      n_active <- length(active_levels_here)
-      msg_x <- paste0(
-        "{.arg by} ({.field {by_name}}) must have at least 2 active ",
-        "groups, not {n_active}."
-      )
-      if (!is.null(group_vals)) {
-        gv_str <- paste(group_vars, group_vals, sep = " = ", collapse = ", ")
-        msg_x <- paste0("In group stratum {.val {gv_str}}, ", msg_x)
+      gv_str <- if (!is.null(group_vals)) {
+        paste(group_vars, group_vals, sep = " = ", collapse = ", ")
       }
-      cli::cli_abort(
-        c("x" = msg_x),
-        class = "surveycore_error_by_one_level"
-      )
+      .abort_by_one_level(by_name, length(active_levels_here), gv_str)
     }
 
     # Step 9c: Fit survey_glm with domain mask
@@ -427,39 +483,32 @@ get_t_test <- function(
     level_b_out <- as.character(converted_levels[[2L]])
 
     # Assemble row
-    row_list <- list(
-      level_a = level_a_out,
-      level_b = level_b_out,
-      estimate = beta[2L],
-      mean_a = mean_a_val,
-      mean_b = mean_b_val,
-      n_a = n_a_val,
-      n_b = n_b_val
+    row_df <- .t_test_row(
+      list(
+        level_a = level_a_out,
+        level_b = level_b_out,
+        estimate = beta[2L],
+        mean_a = mean_a_val,
+        mean_b = mean_b_val,
+        n_a = n_a_val,
+        n_b = n_b_val,
+        se = se_val,
+        ci_low = ci_low_val,
+        ci_high = ci_high_val,
+        t_stat = t_stat_val,
+        df = df_val,
+        p_value = p_value_val
+      ),
+      variance
     )
-
-    if ("se" %in% variance) {
-      row_list$se <- se_val
-    }
-    if ("ci" %in% variance) {
-      row_list$ci_low <- ci_low_val
-      row_list$ci_high <- ci_high_val
-    }
-
-    row_list$t_stat <- t_stat_val
-    row_list$df <- df_val
-    row_list$p_value <- p_value_val
-    row_list$stars <- .stars_pval(p_value_val)
 
     # Attach group columns if active
     if (length(group_vars) > 0L) {
       combo_row_clean <- combos[i, , drop = FALSE]
       rownames(combo_row_clean) <- NULL
-      all_rows[[i]] <- cbind(
-        combo_row_clean,
-        as.data.frame(row_list, stringsAsFactors = FALSE)
-      )
+      all_rows[[i]] <- cbind(combo_row_clean, row_df)
     } else {
-      all_rows[[i]] <- as.data.frame(row_list, stringsAsFactors = FALSE)
+      all_rows[[i]] <- row_df
     }
     # Store raw levels for .meta (use first stratum only)
     if (i == 1L) {
@@ -468,7 +517,26 @@ get_t_test <- function(
     }
   }
 
-  # Step 10: Stack rows
+  # Step 10: Stack rows. With no cell, the result is the 0-row frame of the
+  # same columns and types.
+  if (n_cells == 0L) {
+    empty_stats <- list(
+      level_a = character(),
+      level_b = character(),
+      estimate = double(),
+      mean_a = double(),
+      mean_b = double(),
+      n_a = integer(),
+      n_b = integer(),
+      se = double(),
+      ci_low = double(),
+      ci_high = double(),
+      t_stat = double(),
+      df = double(),
+      p_value = double()
+    )
+    all_rows <- list(cbind(combos, .t_test_row(empty_stats, variance)))
+  }
   result <- do.call(rbind, all_rows)
   rownames(result) <- NULL
 
@@ -652,7 +720,11 @@ print.survey_t_test <- function(x, ...) {
 #'   Default `0.95`.
 #' @param variance Character. Which uncertainty columns to include.
 #'   Valid values: `"se"`, `"ci"`. Default `"ci"`.
-#' @param na.rm Logical(1). Accepted for API uniformity. Default `TRUE`.
+#' @param na.rm Logical(1). Controls `NA` handling for `group` variables,
+#'   as in [get_t_test()]. If `TRUE` (default), observations where any group
+#'   variable is `NA` are excluded from the output. If `FALSE`, they form
+#'   their own group stratum, and its p-values are adjusted within that
+#'   stratum.
 #' @param min_cell_n Integer(1). Warn for small cells. Default `30L`.
 #' @param decimals Integer(1) or `NULL`. Round all double output columns.
 #'   Default `NULL`.
@@ -911,16 +983,14 @@ get_pairwise <- function(
   if (length(group_vars) == 0L) {
     result$p_value <- stats::p.adjust(result$p_value, method = pval_adj)
   } else {
-    # Apply separately within each group stratum
-    group_combos_stacked <- unique(result[group_vars])
-    for (gi in seq_len(nrow(group_combos_stacked))) {
-      combo <- group_combos_stacked[gi, , drop = FALSE]
-      row_mask <- rep(TRUE, nrow(result))
-      for (gv in group_vars) {
-        row_mask <- row_mask & (result[[gv]] == combo[[gv]])
-      }
-      result$p_value[row_mask] <- stats::p.adjust(
-        result$p_value[row_mask],
+    # Apply separately within each group stratum. vec_group_loc() treats NA
+    # as equal to NA, so the NA-group stratum of na.rm = FALSE is one
+    # stratum. A comparison with `==` gives NA there and breaks the
+    # assignment.
+    strata_rows <- vctrs::vec_group_loc(result[group_vars])$loc
+    for (rows in strata_rows) {
+      result$p_value[rows] <- stats::p.adjust(
+        result$p_value[rows],
         method = pval_adj
       )
     }
