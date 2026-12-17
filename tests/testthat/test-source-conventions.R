@@ -22,6 +22,10 @@
 #   f. no describe() in tests/testthat/
 #   g. no recorded condition in tests/testthat/_snaps/ names an internal
 #      helper as its call
+#   h1. each class in plans/error-messages.md is a string literal in R/
+#   h2. each class in plans/error-messages.md is the `class =` of an
+#       expect_error(), expect_warning() or expect_condition() call in
+#       tests/testthat/
 
 # ---------------------------------------------------------------------------
 # Helpers (used in this file only)
@@ -209,6 +213,31 @@
   result <- do.call(rbind, out)
   attr(result, "n_dynamic") <- n_dynamic
   result
+}
+
+# The condition classes named in plans/error-messages.md, or NULL when the
+# file is absent.
+.registered_classes <- function() {
+  registry_path <- file.path(.src_root(), "plans", "error-messages.md")
+  if (!file.exists(registry_path)) {
+    return(NULL)
+  }
+  registry_text <- readLines(registry_path, encoding = "UTF-8", warn = FALSE)
+  unique(unlist(regmatches(
+    registry_text,
+    gregexpr("surveycore_(error|warning)_[A-Za-z0-9_]+", registry_text)
+  )))
+}
+
+# Every string constant in a parsed expression, at any depth.
+.strings_in <- function(value) {
+  if (is.character(value)) {
+    return(value)
+  }
+  if (is.call(value)) {
+    return(unlist(lapply(as.list(value), .strings_in)))
+  }
+  NULL
 }
 
 # ---------------------------------------------------------------------------
@@ -410,6 +439,85 @@ test_that("no snapshot names an internal helper as the call", {
     paste0(
       "snapshot call line(s) that name an internal helper; give the helper ",
       "`call = rlang::caller_env()` and pass it to cli_abort()"
+    )
+  )
+})
+
+# ---------------------------------------------------------------------------
+# h. every listed class is raised and tested
+# ---------------------------------------------------------------------------
+
+# Rule b2 runs from R/ to the list. These two blocks run the other way, so a
+# change that deletes a check, or the test that asserts it, fails here until
+# the list row goes too. Neither block has an allowlist: a class that is
+# never raised loses its row, and a class that is raised gets a test.
+
+test_that("each class in plans/error-messages.md is a string literal in R/", {
+  .skip_without_sources()
+  registered <- .registered_classes()
+  skip_if(is.null(registered), "plans/error-messages.md absent.")
+  expect_gt(length(registered), 0L)
+
+  # A string literal, not only a cli_abort() class: a helper can take the
+  # class as an argument (`class_none = "..."`) and raise it. A class name
+  # has no escape, so dropping the quotes is enough.
+  in_r <- unlist(lapply(.parse_source_dir("R"), function(src) {
+    s <- src$pd$text[src$pd$token == "STR_CONST"]
+    substr(s, 2L, nchar(s) - 1L)
+  }))
+  .expect_no_violations(
+    .violation("\"", setdiff(registered, in_r), "\""),
+    paste0(
+      "class(es) in plans/error-messages.md that no string in R/ names; ",
+      "remove the row"
+    )
+  )
+})
+
+test_that("each class in plans/error-messages.md has a class = assertion", {
+  .skip_without_sources()
+  registered <- .registered_classes()
+  skip_if(is.null(registered), "plans/error-messages.md absent.")
+  expect_gt(length(registered), 0L)
+
+  # Walks the parsed expressions, not getParseData(): the parse data of all
+  # of tests/testthat/ took 30 s on 2026-12-17, the walk 2 s.
+  fns <- c("expect_error", "expect_warning", "expect_condition")
+  asserted <- character()
+  walk <- function(e) {
+    if (!is.call(e)) {
+      return(invisible())
+    }
+    fn <- e[[1L]]
+    if (is.call(fn) && identical(fn[[1L]], as.name("::"))) {
+      fn <- fn[[3L]]
+    }
+    if (is.name(fn) && as.character(fn) %in% fns) {
+      asserted <<- c(asserted, .strings_in(.call_arg(e, "class")))
+    }
+    for (part in as.list(e)) {
+      if (!missing(part)) {
+        walk(part)
+      }
+    }
+  }
+  files <- list.files(
+    file.path(.src_root(), "tests", "testthat"),
+    pattern = "\\.[Rr]$",
+    full.names = TRUE
+  )
+  for (f in files) {
+    for (e in parse(f, keep.source = FALSE, encoding = "UTF-8")) {
+      walk(e)
+    }
+  }
+  expect_gt(length(asserted), 0L)
+  .expect_no_violations(
+    .violation("\"", setdiff(registered, asserted), "\""),
+    paste0(
+      "class(es) in plans/error-messages.md with no ",
+      "expect_error()/expect_warning()/expect_condition() `class =` ",
+      "in tests/testthat/"
     )
   )
 })

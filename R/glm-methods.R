@@ -889,13 +889,10 @@ plot.survey_glm_fit <- function(
     ci <- ci[keep, , drop = FALSE]
   }
 
+  # n_coef is at least 1: the survey_glm_fit validator refuses an empty
+  # coefficient vector, and the intercept is dropped only when another
+  # coefficient remains.
   n_coef <- length(coefs)
-  if (n_coef == 0L) {
-    cli::cli_abort(
-      c("x" = "No coefficients to plot after removing intercept."),
-      class = "surveycore_error_plot_no_coef"
-    )
-  }
 
   y_pos <- seq_len(n_coef)
   x_range <- range(c(ci[, 1L], ci[, 2L], coefs), na.rm = TRUE)

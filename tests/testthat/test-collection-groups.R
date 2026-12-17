@@ -20,7 +20,6 @@
 # (class= + snapshot).
 # G8 warning: expect_warning(class =) + snapshot.
 
-
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
 # Build an ungrouped survey_taylor from make_survey_data().
@@ -347,6 +346,16 @@ test_that("group = supplied emits G8 only for non-empty divergent members", {
   expect_length(warnings_raised, 1L)
   expect_true(grepl("wave2", warnings_raised[[1L]]))
   expect_identical(coll@groups, "strata")
+})
+
+test_that("group = supplied raises G8 for one divergent member", {
+  d1 <- .mk_design_grouped(groups = "psu", seed = 11L)
+  expect_warning(
+    coll <- as_survey_collection(wave1 = d1, group = strata),
+    regexp = "wave1",
+    class = "surveycore_warning_collection_group_overridden"
+  )
+  expect_identical(coll@surveys$wave1@groups, "strata")
 })
 
 test_that("snapshot: G8 override warning", {
