@@ -35,6 +35,13 @@ How the "after" numbers were measured:
 - Replicate `get_freqs()` at 1e5 rows is not stable on this machine. The
   scaling run gave 220 ms before and 388 ms after. Four reruns, alternating
   the two builds, gave 372 to 398 ms on both.
+- The "before" scaling run held the job lock for about 1 h 40 min. After 90
+  minutes another session's jobs removed the lock as stale and ran at the
+  same time: two package installs and three short scripts, from about 18:20
+  to 18:43 on 2026-12-16. They overlapped the last 2.5e5-row replicate cases
+  of the "before" run and all of the "after" scaling run. Those times may
+  be high. The real-data run, the `06-anova-replicate.R` runs and the
+  `get_freqs()` reruns ran with no other R job.
 
 ## Summary
 
@@ -58,8 +65,10 @@ or less gain.
 - Machine: Windows 11, 16 logical cores, 14.7 GB RAM, R 4.6.1, `survey` 4.5.
 - Code: `develop` at `65542f1b`, installed byte-compiled into a temporary
   library (`R CMD INSTALL`), so the timings match an installed package.
-- Every R job ran under `.claude/scripts/r-job-lock.sh`, so no other heavy
-  R job ran at the same time.
+- Every R job ran under `.claude/scripts/r-job-lock.sh`. Before #567, the
+  lock was removed as stale after 90 minutes, even while its holder still
+  ran. So the lock kept other R jobs out for the first 90 minutes of a run
+  only. "Results after the speed work" lists the one run that this affected.
 - Timings are `bench::mark()` medians, with at least 3 runs (20 at most).
   Memory is `bench::mark()`'s `mem_alloc`, the total allocated during one call.
 - Profiles are `Rprof()` at 2 ms. On this machine `Rprof()` sampled only 20%
