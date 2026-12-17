@@ -231,6 +231,16 @@ get_t_test <- function(
       TRUE
     )
     combos <- group_cells$combos
+    group_rows <- group_cells$rows
+    if (nrow(combos) == 0L) {
+      # No domain row has a full group combination. The loop below still
+      # runs once: one test on the domain rows whose group columns are all
+      # NA, reported with NA group values (the behaviour before #559).
+      combos <- combos[1L, , drop = FALSE]
+      rownames(combos) <- NULL
+      all_na <- Reduce(`&`, lapply(design@data[group_vars], is.na))
+      group_rows <- list(which(domain_mask_full & all_na))
+    }
   }
 
   # Capture the call for .meta
@@ -249,7 +259,7 @@ get_t_test <- function(
     } else {
       combo_row <- combos[i, , drop = FALSE]
       group_mask <- .cell_mask(
-        group_cells$rows[[i]],
+        group_rows[[i]],
         nrow(design@data)
       )
       group_vals <- as.character(unlist(combo_row))
