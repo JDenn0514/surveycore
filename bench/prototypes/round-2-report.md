@@ -1,7 +1,7 @@
 # Speed round 2: floors and prototypes
 
 Status: exploration only. No file in `R/` changed. The prototypes are in
-`bench/prototypes/11-*.R` to `28-*.R` and `round2-*.R`, with the C kernels in
+`bench/prototypes/11-*.R` to `36-*.R` and `round2-*.R`, with the C kernels in
 `round2_kernels.c`. The raw results are in `bench/results/round2-*.csv` and
 `round2-*profile*.txt`. Branch `chore/speed-round-2-prototypes`, cut from
 `develop` at `77e77ccf`.
@@ -20,8 +20,8 @@ Status: exploration only. No file in `R/` changed. The prototypes are in
 - Replicate-pattern compression is the largest replicate gain. Bootstrap and
   jackknife replicate weights are the base weight times one multiplier per
   PSU. Then a replicate total is a sum by pattern and a small product.
-  Replicate `survey_glm()` goes from 3,704 ms to 559 ms, `get_corr()` from
-  1,076 ms to 71 ms. The pattern must be stored on the design. It costs 69
+  Replicate `survey_glm()` goes from 3,261 ms to 248 ms (second pass),
+  `get_corr()` from 1,494 ms to 69 ms. The pattern must be stored on the design. It costs 69
   ms per design build (C check) or 167 ms (plain R check).
 - Stored strata and PSU codes save 8 to 14 ms per Taylor call. They cost
   9.3 ms and 12 MB per `as_survey()` build.
@@ -29,14 +29,27 @@ Status: exploration only. No file in `R/` changed. The prototypes are in
   0 to 2e-14 for the cell functions, 1.5e-13 for grouped replicate totals,
   up to 5.6e-12 for the GLM-based functions, and 2.2e-11 for the one-QR LRT
   deviance in `get_anova()`.
-- No function is within 2x of its floor. The cell functions are 2.3 to 6
-  times above the floor. `get_corr()` is 4.7 to 12 times above it, and
-  `survey_glm()`, `get_diffs()` and `get_anova()` are 9 to 13 times.
+- No function is within 2x of its floor. After the second pass the cell
+  functions are 2.3 to 6 times above the floor, `get_corr()` 4.6 to 5.6
+  times, `survey_glm()` 5.0 to 5.8, `get_diffs()` 5.8 to 7.6, and
+  `get_anova()` 7.9 to 12.
+- Second pass: `get_corr()` grouped goes from 449 to 79 ms (Taylor) and
+  from 5,710 to 98 ms (replicate pattern) through one engine for all pairs
+  and cells. `survey_glm()` goes to 175 ms Taylor and 248 ms replicate
+  (pattern): one QR for the gaussian fit, `cov.unscaled` from that QR, and
+  the fit on the formula columns. `get_anova()` goes to 658 to 843 ms Taylor
+  and 793 ms replicate. The PSU key and the SRS variance in C take
+  means_tay to 13.1 ms (2.9x its floor).
+- A first-pass error is corrected: the swap of an exported function
+  (`survey_glm()`, `get_corr()`) did not reach top-level calls. The glm
+  and corr numbers in this report are from runs after the fix.
 - The stop rule is met by condition 2 (3 ideas on each of the top 3
-  hotspots) for `get_means()`, `get_totals()`,
-  `get_ratios()`, `get_freqs()` and `get_quantiles()`. It is not met for
-  `get_corr()`, `survey_glm()`, `get_diffs()` and `get_anova()`: the
-  ideas not tried are listed under each function.
+  hotspots, today's code counted as one) for `get_means()`, `get_totals()`,
+  `get_ratios()`, `get_freqs()`, `get_quantiles()` and `survey_glm()`.
+  `get_diffs()` has the GLM's hotspots, so the same holds. Not met:
+  `get_corr()` (the group cells have 2 ideas) and `get_anova()` (the
+  reduced refits have 2 ideas, one of them bounded and not built). The
+  replicate finite check is within 2x of its floor.
 
 ## Method
 
@@ -99,7 +112,10 @@ The passes per function:
 - `get_corr()`, 3 variables: about 10 passes per pair, 3 pairs. Replicate,
   general weights: about 10 product columns x 80 replicates x 1e5 rows =
   8e7 multiply-adds, about 40 ms in C. With the pattern: one pass over the
-  replicate matrix (the finite check) plus n-length passes.
+  replicate matrix (the finite check) plus n-length passes. With 4 groups
+  (corr_rep_g4, added in the second pass): about 19 ms and 10 MB with the
+  pattern, about 55 ms general. Both are the ungrouped floor plus the 4 ms
+  that grouping adds to the Taylor floor.
 - `survey_glm()`, `y2 ~ y3 + g1 + g2` (p = 10): model frame and matrix, one
   QR (n p^2 = 1e7 flops, about 13 ms), score matrix, PSU totals of 10
   columns. Replicate, general weights: the normal equations of every
@@ -123,8 +139,8 @@ need the replicate pattern. Gap is best time over the floor.
 
 | case | today ms / MB | floor ms / MB | best ms / MB | route of the best | gap time / mem |
 |---|---|---|---|---|---|
-| means_tay | 60 / 44 | 4.5 / 4 | 16.6 / 23 | engine + C sums + stored codes | 3.7x / 5.8x |
-| means_tay_g24 | 359 / 433 | 8 / 5 | 30.7 / 40 | engine + C sums + stored codes | 3.8x / 8x |
+| means_tay | 60 / 44 | 4.5 / 4 | 13.1 / 16 | engine + C sums (PSU key and SRS variance in C) + stored codes | 2.9x / 4x |
+| means_tay_g24 | 359 / 433 | 8 / 5 | 25.7 / 32 | engine + C sums (PSU key and SRS variance in C) + stored codes | 3.2x / 6.4x |
 | means_rep | 110 / 78 | 12 / 3 | 27.7 / 25 | engine + pattern + C sums | 2.3x / 8x |
 | means_rep_g24 | 1102 / 396 | 13 / 3 | 47.2 / 40 | engine + pattern + C sums | 3.6x / 13x |
 | totals_tay | 43 / 44 | 4.5 / 4 | 18.8 / 23 | engine + C sums + stored codes | 4.2x / 5.7x |
@@ -134,29 +150,30 @@ need the replicate pattern. Gap is best time over the floor.
 | ratios_tay_g24 | 1474 / 1982 | 8.5 / 6 | 33.3 / 44 | engine + C sums + stored codes | 3.9x / 7.4x |
 | ratios_rep_g24 | 2606 / 989 | 14 / 3 | 50.2 / 51 | engine + pattern + C sums | 3.6x / 17x |
 | freqs_tay | 67 / 106 | 5.5 / 3 | 20.3 / 18 | engine + C sums + stored codes | 3.7x / 6.2x |
-| freqs_tay_g4 | 238 / 288 | 6 / 4 | 30.4 / 31 | engine + C sums + stored codes | 5.1x / 7.9x |
+| freqs_tay_g4 | 238 / 288 | 6 / 4 | 28.8 / 31 | engine + C sums (PSU key and SRS variance in C) + stored codes | 4.8x / 7.8x |
 | freqs_rep | 218 / 244 | 12 / 3 | 29.3 / 22 | engine + pattern + C sums | 2.4x / 7.4x |
 | freqs_rep_g4 | 391 / 359 | 13 / 3 | 41.9 / 31 | engine + pattern + C sums | 3.2x / 10x |
 | quantiles_tay | 215 / 286 | 10 / 4 | 33.1 / 32 | engine + C sums + stored codes | 3.3x / 8x |
 | quantiles_tay_g4 | 562 / 656 | 11 / 5 | 39.3 / 43 | engine + C sums + stored codes | 3.6x / 8.6x |
 | quantiles_rep | 392 / 406 | 17 / 4 | 56.2 / 45 | engine + pattern + C sums | 3.3x / 11x |
 | quantiles_rep_g4 | 935 / 662 | 18 / 5 | 108.6 / 64 | engine + pattern + C sums | 6.0x / 13x |
-| corr_tay | 150 / 266 | 11 / 8 | 71.6 / 96 | degf + PSU pair variance | 6.5x / 12x |
-| corr_tay_g4 | 449 / 637 | 15 / 10 | 177 / 172 | degf + PSU pair variance | 12x / 17x |
-| corr_rep | 1095 / 1980 | 15 / 8 | 70.9 / 112 | all patches + pattern | 4.7x / 14x |
-| diffs_tay | 350 / 494 | 25 / 24 | 233 / 229 | all patches | 9.3x / 9.5x |
-| diffs_rep | 2189 / 2009 | 45 / 30 | 415 / 426 | all patches + pattern | 9.2x / 14x |
-| glm_tay | 366 / 504 | 30 / 24 | 283 / 377 | all patches | 9.4x / 16x |
-| glm_rep | 3385 / 2528 | 50 / 30 | 559 / 712 | all patches + pattern | 11x / 24x |
-| anova_tay | 1483 / 1773 | 70 / 30 | 930 / 573 | all patches + one-QR LRT deviance | 13x / 19x |
-| anova_rep | 4058 / 4365 | 100 / 40 | 1268 / 999 | all patches + one-QR LRT deviance + pattern | 13x / 25x |
+| corr_tay | 150 / 266 | 11 / 8 | 62.1 / 100 | degf + PSU pair variance + group cells from vectors | 5.6x / 12x |
+| corr_tay_g4 | 449 / 637 | 15 / 10 | 78.8 / 156 | corr engine + C sums + stored codes | 5.3x / 16x |
+| corr_rep | 1095 / 1980 | 15 / 8 | 68.5 / 112 | all patches + pattern, per pair | 4.6x / 14x |
+| corr_rep_g4 | 5,710 / 7,943 (second-pass run) | 19 / 10 | 98.3 / 149 | corr engine + pattern + C sums | 5.2x / 15x |
+| diffs_tay | 350 / 494 | 25 / 24 | 189 / 178 | all patches + cov-qr + one-qr + degf-rank | 7.6x / 7.4x |
+| diffs_rep | 2189 / 2009 | 45 / 30 | 262 / 168 | all patches + second-pass ideas + pattern + C product sums | 5.8x / 5.6x |
+| glm_tay | 366 / 504 | 30 / 24 | 175 / 185 | all patches (fixed swap) + cov-qr + one-qr + degf-rank | 5.8x / 7.7x |
+| glm_rep | 3385 / 2528 | 50 / 30 | 248 / 168 | all patches + second-pass ideas + pattern + C product sums | 5.0x / 5.6x |
+| anova_tay | 1483 / 1773 | 70 / 30 | 658 to 843 / 394 | all patches + one-QR LRT deviance + cov-qr + one-qr + degf memo | 9.4x to 12x / 13x |
+| anova_rep | 4058 / 4365 | 100 / 40 | 793 / 372 | all patches + second-pass ideas + pattern + C product sums | 7.9x / 9.3x |
 
 Replicate routes without the pattern (general replicate weights, for
 example calibrated replicates), best measured:
 
 | case | today ms | general best ms / MB | route | floor ms |
 |---|---|---|---|---|
-| means_rep | 110 | 70.7 / 17 | engine + C totals | 12 |
+| means_rep | 110 | 61.1 / 17 | engine + C totals with the finite check inside | 12 |
 | means_rep_g24 | 1102 | 60.5 / 30 | engine + C totals | 13 |
 | totals_rep_g24 | 776 | 61.0 / 30 | engine + C totals | 13 |
 | ratios_rep_g24 | 2606 | 84.8 / 36 | engine + C totals | 14 |
@@ -164,10 +181,11 @@ example calibrated replicates), best measured:
 | freqs_rep_g4 | 391 | 47.1 / 23 | engine + C totals | 13 |
 | quantiles_rep | 392 | 150 / 26 | engine + C totals + C rank | 17 |
 | quantiles_rep_g4 | 935 | 177 / 46 | engine + C totals + C rank | 18 |
-| corr_rep | 1095 | 182 / 58 | all patches + C | 50 |
-| diffs_rep | 2189 | 575 / 372 | all patches + C | 200 |
-| glm_rep | 3385 | 1102 / 596 | all patches + C | 300 |
-| anova_rep | 4058 | 1324 / 935 | all patches + C + one-QR LRT deviance | 400 |
+| corr_rep | 1095 | 140 / 94 | all patches + all pairs in one C call | 50 |
+| corr_rep_g4 | 5,710 (second-pass run) | 220 / 100 | all patches + C + group cells from vectors | 55 |
+| diffs_rep | 2189 | 581 / 203 | all patches + C + second-pass ideas | 200 |
+| glm_rep | 3385 | 980 / 403 | all patches (fixed swap) + C + cov-qr + one-qr | 300 |
+| anova_rep | 4058 | 999 to 1,148 / 396 | all patches + C + one-QR LRT deviance + second-pass ideas | 400 |
 
 Plain-R best (no C, no stored codes), for the cell functions
 (`round2-means.csv`, `round2-freqs.csv`, `round2-totals-ratios.csv`,
@@ -205,39 +223,91 @@ One engine serves all three (`round2-means.R`, `round2-linear.R`,
 `round2-engine.R`). Today each cell runs its own pass over the rows and its
 own `.svy_onestage()` call, so the cost is n x cells.
 
-What is left in the best ungrouped Taylor route (`round2-means-steps.csv`,
-before C sums and stored codes): codes 11.5 ms, SRS variance 7.8 ms, PSU
-totals 6.4 ms, cell sums 3.6 ms, the PSU frame 2.0 ms, row subsets 1.9 ms,
-checks 1.5 ms, the one-stage variance 1.1 ms, the result tibble 0.6 ms.
+Step table of the best Taylor route (engine + C sums + stored codes),
+`34-cell-steps.R`, `round2-cell-steps.csv`. Each step is timed alone with
+its inputs made before the timing, 25 runs:
 
-Top 3 hotspots and the ideas tried on each:
+| step | means_tay ms | means_tay_g24 ms |
+|---|---:|---:|
+| checks and tidy-select | 1.2 | 1.5 |
+| `.apply_domain()` | 0.3 | 0.3 |
+| group ids and the level check | 0 | 9.9 |
+| strata and PSU codes (stored) | 0.0 | 0.0 |
+| PSU frame | 2.4 | 2.1 |
+| rows and subsets | 1.9 | 1.8 |
+| cell sums, C | 1.9 | 0.7 |
+| influence values | 0.9 | 0.8 |
+| PSU x cell totals, C (`group_sums` on a key made in R) | 1.1 | 1.6 |
+| one-stage variance | 1.3 | 3.5 |
+| SRS variance, C sums | 3.7 | 2.4 |
+| sum of the engine steps | 14.7 | 24.6 |
+| the engine alone, timed whole | 14.3 | 14.4 |
+| the whole call | 17.6 | 33.2 |
 
-1. Strata and PSU codes: vctrs codes (today), an integer fast path with
-   `tabulate()` (`18-codes.R`: 14.0 ms against 8.8 ms, slower: it reads every
-   value twice and allocates the span), codes stored on the design (saves 8
-   to 14 ms per call). Stopped because the stored codes take the cost to 0
-   per call; the build cost is the limit.
-2. PSU x cell totals: one `.svy_onestage()` per cell (today), one padded
-   `rowsum()` keyed by (cell, PSU) (plain R), one C pass on the dense key
-   (`22-psu-sums.R`: 2.1 ms against 41.7 ms with 24 cells). Stopped at the C
-   pass: it is one read of two n-length vectors.
-3. SRS variance and cell sums: per-cell sums (today), one `rowsum()` for all
-   cells, the C dense pass. Stopped for the same reason.
+The steps add up to the engine time. The 3.3 ms between the engine and the
+whole ungrouped call is the result tibble, the metadata and the call
+overhead. Grouped, the group ids (9.9 ms, vctrs ids of 2 columns plus the
+level check) are the largest step. Stored codes do not cover them, because
+the group columns change from call to call.
+
+The 3 hotspots and the ideas on each (today's code counts as one):
+
+1. Strata and PSU codes: vctrs codes (today); an integer fast path with
+   `tabulate()` (`18-codes.R`: 14.0 against 8.8 ms, slower); codes stored on
+   the design. At the floor: the stored codes cost 0.001 ms per call. The
+   cost moves to the build (+9.3 ms, 12 MB).
+2. PSU x cell totals: one `.svy_onestage()` per cell (today); one padded
+   `rowsum()` (plain R); the C dense pass on a key made in R (1.1 ms); third
+   idea, the key made inside the C loop (`psu_cell_sums`): 0.29 ms ungrouped,
+   0.33 ms with 24 cells, identical results. At the floor: 0.29 ms is two
+   reads of n-length vectors (0.16 ms each).
+3. SRS variance: per-cell sums (today); one `rowsum()`; the C dense sums of
+   the squares (3.7 ms, it makes 3 n-length temporaries); third idea, two C
+   passes with no temporaries (`srs_var_cells`): 1.05 ms ungrouped, 0.52 ms
+   with 24 cells, max relative difference 0. Within 2x of its floor (about
+   0.5 ms, two reads of y, w and the cell id).
+
+With both third ideas (`round2-cell-steps.csv`, package time from the same
+run): means_tay 26.1 -> 13.1 ms / 15.9 MB, means_tay_g24 446 -> 25.7 ms / 31.8
+MB, freqs_tay_g4 233 -> 28.8 ms / 31.2 MB. The steps left above 1 ms in
+means_tay are the PSU frame (2.4), rows and subsets (1.9), the cell sums
+(1.9) and the result build (3.3); each is 1 to 3 passes.
 
 Replicate hotspots: the replicate totals (per-cell `crossprod()` today;
 `as.matrix()` plus `rowsum()`; the row-subset `unlist()`; one sparse
 `Matrix::crossprod()`; one dense indicator `crossprod()`; the C pass over the
 columns in place; the replicate pattern), the copy of the replicate columns
 (`as.matrix()`, `unlist()` of the rows, the C pass in place), and the finite
-check of the replicate weights (R today, a C pre-check that calls the R
-check only when a value is not finite). The finite check had 2 ideas; a third
-(the check inside the C totals pass) was not tried. It is now one pass over
-the replicate matrix per call, and that pass is the floor.
+check of the replicate weights (below).
+
+The finite check of the replicate weights (`33-finite-check.R`,
+`round2-finite-check.csv`). Its floor is one read of the 1e5 x 80 matrix,
+6.4 ms. Each idea raises `surveycore_error_repweights_nonfinite` on a design
+with one `NA` replicate weight.
+
+| idea | code | check alone ms | means_rep ms | means_rep_g24 ms |
+|---|---|---:|---:|---:|
+| `sum()` of each column, then a full scan on a failure (today) | R | 26.4 | 87.4 | 71.7 |
+| `min()` and `max()` of each column | R | 33.7 | 85.2 | 72.8 |
+| one C pass, the package check on a failure (`all_finite_cols`) | C | 11.3 | 69.1 | 62.3 |
+| the check inside the C totals pass (`rep_cell_sums_chk`) | C | +3.6 on the totals pass (41.7 -> 45.4) | 61.1 | 67.8 |
+
+The means columns use the engine with the general C totals. Package times
+in the same run: 82 to 110 ms (means_rep), 1,210 to 1,241 ms
+(means_rep_g24). The plain-R idea is slower than today: `min()` and `max()`
+read each column twice. The C pass is 1.8x its floor. The fused check costs
+3.6 ms, because the totals pass reads every value anyway. The fused check
+moves the error: it runs after the argument checks, so a call with bad
+replicate weights and a second bad argument raises the other error first.
+The g24 medians differ by 5 ms between the C ideas, inside the run-to-run
+spread.
 
 Ratios keep their order of errors: the zero-denominator abort comes after
 the variance step, so a lonely-PSU abort still fires first.
 
-Stop rule: condition 2, except the replicate finite check (2 ideas).
+Stop rule: condition 2, with today's code as one idea. Codes and the PSU x
+cell totals are at their floor, the SRS variance and the finite check are
+within 2x of theirs.
 
 ### get_freqs()
 
@@ -273,6 +343,27 @@ Hotspots and ideas:
    (4 groups).
 3. The replicate totals: as for means.
 
+Step shares of the best replicate route on quantiles_rep_g4 (engine +
+pattern + C sums + pattern rank, `34-cell-steps.R`, Rprof by.self over 30
+calls, `round2-cell-steps-quantiles_rep_g4.txt`). The median was 132.5 ms in
+this run (108.6 ms in the first pass). The ms column is the share times that
+median:
+
+| step | share | ms |
+|---|---:|---:|
+| per-cell replicate rank (`pr_cell_ranks()`), total time | 56% | 74 |
+| inside it: the Gram `crossprod()` (self time) | 28% | 37 |
+| inside it: `backsolve()` (total time) | 9% | 12 |
+| `pr_pattern_cell_sums()` (self time) | 8% | 11 |
+| C calls (`.Call`, self time) | 10% | 13 |
+| `rowsum()` and `as.matrix()` (total time) | 14% | 19 |
+| `order()` and `pr_wtd_qs_sorted()` (total time) | 6% | 8 |
+
+The rank is the step left. Its 3 ideas (one `rowsum(W * W)`, the C long
+double pass, the pattern) are in the list above, and the pattern one is in
+this route. The Gram product is R x R per cell from 20 spread rows; no
+fourth idea was tried.
+
 Stop rule: condition 2.
 
 ### get_corr()
@@ -285,10 +376,70 @@ Patches in `round2-patches.R` (`16-corr-glm-anova.R`):
 - `.vcov_pair_replicate()` with one product for all replicates: 1,076 to
   427 ms; with the C kernel 182 ms; with the pattern 71 ms.
 
-Not met. The Taylor case is 6.5 times above its floor and was not
-profiled again after the patches. Not tried: the pairs of one call share
-`cx` and `cy`, so all pairs could come from one keyed sum of the product
-columns, and the grouped case still loops over cells.
+Profile after these patches (`29-profile-pass2.R`,
+`round2-pass2-profile-corr_*.txt`):
+
+- corr_tay: the pair variance `.vcov_pair_taylor()` 74% (`rowsum()` 26%,
+  the PSU sum matrix 22%, `.svy_onestage()` 12%), `.build_cluster_matrices()`
+  10%, `.degf()` 8%.
+- corr_tay_g4: the pair variance 63%, `.build_group_cells()` 20%
+  (`[.data.frame` and `anyDuplicated()`), the PSU frame 16% (built again for
+  each pair and cell).
+- corr_rep with C: the per-pair C product 83%.
+- corr_rep with the pattern: `.vcov_pair_replicate()` 70% (`rowsum()` 30%),
+  the finite check 20%.
+
+Second-pass ideas (`30-corr-engine.R`, `round2-corr.R`,
+`round2-corr-engine.csv`). Each step adds to the one before; package times
+from the same run. Max relative difference 1.8e-14 or less.
+
+| step | corr_tay ms / MB | corr_tay_g4 ms / MB |
+|---|---|---|
+| package | 141 / 266 | 436 / 637 |
+| previous best (degf + PSU pair variance) | 65.3 / 96 | 149 / 172 |
+| + group cells from vectors, no data-frame row subset | 62.1 / 100 | 129 / 169 |
+| + engine: all pairs and cells from keyed sums, one `.svy_onestage()`, plain R | 122 / 179 | 188 / 196 |
+| + the engine's sums in C | 82.4 / 146 | 90.2 / 164 |
+| + stored codes (cluster matrices and degf) | 72.9 / 139 | 78.8 / 156 |
+
+| step | corr_rep ms / MB | corr_rep_g4 ms / MB |
+|---|---|---|
+| package | 1,494 / 1,980 | 5,710 / 7,943 |
+| general: previous best (C product per pair) | 163 / 58 | 237 / 103 |
+| general: + all pairs from one C call (ungrouped only) and the group cells | 140 / 94 | 220 / 100 |
+| general: + `.degf()` rank without the matrix copy | 144 / 94 | 222 / 100 |
+| pattern: previous best (per pair) | 68.5 / 112 | 156 / 215 |
+| pattern: + engine, plain R | 102 / 155 | 146 / 173 |
+| pattern: + `.degf()` rank | 103 / 155 | 142 / 173 |
+| pattern: + the engine's sums in C | 83.1 / 134 | 98.3 / 149 |
+
+The engine wins on grouped calls and loses on ungrouped ones. Ungrouped,
+the per-pair route on PSU totals is already a few passes per pair. The
+engine adds n x 3 influence matrices per pair. Its profile
+(`round2-pass2-best-profile-corr_tay.txt`, engine + C, 77 ms): `cbind()`
+23%, the engine's own arithmetic on n-length vectors 23%, the C sums 14%, the
+PSU x cell totals 14%, `.build_cluster_matrices()` 8%. In plain R the
+engine is slower in every case but the grouped pattern case.
+
+The best route per case: corr_tay 62 ms (per pair, plain R); corr_tay_g4 79
+ms (engine + C + stored codes), 129 ms in plain R; corr_rep 68.5 ms (pattern,
+per pair), 140 ms general (C); corr_rep_g4 98 ms (pattern + engine + C), 220
+ms general.
+
+Ideas per hotspot (today's code counts as one):
+
+1. Taylor pair variance: per pair on the rows (today); per pair on PSU
+   totals (first pass); the engine in plain R; the engine with C sums.
+2. Group cells: `[.data.frame` and `anyDuplicated()` (today); vectors with
+   no row subset (-20 ms on g4). 2 ideas.
+3. PSU frame and codes: built per pair and cell (today); built once in the
+   engine; stored on the design (-10 ms).
+4. Replicate products: per pair (today); one product for all replicates,
+   C, pattern (first pass); all pairs in one C call; the engine by pattern.
+
+Stop rule: condition 1 is not met (corr_tay is 5.6x its floor, corr_tay_g4
+5.3x, corr_rep 4.6x). Condition 2 is met for the pair variance, the PSU
+frame and the replicate products, not for the group cells (2 ideas).
 
 ### survey_glm() and get_diffs()
 
@@ -299,15 +450,109 @@ fits from the normal equations of one product of the column products (a
 `chol()`); the C product; the pattern. Replicate GLM: 3,704 to 1,273 ms
 (plain R), 1,102 ms (C), 559 ms (pattern).
 
-What is left (`round2-patched-profile-glm_*.txt`): in the Taylor GLM,
-`glm.fit()` 38%, `summary.glm()` and `residuals.glm()` 21%, `[.data.frame`
-19%, `model.frame()` 10%. In the replicate GLM with C, the replicate products
-65%.
+Correction to the first pass. `patch_ns()` swapped functions in the
+namespace only. A top-level call `survey_glm(...)` or `get_corr(...)`
+finds the exported copy in the attached package, so the `survey_glm()`
+swap (the fit on the formula columns) did not reach the glm_tay and glm_rep
+cases. It did reach `get_diffs()` and `get_anova()`, which call
+`survey_glm()` from inside the package. The first-pass glm rows (283 ms
+Taylor, 559 and 1,102 ms replicate) and the `[.data.frame` 19% in their
+profile are from that state. `patch_ns()` now swaps both copies, and every
+glm and corr number below is from a run after the fix.
 
-Not met. Not tried: one QR in place of `glm.fit()` for the gaussian family
-(it must still return a complete `glm` object); the dispersion from the fit's
-own residuals in place of `summary.glm()`; a second idea for the data-frame
-subset.
+Step table of one Taylor call with the first-pass helper patches
+(`31-glm-steps.R`, `round2-glm-steps.csv`, each step timed alone):
+
+| step | ms | MB |
+|---|---:|---:|
+| the whole call, package `survey_glm()` body | 449 | 378 |
+| `design@data[domain, ]`, all 89 columns (today) | 58.0 | 136 |
+| the formula columns only (`pr_fit_data()`) | 0.32 | 0.06 |
+| `.glm_check_predictor_levels()` (its own model frame) | 19.1 | 17.8 |
+| `stats::glm()`, of which: | 137 | 124 |
+| - `model.frame()` | 15.0 | 16.3 |
+| - `model.matrix()` | 4.5 | 9.2 |
+| - `glm.fit()` (2 iterations for the gaussian family) | 110 | 93 |
+| one weighted QR, `.lm.fit()` | 32.9 | 18.3 |
+| `summary(fit)$cov.unscaled` | 20.0 | 17.2 |
+| `chol2inv()` of the fit's QR | 0.03 | 0.002 |
+| `.glm_score()` | 13.3 | 29.0 |
+| `.taylor_var_score_matrix()` on PSU totals | 30.2 | 30.9 |
+| `.glm_degrees_of_freedom()` | 4.0 | 4.4 |
+
+The `[.data.frame` share is the row subset of the whole data frame. The
+formula columns only take it from 58 ms to 0.32 ms: one read of 4 columns of
+the domain rows, so at the floor. A third idea is not needed.
+
+Second-pass ideas (`round2-glm2.R`, `32-glm-pass2.R`,
+`round2-glm-pass2.csv` for diffs and anova, `round2-glm-pass2-glm_tay-glm_rep.csv`
+for glm). Each step adds to the one before; package times from the same run.
+All ideas here are plain R; the general replicate rows use the C product of
+the first pass.
+
+- `+cov-qr`: `cov.unscaled` from `chol2inv()` of the fit's own QR, in
+  `.glm_vcov_dispatch()` and `.reg_term_test()`. It is the dispersion idea:
+  it skips `summary.glm()` and its deviance residuals (`ifelse()` in
+  `residuals.glm()`).
+- `+one-qr`: for the gaussian identity family, `glm()` runs with
+  `maxit = 1`. One IRLS step of `glm.fit()` is one weighted QR and gives
+  the solution. The prototype mutes only the "algorithm did not converge"
+  warning of that call and sets `iter` and `converged` as a 2-iteration fit
+  would. It returns the complete `glm` object.
+- `+degf-rank`: the replicate `.degf()` rank without the matrix copy (the
+  C or pattern rank), and a memo of `.degf()` for the length of one
+  `get_anova()` call.
+
+| step | glm_tay | glm_rep | diffs2_tay | diffs6_tay | diffs2_rep | diffs6_rep |
+|---|---:|---:|---:|---:|---:|---:|
+| package | 348 | 3,261 | 362 | 390 | 1,410 | 2,347 |
+| previous best (fit columns, degf, score on PSU totals, normal equations, C product) | 234 | 1,045 | 230 | 266 | 415 | 715 |
+| + cov-qr | 210 | 1,053 | 205 | 258 | 389 | 701 |
+| + one-qr | 184 | 980 | 195 | 210 | 359 | 589 |
+| + degf-rank | 175 | 986 | 155 | 189 | 347 | 581 |
+| pattern, all ideas, plain-R sums | | 375 | | | 272 | 346 |
+| pattern, all ideas, C product sums | | 248 | | | 228 | 262 |
+
+Max relative difference: 0 for Taylor, 4.5e-14 general replicate, 4.0e-13
+pattern. MB: glm_tay 185, glm_rep 403 general and 168 pattern, diffs6_tay
+178, diffs6_rep 203 general and 168 pattern.
+
+The glm_tay +one-qr step in the first (unfixed) run of `32-glm-pass2.R`
+showed no gain, because the swap did not reach the case.
+
+What is left in the best Taylor route (`35-best-profile.R`,
+`round2-pass2-best-profile-glm_tay.txt`, 189 ms median in that run):
+`stats::glm()` 37% (`glm.fit()` 26%, `model.frame()` 17% with `na.omit` 12%),
+the variance step 29% (`.taylor_var_score_matrix()` 24%, of which the PSU
+frame 9%), the `survey_glm_fit` constructor and its validator 19%, the
+predictor-level check 8% (its own model frame), `model.matrix()` 8%. In the
+pattern route (238 ms): the replicate vcov 29%, `as.numeric()` 23%, the C
+sums 18%, `glm.fit()` 20%.
+
+`get_diffs()` (`29-profile-pass2.R`, `round2-pass2-profile-diffs*.txt`): its
+hotspots are the GLM's. `survey_glm()` is 87% of diffs2_tay (`summary.glm()`
+29%, `residuals.glm()` 27%, `glm.fit()` 22%, `model.frame()` 15%), 84% of
+diffs6_tay and 88% of diffs6_rep with C (replicate vcov 48%, `.degf()` 13%).
+The output build and the marginaleffects path are 12 to 16%. So the GLM
+ideas are the diffs ideas, and no diffs-only idea was tried.
+
+Ideas per GLM hotspot (today's code counts as one):
+
+1. The fit: `glm.fit()` with 2 iterations (today); one QR in `glm.fit()`
+   (`maxit = 1`); `.lm.fit()` alone (32.9 ms, used for the LRT deviance, not
+   for the fit, because it returns no `glm` object). The QR floor is about 13
+   ms.
+2. The variance: `summary.glm()` (today); `chol2inv()` of the QR (at the
+   floor, 0.03 ms); the score matrix on PSU totals (first pass). The PSU frame
+   inside it would go with stored codes.
+3. The data: the whole-frame row subset (today); the formula columns only (at
+   the floor). The model frame (15 to 32 ms, built twice: once in the
+   predictor check and once in `glm()`) was not tried.
+
+Stop rule: condition 1 is not met (glm_tay is 5.8x its floor, glm_rep 5.0x
+with the pattern, diffs6_tay 7.6x, diffs6_rep 5.8x). Condition 2 is met for
+the fit, the variance and the data subset, for both `survey_glm()` and
+`get_diffs()`.
 
 ### get_anova()
 
@@ -330,13 +575,83 @@ chi-square is a difference of two deviances, so rounding in each deviance
 grows in the difference. The Wald test does not refit deviances and does not
 change.
 
-What is left (`round2-patched-profile-anova_*.txt`): the reduced-model refits
-through the whole `survey_glm()` (35% Taylor, 52% replicate), and
-`.reg_term_test()` (65% Taylor, 48% replicate).
+After the first-pass patches (`29-profile-pass2.R`): anova_tay
+`.reg_term_test()` 58%, the refits 42%; anova_rep with C, the refits 62%,
+`.reg_term_test()` 38%, `.degf()` 16%.
 
-Not met. Not tried: reduced models from the full model matrix by dropping
-columns, with no new model frame; reduced fits without their replicate
-variance where the test does not read it.
+`.reg_term_test()` step by step (`36-reg-term-steps.R`,
+`round2-reg-term-steps.csv`): one LRT call, Taylor, testing `g2`, each step
+timed alone.
+
+| step | ms | MB |
+|---|---:|---:|
+| the whole call, package | 250 | 210 |
+| the two deviance refits, `glm.fit()` (today) | 153 | 170 |
+| the two deviance refits, one weighted QR each | 40.1 | 27.5 |
+| `summary(fit)$cov.unscaled` | 13.8 | 15.7 |
+| `chol2inv()` of the fit's QR | 0.02 | 0.002 |
+| `model.response()` and `model.matrix()`, both fits | 3.1 | 16.8 |
+| `.lrt_weight_divisor()` | 1.1 | 1.9 |
+| eigenvalues and saddlepoint p-value | 0.4 | 0.04 |
+| `rownames(model.frame())`, both fits | 0.04 | 0 |
+| the whole call with the one-QR deviance and `chol2inv()` | 61.4 | 61.6 |
+
+The p-value of the best route matches the package (relative difference 0
+on this term). The top 3 hotspots inside `.reg_term_test()` are the deviance
+refits (61%), `summary.glm()` (6%) and the model matrices (1%). Ideas:
+
+1. Deviance refits: `glm.fit()` (today); a memo that refits each deviance
+   once per `get_anova()` call (first pass); one weighted QR (153 -> 40 ms).
+   The floor is two QRs, about 26 ms, so 40 ms is 1.5x.
+2. `cov.unscaled`: `summary.glm()` (today); `chol2inv()` of the QR (0.02
+   ms, at the floor).
+3. The model matrices: 3.1 ms. The row names: 0.04 ms. Neither is worth an
+   idea. The `+row-ids` step (`pr_row_ids()`, the row ids without
+   `rownames()`) measured 843 -> 658 ms on anova_tay and 1,148 -> 999 ms on
+   anova_rep. Its step costs 0.04 ms, so that change is run-to-run spread,
+   not the idea.
+
+The reduced refits:
+
+- Reduced fits without the variance where the test does not read it: the
+  package does this already. `.anova_sequential()` refits the last reduced
+  model with `variance = FALSE`. Every other reduced model becomes the next
+  full model, and the next test reads its `@vcov`.
+- Reduced models from the full model matrix by dropping columns. One refit
+  through `survey_glm()` costs 141 ms with the variance and 106 ms without it
+  (best route). The floor of a column-drop fit is one QR on `X[, keep]`:
+  11.7 ms. So the idea saves at most about 94 ms per refit, about 280 ms of
+  the 658 ms anova_tay best. It was not built as a prototype. The next test
+  reads the reduced model's `@fit_` as a `glm` object (its model frame, QR
+  and weights), so the column-drop fit must build a complete `glm` and
+  `survey_glm_fit` without a model frame. It is also valid only when the
+  dropped term removes no `NA` rows of its own: otherwise the reduced fit
+  covers more rows, and the package aborts with
+  `surveycore_error_n_mismatch`.
+
+Second-pass results (`32-glm-pass2.R`, package times from the same run):
+
+| step | anova_tay ms / MB | anova_rep ms / MB |
+|---|---|---|
+| package | 1,602 / 1,780 | 4,551 / 4,368 |
+| previous best (all patches + C + one-QR deviance) | 1,179 / 573 | 1,688 / 935 |
+| + cov-qr | 1,147 / 493 | 1,673 / 855 |
+| + one-qr fits | 910 / 405 | 1,390 / 767 |
+| + degf-rank and degf memo | 843 / 397 | 1,148 / 398 |
+| + row ids (run-to-run spread, above) | 658 / 394 | 999 / 396 |
+| pattern, all ideas, plain-R sums | | 890 / 475 |
+| pattern, all ideas, C product sums | | 793 / 372 |
+
+Max relative difference 2.2e-11 in every row (the one-QR LRT deviance). The
+fair best for anova_tay is 658 to 843 ms; the spread of one run is that
+wide.
+
+Stop rule: condition 1 is not met (anova_tay is 9.4x to 12x its floor,
+anova_rep 7.9x with the pattern).
+Condition 2 is met for the deviance refits and `cov.unscaled`. The third
+hotspot inside `.reg_term_test()` is too small for an idea. The refits
+outside it have 2 ideas: the variance skip (in the package) and the column
+drop (bounded, not built).
 
 ## Ideas ranked by measured gain
 
@@ -356,13 +671,26 @@ over the row before.
 | 8 | Codes stored on the design | means_tay 28.7 -> 16.6 ms; freqs_tay 31.7 -> 20.3 ms (each about -11 ms per Taylor call) | `core-classes.R`, `core-constructors.R`, `update-design.R`, `analysis-helpers.R` (`.cell_context()`) | no |
 | 9 | Per-cell replicate rank without the row copy | quantiles_rep_g4 220 -> 177 ms (C totals in both) | `analysis-helpers.R` (`.repweights_rank()`), `analysis-quantiles-helpers.R` | yes |
 | 10 | Gaussian LRT deviance from one QR | anova_tay 1,110 -> 930 ms; anova_rep 1,502 -> 1,324 ms | `glm-anova.R` | no |
-| 11 | Integer codes by `tabulate()` | negative: 14.0 ms against 8.8 ms | none: do not use | no |
+| 11 | One QR for the gaussian GLM fit (`glm()` with `maxit = 1`, complete `glm` object) | anova_tay 1,147 -> 910 ms; diffs6_rep 701 -> 589 ms; glm_tay 210 -> 184 ms | `glm.R` | no |
+| 12 | `get_corr()` engine for all pairs and cells, with C sums | corr_rep_g4 (pattern) 142 -> 98 ms; corr_tay_g4 129 -> 90 ms; slower ungrouped (62 -> 82 ms) and in plain R | `analysis-corr.R`, `variance-taylor.R`, `variance-replicate.R` | no |
+| 13 | Replicate `.degf()` rank without the copy, plus a memo inside one `get_anova()` call | anova_rep 1,390 -> 1,148 ms; diffs2_tay 195 -> 155 ms (within run spread); glm_rep no change | `analysis-helpers.R`, `glm-anova.R` | no |
+| 14 | `cov.unscaled` from `chol2inv()` of the fit's QR | the step: 13.8 -> 0.02 ms per call; glm_tay 234 -> 210 ms; diffs2_tay 230 -> 205 ms | `glm.R`, `glm-anova.R` | no |
+| 15 | Group cells from vectors, no data-frame row subset | corr_tay_g4 149 -> 129 ms | `analysis-corr.R` | no |
+| 16 | The finite check inside the C totals pass | means_rep 69.1 -> 61.1 ms (against the C pre-check); the check costs 3.6 ms; it moves the error after the argument checks | with idea 3 | yes |
+| 17 | PSU key and SRS variance in C | PSU x cell totals 1.08 -> 0.29 ms; SRS variance 3.75 -> 1.05 ms; means_tay best 13.1 ms | with idea 3 | yes |
+| 18 | Reduced LRT fits by dropping columns of the full model matrix | not built; bounded at about -94 ms per refit (106 ms against an 11.7 ms QR floor) | `glm-anova.R` | no |
+| 19 | Integer codes by `tabulate()` | negative: 14.0 ms against 8.8 ms | none: do not use | no |
+| 20 | `min()` and `max()` finite check, plain R | negative: 33.7 ms against 26.4 ms | none: do not use | no |
+
+Rows 1 to 10 are first-pass numbers. Their glm_tay and glm_rep numbers are
+from before the swap fix (see `survey_glm()` above), so they leave out the
+fit on the formula columns. Rows 11 to 20 are from the second pass.
 
 ## Costs to weigh
 
 ### C code
 
-- The kernels are 185 lines of C in `round2_kernels.c`, called with
+- The kernels are 317 lines of C in `round2_kernels.c`, called with
   `.Call()`. The DLL builds in about 7 s with Rtools 4.5.
 - Shipping C adds a `src/` directory, `useDynLib` in `NAMESPACE`, and a
   compiler to every source install. CRAN builds Windows and macOS binaries,
@@ -425,6 +753,12 @@ with the fallback turned into an error, and none falls back.
   and with C sums; build cost.
 - `26-taylor-best.R`: C sums and stored codes for every Taylor case.
 - `28-anova-lm.R`: the gaussian LRT deviance from one QR.
+- Second pass: `29-profile-pass2.R` (profiles after the first-pass
+  patches), `30-corr-engine.R`, `31-glm-steps.R`, `32-glm-pass2.R`
+  (`ROUND2_CASES=glm_tay,glm_rep` reruns the glm cases), `33-finite-check.R`,
+  `34-cell-steps.R`, `35-best-profile.R`, `36-reg-term-steps.R`. Prototype
+  code: `round2-corr.R`, `round2-glm2.R`. `ROUND2_ROWS=20000 ROUND2_ITER=2`
+  makes a dry run that writes no result file.
 - `round2-setup.R`, `round2-engine.R`, `round2-means.R`, `round2-freqs.R`,
   `round2-linear.R`, `round2-quantiles.R`, `round2-patches.R`,
   `round2-pattern.R`: the prototype code. `round2-quick.R`: the

@@ -1,0 +1,15 @@
+"label","median_ms","mem_mb","case","idea","max_rel_diff"
+"rtt_package",249.951300000006,209.630554199219,"reg_term_test_tay_steps","rtt_package",NA
+"rownames_model_frame_x2",0.0397000000020853,0,"reg_term_test_tay_steps","rownames_model_frame_x2",NA
+"row_ids_x2",0.027200000005223,0,"reg_term_test_tay_steps","row_ids_x2",NA
+"response_and_matrix_x2",3.13609999999898,16.786994934082,"reg_term_test_tay_steps","response_and_matrix_x2",NA
+"deviance_glm_fit_x2",153.436400000004,170.150390625,"reg_term_test_tay_steps","deviance_glm_fit_x2",NA
+"deviance_one_qr_x2",40.0888000000066,27.4664840698242,"reg_term_test_tay_steps","deviance_one_qr_x2",NA
+"summary_cov_unscaled",13.8160000000056,15.6453475952148,"reg_term_test_tay_steps","summary_cov_unscaled",NA
+"chol2inv_cov_unscaled",0.0175000000055547,0.001617431640625,"reg_term_test_tay_steps","chol2inv_cov_unscaled",NA
+"eigen_and_saddlepoint",0.406800000007479,0.0357894897460938,"reg_term_test_tay_steps","eigen_and_saddlepoint",NA
+"lrt_weight_divisor",1.09570000000758,1.90826416015625,"reg_term_test_tay_steps","lrt_weight_divisor",NA
+"rtt_best",61.3755000000111,61.6023406982422,"reg_term_test_tay_steps","rtt_best",NA
+"refit_with_variance",140.555800000001,140.278633117676,"reg_term_test_tay_steps","refit_with_variance",NA
+"refit_without_variance",106.072300000001,99.0114364624023,"reg_term_test_tay_steps","refit_without_variance",NA
+"drop_columns_fit_floor",11.7200000000111,9.91844177246094,"reg_term_test_tay_steps","drop_columns_fit_floor",NA

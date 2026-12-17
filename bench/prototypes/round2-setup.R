@@ -53,7 +53,10 @@ rel_diff <- function(a, b) {
 }
 
 # One bench::mark() call per expression, 25 runs each, no GC filtering.
-mark25 <- function(..., n_iter = 25L, env = parent.frame()) {
+# ROUND2_ITER (a quick dry run) sets fewer runs; save_results() then writes
+# nothing.
+mark25 <- function(..., n_iter = as.integer(Sys.getenv("ROUND2_ITER", "25")),
+  env = parent.frame()) {
   gc(verbose = FALSE)
   b <- bench::mark(
     ...,
@@ -73,6 +76,7 @@ mark25 <- function(..., n_iter = 25L, env = parent.frame()) {
 
 # Write a results CSV under bench/results/ (overwrites) and print it.
 save_results <- function(res, file) {
+  if (nzchar(Sys.getenv("ROUND2_ITER"))) return(invisible(NULL))
   path <- file.path("bench/results", file)
   dir.create("bench/results", showWarnings = FALSE)
   utils::write.csv(res, path, row.names = FALSE)
@@ -115,11 +119,24 @@ if (file.exists(kernel_dll)) {
 patch_ns <- function(fns) {
   old <- lapply(names(fns), function(nm) get(nm, envir = sc_ns))
   names(old) <- names(fns)
+  # An exported function is also swapped in the attached package
+  # environment: a top-level call such as get_corr(...) finds it there, not
+  # in the namespace. (Before the second pass this was missing, so the
+  # survey_glm() and get_corr() swaps reached only calls from inside the
+  # package.)
+  pkg_env <- if ("package:surveycore" %in% search()) {
+    as.environment("package:surveycore")
+  }
   set <- function(lst) {
     for (nm in names(lst)) {
       unlockBinding(nm, sc_ns)
       assign(nm, lst[[nm]], envir = sc_ns)
       lockBinding(nm, sc_ns)
+      if (!is.null(pkg_env) && exists(nm, envir = pkg_env, inherits = FALSE)) {
+        unlockBinding(nm, pkg_env)
+        assign(nm, lst[[nm]], envir = pkg_env)
+        lockBinding(nm, pkg_env)
+      }
     }
   }
   for (nm in names(fns)) {

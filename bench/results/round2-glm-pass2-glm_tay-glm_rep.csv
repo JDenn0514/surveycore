@@ -1,0 +1,13 @@
+"label","median_ms","mem_mb","case","idea","max_rel_diff"
+"package",348.249200000005,506.614280700684,"glm_tay","package",0
+"package",3260.5673,2529.4302444458,"glm_rep","package",0
+"prototype",234.098899999999,242.856811523438,"glm_tay","general:prev-best",0
+"prototype",1044.70980000001,460.724555969238,"glm_rep","general:prev-best",4.49223991338954e-14
+"prototype",209.488900000004,224.912879943848,"glm_tay","general:+cov-qr",0
+"prototype",1053.28220000001,443.68692779541,"glm_rep","general:+cov-qr",4.49223991338954e-14
+"prototype",183.911899999998,185.908683776855,"glm_tay","general:+one-qr",0
+"prototype",979.935200000007,403.24861907959,"glm_rep","general:+one-qr",4.49223991338954e-14
+"prototype",174.786399999995,184.502212524414,"glm_tay","general:+degf-rank",0
+"prototype",985.652799999997,284.960441589355,"glm_rep","general:+degf-rank",4.49223991338954e-14
+"prototype",375.205999999999,412.320922851562,"glm_rep","pattern:all",9.24889505260484e-15
+"prototype",248.1905,168.285652160645,"glm_rep","pattern:all+c-prod-sums",9.24889505260484e-15

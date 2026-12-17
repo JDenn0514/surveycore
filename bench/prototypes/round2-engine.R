@@ -77,6 +77,12 @@ pr_psu_frame <- function(mats) {
 # rows: the selected rows; cell: their cell id 1..K.
 pr_psu_cell_totals <- function(vals, rows, cell, pf, K) {
   P <- pf$P
+  # Option round2.psu_method = "c2": the key is formed inside the C loop.
+  if (identical(getOption("round2.psu_method"), "c2")) {
+    return(.Call("psu_cell_sums", as.double(vals), as.integer(rows),
+      as.integer(cell), as.integer(pf$psu), as.integer(P), as.integer(K),
+      PACKAGE = "round2_kernels"))
+  }
   key <- (cell - 1L) * P + pf$psu[rows]
   # Option round2.psu_method = "c": the dense key needs no hash; one C pass
   # (group_sums) adds each row into its slot, in row order as rowsum() does.
@@ -112,7 +118,7 @@ pr_taylor_v <- function(Z, pf, lonely.psu) {
 # Option round2.psu_method = "c": the C group_sums() pass, no hash.
 # Otherwise rowsum() and a fill, as before.
 pr_dense_sums <- function(x, g, G) {
-  if (identical(getOption("round2.psu_method"), "c")) {
+  if (getOption("round2.psu_method", "") %in% c("c", "c2")) {
     x <- if (is.matrix(x)) x else matrix(x, ncol = 1L)
     storage.mode(x) <- "double"
     return(.Call("group_sums", x, as.integer(g), as.integer(G),
@@ -125,6 +131,11 @@ pr_dense_sums <- function(x, g, G) {
 }
 
 pr_srs_var <- function(y, w, g, G, n_rule = "nonzero") {
+  # Option round2.srs_method = "c": both passes in C, no temporaries.
+  if (identical(getOption("round2.srs_method"), "c")) {
+    return(.Call("srs_var_cells", as.double(y), as.double(w), as.integer(g),
+      as.integer(G), n_rule == "nonzero", PACKAGE = "round2_kernels"))
+  }
   n_g <- if (n_rule == "nonzero") {
     tabulate(g[w != 0], nbins = G)
   } else {
@@ -218,7 +229,19 @@ pr_rep_totals <- function(design, rows, g, y, G, method = "plain") {
     ysel[rows] <- y
     if (method == "c") {
       cols <- unclass(design@data[rw])
-      tot <- .Call("rep_cell_sums", PACKAGE = "round2_kernels", cols, key, as.integer(G), ysel)
+      # Option round2.fused_check: the finite check of every replicate value
+      # in the same C pass; on a non-finite value the package check runs
+      # here and raises its error.
+      if (isTRUE(getOption("round2.fused_check"))) {
+        tot <- .Call("rep_cell_sums_chk", PACKAGE = "round2_kernels", cols,
+          key, as.integer(G), ysel)
+        if (isTRUE(attr(tot, "nonfinite"))) {
+          orig_validate_repweights_finite(design@data, rw)
+        }
+      } else {
+        tot <- .Call("rep_cell_sums", PACKAGE = "round2_kernels", cols, key,
+          as.integer(G), ysel)
+      }
       R <- length(rw)
       return(list(N = tot[, seq_len(R), drop = FALSE],
         Y = tot[, R + seq_len(R), drop = FALSE]))

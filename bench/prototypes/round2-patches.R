@@ -242,10 +242,24 @@ pr_glm_replicate_vcov <- function(fit, design, row_mask, domain_mask) {
   y_vec <- as.numeric(stats::model.response(mf, "any"))
   p <- ncol(x_mat)
   jj <- which(upper.tri(diag(p), diag = TRUE), arr.ind = TRUE)
-  prods <- cbind(x_mat[, jj[, 1L]] * x_mat[, jj[, 2L]], x_mat * y_vec)
-  if (exists("pr_pattern_active") && pr_pattern_active()) {
+  make_prods <- function() {
+    cbind(x_mat[, jj[, 1L]] * x_mat[, jj[, 2L]], x_mat * y_vec)
+  }
+  if (exists("pr_pattern_active") && pr_pattern_active() &&
+    identical(getOption("round2.psu_method"), "c")) {
+    # Pattern route with the C kernel: the sums by pattern of w times every
+    # product column, without building the n x 65 product matrix.
+    pat <- getOption("round2.pattern")
+    storage.mode(x_mat) <- "double"
+    A <- .Call("pattern_prod_sums", x_mat, as.double(y_vec),
+      as.double(pat$w[fit_rows]), pat$pid[fit_rows], as.integer(pat$Q),
+      PACKAGE = "round2_kernels")
+    S <- crossprod(A, pat$Fm)
+    neg <- any(pat$Fm < 0) || any(pat$w < 0)
+  } else if (exists("pr_pattern_active") && pr_pattern_active()) {
     # Replicate-pattern compression (round2-pattern.R): one rowsum() of
     # w * prods by pattern, then a Q x R product.
+    prods <- make_prods()
     pat <- getOption("round2.pattern")
     Q <- pat$Q
     A <- rowsum(rbind(pat$w[fit_rows] * prods, matrix(0, Q, ncol(prods))),
@@ -253,10 +267,12 @@ pr_glm_replicate_vcov <- function(fit, design, row_mask, domain_mask) {
     S <- crossprod(A, pat$Fm)
     neg <- any(pat$Fm < 0) || any(pat$w < 0)
   } else if (identical(getOption("round2.rep_method", "plain"), "c")) {
+    prods <- make_prods()
     S <- .Call("cols_crossprod", PACKAGE = "round2_kernels", unclass(data[vars$repweights]), fit_rows,
       prods)
     neg <- isTRUE(attr(S, "neg"))
   } else {
+    prods <- make_prods()
     W <- as.matrix(data[vars$repweights])[fit_rows, , drop = FALSE]
     S <- t(crossprod(W, prods))
     neg <- any(W < 0)
