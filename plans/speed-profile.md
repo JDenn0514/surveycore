@@ -1,7 +1,40 @@
 # Speed profile of surveycore
 
-**Status:** investigation only. No file in `R/`, `tests/` or `DESCRIPTION`
-changed. The scripts and raw results are in `bench/`.
+**Status:** done. The eight steps of "Recommended order of work" are merged
+into `develop` (2026-12-16). The investigation sections below are as first
+written; the tables have an "after ms" column, and "Results after the speed
+work" gives the outcome. The scripts and raw results are in `bench/`.
+
+## Results after the speed work
+
+The steps shipped as #549 (step 1), #563 (2), #551 (3), #550 (4), #552 (5),
+#558 (6), #559 (7) and #556 (8). Follow-ups: #553, #554, #557, #560, #561,
+#562 and #564. The "after ms" columns are `develop` at `eaab325b`.
+
+- Taylor analysis calls on `nhanes_2017` and `gss_2024` are 3 to 16 times
+  faster. In the first profile each was 1.0 to 3.7 times slower than
+  `survey`. Now every analysis function in the real-data table takes 0.1 to
+  0.7 of `survey`'s time.
+- Replicate `survey_glm()` is 4.5 to 5.7 times faster. The replicate
+  `get_anova()` LRT went from 4,477 ms to 401 ms (11 times faster).
+- A 1e6-row Taylor `get_means()` takes 515 ms. Hotspot 1 estimated about
+  0.3 s.
+- Replicate `get_means()` and `get_freqs()`, the constructors and the
+  two-phase `get_means()` are unchanged within noise. No step targeted them.
+
+How the "after" numbers were measured:
+
+- `bench::mark()` with exactly 25 runs per case (#555). The first profile
+  used 3 to 20 runs, so its columns and the "after" column differ in method.
+- For like-for-like speed-ups, `b5c3d464` (before the speed PRs) and
+  `eaab325b` ran again with 25 runs each, the two builds in turn. The
+  speed-ups in this section come from that rerun. It is in
+  `bench/results/final-real-data.csv` and `bench/results/final-scaling.csv`.
+  The "after" scaling run did not time `survey` again; its `survey` times
+  are from the "before" run.
+- Replicate `get_freqs()` at 1e5 rows is not stable on this machine. The
+  scaling run gave 220 ms before and 388 ms after. Four reruns, alternating
+  the two builds, gave 372 to 398 ms on both.
 
 ## Summary
 
@@ -60,40 +93,40 @@ Median time per call. "Ratio" is surveycore time divided by `survey` time;
 below 1 means surveycore is faster. Full table:
 `bench/results/real-data.csv`.
 
-| function | case | rows | surveycore ms | survey ms | ratio |
-| --- | --- | ---: | ---: | ---: | ---: |
-| `as_survey()` | gss | 3,309 | 5.0 | 30.9 | 0.16 |
-| `as_survey()` | nhanes | 9,254 | 4.8 | 86.8 | 0.06 |
-| `as_survey_replicate()` | nhanes, 80 reps | 9,254 | 21.8 | 106 | 0.21 |
-| `as_survey_twophase()` | nhanes | 9,254 | 26.9 | 3,500 | 0.01 |
-| `get_means()` | nhanes | 9,254 | 70.2 | 30.8 | 2.28 |
-| `get_means()` | gss | 3,309 | 33.6 | 26.2 | 1.29 |
-| `get_means()` | nhanes by race (6 cells) | 9,254 | 85.1 | 82.1 | 1.04 |
-| `get_means()` | nhanes by race x gender (12) | 9,254 | 127 | 108 | 1.18 |
-| `get_totals()` | nhanes | 9,254 | 69.2 | 31.0 | 2.23 |
-| `get_freqs()` | nhanes race (6 levels) | 9,254 | 73.0 | 35.8 | 2.04 |
-| `get_freqs()` | gss partyid (8 levels) | 3,309 | 37.9 | 29.9 | 1.27 |
-| `get_freqs()` | nhanes race by gender | 9,254 | 91.0 | 57.7 | 1.58 |
-| `get_quantiles()` | nhanes, 3 probs | 9,254 | 257 | 104 | 2.47 |
-| `get_ratios()` | nhanes | 9,254 | 140 | 60.4 | 2.31 |
-| `get_corr()` | nhanes, 3 vars | 9,254 | 263 | 70.1 | 3.75 |
-| `get_diffs()` | nhanes, 2 groups (vs `svyttest()`) | 9,254 | 127 | 43.3 | 2.93 |
-| `get_diffs()` | nhanes, 6 groups (vs `svyglm()`) | 9,254 | 114 | 49.4 | 2.32 |
-| `survey_glm()` | gaussian, 3 terms | 6,302 | 104 | 47.0 | 2.20 |
-| `survey_glm()` | quasibinomial, 3 terms | 6,302 | 119 | 63.3 | 1.88 |
-| `get_anova()` | LRT, 3 terms | 6,302 | 577 | 249 | 2.32 |
-| `get_anova()` | Wald, 3 terms | 6,302 | 188 | 122 | 1.54 |
-| `get_means()` | nhanes, 80 reps | 9,254 | 16.4 | 81.6 | 0.20 |
-| `get_means()` | nhanes, 80 reps, by race | 9,254 | 48.3 | 232 | 0.21 |
-| `get_freqs()` | nhanes, 80 reps | 9,254 | 28.6 | 40.6 | 0.71 |
-| `get_quantiles()` | nhanes, 80 reps | 9,254 | 156 | 115 | 1.37 |
-| `survey_glm()` | gaussian, 80 reps | 9,254 | 868 | 562 | 1.55 |
-| `survey_glm()` | gaussian, 80 reps, complete cases | 6,302 | 1,183 | 443 | 2.67 |
-| `get_anova()` | LRT, 80 reps, 3 terms | 6,302 | 4,769 | 1,798 | 2.65 |
-| `get_anova()` | Wald, 80 reps, 3 terms | 6,302 | 1,716 | 951 | 1.80 |
-| `get_means()` | two-phase, nhanes | 9,254 | 203 | 3,330 | 0.06 |
-| `get_means()` | collection of 2 nhanes designs | 18,508 | 145 | 57.8 | 2.51 |
-| `get_freqs()` | collection of 2 nhanes designs | 18,508 | 151 | 72.7 | 2.08 |
+| function | case | rows | surveycore ms | survey ms | ratio | after ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `as_survey()` | gss | 3,309 | 5.0 | 30.9 | 0.16 | 6.6 |
+| `as_survey()` | nhanes | 9,254 | 4.8 | 86.8 | 0.06 | 5.0 |
+| `as_survey_replicate()` | nhanes, 80 reps | 9,254 | 21.8 | 106 | 0.21 | 18.4 |
+| `as_survey_twophase()` | nhanes | 9,254 | 26.9 | 3,500 | 0.01 | 30.4 |
+| `get_means()` | nhanes | 9,254 | 70.2 | 30.8 | 2.28 | 8.6 |
+| `get_means()` | gss | 3,309 | 33.6 | 26.2 | 1.29 | 3.3 |
+| `get_means()` | nhanes by race (6 cells) | 9,254 | 85.1 | 82.1 | 1.04 | 19.6 |
+| `get_means()` | nhanes by race x gender (12) | 9,254 | 127 | 108 | 1.18 | 29.0 |
+| `get_totals()` | nhanes | 9,254 | 69.2 | 31.0 | 2.23 | 7.4 |
+| `get_freqs()` | nhanes race (6 levels) | 9,254 | 73.0 | 35.8 | 2.04 | 13.4 |
+| `get_freqs()` | gss partyid (8 levels) | 3,309 | 37.9 | 29.9 | 1.27 | 6.6 |
+| `get_freqs()` | nhanes race by gender | 9,254 | 91.0 | 57.7 | 1.58 | 26.0 |
+| `get_quantiles()` | nhanes, 3 probs | 9,254 | 257 | 104 | 2.47 | 21.4 |
+| `get_ratios()` | nhanes | 9,254 | 140 | 60.4 | 2.31 | 18.3 |
+| `get_corr()` | nhanes, 3 vars | 9,254 | 263 | 70.1 | 3.75 | 18.9 |
+| `get_diffs()` | nhanes, 2 groups (vs `svyttest()`) | 9,254 | 127 | 43.3 | 2.93 | 40.0 |
+| `get_diffs()` | nhanes, 6 groups (vs `svyglm()`) | 9,254 | 114 | 49.4 | 2.32 | 40.1 |
+| `survey_glm()` | gaussian, 3 terms | 6,302 | 104 | 47.0 | 2.20 | 27.3 |
+| `survey_glm()` | quasibinomial, 3 terms | 6,302 | 119 | 63.3 | 1.88 | 45.2 |
+| `get_anova()` | LRT, 3 terms | 6,302 | 577 | 249 | 2.32 | 126 |
+| `get_anova()` | Wald, 3 terms | 6,302 | 188 | 122 | 1.54 | 49.9 |
+| `get_means()` | nhanes, 80 reps | 9,254 | 16.4 | 81.6 | 0.20 | 14.1 |
+| `get_means()` | nhanes, 80 reps, by race | 9,254 | 48.3 | 232 | 0.21 | 37.3 |
+| `get_freqs()` | nhanes, 80 reps | 9,254 | 28.6 | 40.6 | 0.71 | 25.9 |
+| `get_quantiles()` | nhanes, 80 reps | 9,254 | 156 | 115 | 1.37 | 66.3 |
+| `survey_glm()` | gaussian, 80 reps | 9,254 | 868 | 562 | 1.55 | 215 |
+| `survey_glm()` | gaussian, 80 reps, complete cases | 6,302 | 1,183 | 443 | 2.67 | 197 |
+| `get_anova()` | LRT, 80 reps, 3 terms | 6,302 | 4,769 | 1,798 | 2.65 | 401 |
+| `get_anova()` | Wald, 80 reps, 3 terms | 6,302 | 1,716 | 951 | 1.80 | 280 |
+| `get_means()` | two-phase, nhanes | 9,254 | 203 | 3,330 | 0.06 | 207 |
+| `get_means()` | collection of 2 nhanes designs | 18,508 | 145 | 57.8 | 2.51 | 16.4 |
+| `get_freqs()` | collection of 2 nhanes designs | 18,508 | 151 | 72.7 | 2.08 | 33.1 |
 
 Notes on the table:
 
@@ -114,23 +147,23 @@ Notes on the table:
 Synthetic designs (`bench/02-scaling.R`). Full table:
 `bench/results/scaling.csv`.
 
-| function | design | 1e4 rows sc / sv ms | 1e5 rows sc / sv ms | 1e6 rows sc / sv ms |
-| --- | --- | --- | --- | --- |
-| `as_survey()` | Taylor | 4 / 54 | 10 / 361 | 79 / 4,007 |
-| `get_means()` | Taylor | 82 / 197 | 285 / 437 | 2,647 / 2,793 |
-| `get_means()` | Taylor, 24 cells | 237 / 3,258 | 1,042 / 4,751 | 8,181 / 10,429 |
-| `get_freqs()` | Taylor, 5 levels | 77 / 167 | 325 / 370 | 3,712 / 2,903 |
-| `get_quantiles()` | Taylor | 225 / 558 | 987 / 1,315 | 10,555 / 11,430 |
-| `get_corr()` | Taylor, 3 vars | 283 / 401 | 946 / 975 | 10,451 / 6,874 |
-| `survey_glm()` | Taylor, 10 coefs | 119 / 208 | 755 / 783 | 6,222 / 5,149 |
+| function | design | 1e4 rows sc / sv ms | 1e5 rows sc / sv ms | 1e6 rows sc / sv ms | after ms, 1e4 / 1e5 / 1e6 |
+| --- | --- | --- | --- | --- | --- |
+| `as_survey()` | Taylor | 4 / 54 | 10 / 361 | 79 / 4,007 | 5.0 / 9.9 / 89.6 |
+| `get_means()` | Taylor | 82 / 197 | 285 / 437 | 2,647 / 2,793 | 6.4 / 32.8 / 515 |
+| `get_means()` | Taylor, 24 cells | 237 / 3,258 | 1,042 / 4,751 | 8,181 / 10,429 | 47.6 / 445 / 2,486 |
+| `get_freqs()` | Taylor, 5 levels | 77 / 167 | 325 / 370 | 3,712 / 2,903 | 13.0 / 63.8 / 677 |
+| `get_quantiles()` | Taylor | 225 / 558 | 987 / 1,315 | 10,555 / 11,430 | 21.5 / 155 / 1,850 |
+| `get_corr()` | Taylor, 3 vars | 283 / 401 | 946 / 975 | 10,451 / 6,874 | 15.9 / 103 / 1,201 |
+| `survey_glm()` | Taylor, 10 coefs | 119 / 208 | 755 / 783 | 6,222 / 5,149 | 31.4 / 418 / 2,583 |
 
-| function | design | 1e4 rows sc / sv ms | 1e5 rows sc / sv ms | 2.5e5 rows sc / sv ms |
-| --- | --- | --- | --- | --- |
-| `as_survey_replicate()` | 80 reps | 20 / 81 | 49 / 981 | 135 / 2,066 |
-| `get_means()` | 80 reps | 16 / 90 | 96 / 960 | 232 / 2,377 |
-| `get_freqs()` | 80 reps | 24 / 40 | 202 / 293 | 556 / 784 |
-| `get_quantiles()` | 80 reps | 153 / 69 | 1,305 / 435 | 3,100 / 1,117 |
-| `survey_glm()` | 80 reps | 1,723 / 901 | 13,614 / 8,653 | 35,797 / 23,169 |
+| function | design | 1e4 rows sc / sv ms | 1e5 rows sc / sv ms | 2.5e5 rows sc / sv ms | after ms, 1e4 / 1e5 / 2.5e5 |
+| --- | --- | --- | --- | --- | --- |
+| `as_survey_replicate()` | 80 reps | 20 / 81 | 49 / 981 | 135 / 2,066 | 17.7 / 44.7 / 85.6 |
+| `get_means()` | 80 reps | 16 / 90 | 96 / 960 | 232 / 2,377 | 14.2 / 90.2 / 231 |
+| `get_freqs()` | 80 reps | 24 / 40 | 202 / 293 | 556 / 784 | 23.3 / 388 / 680 |
+| `get_quantiles()` | 80 reps | 153 / 69 | 1,305 / 435 | 3,100 / 1,117 | 60.9 / 575 / 1,113 |
+| `survey_glm()` | 80 reps | 1,723 / 901 | 13,614 / 8,653 | 35,797 / 23,169 | 353 / 3,413 / 8,525 |
 
 - Time grows linearly with rows for every function. One Taylor mean of 1e6
   rows takes 2.6 s and allocates 688 MB. Both packages are slow here, because
@@ -386,5 +419,6 @@ Rscript bench/10-tables.R
 ```
 
 The scripts need `bench`, `collapse`, `data.table`, `Rcpp` and Rtools (for
-the C++ prototype). The profiles use `Rprof()`, not `profvis`. `02-scaling.R` takes about
-15 minutes. The 1e6-row cases need about 3 GB of free memory.
+the C++ prototype). The profiles use `Rprof()`, not `profvis`. With 25 runs per case
+(#555), `02-scaling.R` takes about 1 hour 40 minutes on the code before the
+speed PRs, most of it the 1e6-row cases. The 1e6-row cases need about 3 GB of free memory.
