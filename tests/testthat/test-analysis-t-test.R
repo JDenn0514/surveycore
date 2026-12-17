@@ -360,6 +360,42 @@ test_that("get_t_test() group with multiple group vars: one row per combination"
   expect_equal(nrow(result), 4L) # 2 gender * 2 grp_b combinations
 })
 
+test_that("get_t_test() returns one NA-group row for an all-NA group", {
+  df <- .make_ttest_data()
+  df$g_na <- NA_character_
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  result <- get_t_test(d, outcome, by = grp2, group = g_na)
+  ungrouped <- get_t_test(d, outcome, by = grp2)
+  expect_identical(nrow(result), 1L)
+  expect_identical(as.vector(result$g_na), NA_character_)
+  expect_equal(result$estimate, ungrouped$estimate, tolerance = 1e-10)
+  expect_equal(result$ci_low, ungrouped$ci_low, tolerance = 1e-6)
+  expect_equal(result$ci_high, ungrouped$ci_high, tolerance = 1e-6)
+})
+
+test_that("get_t_test() returns one NA-group row for an all-NA domain group", {
+  set.seed(7)
+  df <- make_survey_data(n = 400, design = "replicate", seed = 7)
+  df$grp2 <- factor(sample(c("A", "B"), nrow(df), replace = TRUE))
+  in_domain <- seq_len(nrow(df)) <= 200L
+  df$g_dom <- ifelse(in_domain, NA_character_, "outside")
+  d <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = starts_with("repwt_"),
+    type = "BRR"
+  )
+  d <- .testhelper_mark_domain(d, in_domain)
+  result <- get_t_test(d, y1, by = grp2, group = g_dom)
+  ungrouped <- get_t_test(d, y1, by = grp2)
+  expect_identical(nrow(result), 1L)
+  expect_identical(as.vector(result$g_dom), NA_character_)
+  expect_identical(as.vector(result$n_a + result$n_b), 200L)
+  expect_equal(result$estimate, ungrouped$estimate, tolerance = 1e-10)
+  expect_equal(result$ci_low, ungrouped$ci_low, tolerance = 1e-6)
+  expect_equal(result$ci_high, ungrouped$ci_high, tolerance = 1e-6)
+})
+
 # ═══════════════════════════════════════════════════════════════════════════
 # 2. ERROR PATHS — get_t_test()
 # ═══════════════════════════════════════════════════════════════════════════
