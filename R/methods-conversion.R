@@ -25,6 +25,14 @@
   stats::reformulate(vars)
 }
 
+# Is the namespace `pkg` installed? A named binding, so a test can stub the
+# answer with local_mocked_bindings() and reach the
+# surveycore_error_pkg_not_installed branch with survey and srvyr installed.
+#' @noRd
+.pkg_available <- function(pkg) {
+  requireNamespace(pkg, quietly = TRUE)
+}
+
 
 # Restrict a converted survey-package design object to the active domain.
 #
@@ -236,8 +244,7 @@
 #' @family conversion
 #' @export
 as_svydesign <- function(x) {
-  if (!requireNamespace("survey", quietly = TRUE)) {
-    # nocov start
+  if (!.pkg_available("survey")) {
     cli::cli_abort(
       c(
         "x" = "{.pkg survey} must be installed to use {.fn as_svydesign}.",
@@ -245,7 +252,6 @@ as_svydesign <- function(x) {
       ),
       class = "surveycore_error_pkg_not_installed"
     )
-    # nocov end
   }
 
   if (S7::S7_inherits(x, survey_taylor)) {
@@ -596,8 +602,7 @@ as_svydesign <- function(x) {
 #' @family conversion
 #' @export
 as_tbl_svy <- function(x) {
-  if (!requireNamespace("survey", quietly = TRUE)) {
-    # nocov start
+  if (!.pkg_available("survey")) {
     cli::cli_abort(
       c(
         "x" = "{.pkg survey} must be installed to use {.fn as_tbl_svy}.",
@@ -605,10 +610,8 @@ as_tbl_svy <- function(x) {
       ),
       class = "surveycore_error_pkg_not_installed"
     )
-    # nocov end
   }
-  if (!requireNamespace("srvyr", quietly = TRUE)) {
-    # nocov start
+  if (!.pkg_available("srvyr")) {
     cli::cli_abort(
       c(
         "x" = "{.pkg srvyr} must be installed to use {.fn as_tbl_svy}.",
@@ -616,7 +619,6 @@ as_tbl_svy <- function(x) {
       ),
       class = "surveycore_error_pkg_not_installed"
     )
-    # nocov end
   }
 
   .check_survey_object(x)
@@ -785,8 +787,7 @@ as_tbl_svy <- function(x) {
 #' @family conversion
 #' @export
 from_svydesign <- function(x) {
-  if (!requireNamespace("survey", quietly = TRUE)) {
-    # nocov start
+  if (!.pkg_available("survey")) {
     cli::cli_abort(
       c(
         "x" = "{.pkg survey} must be installed to use {.fn from_svydesign}.",
@@ -794,7 +795,6 @@ from_svydesign <- function(x) {
       ),
       class = "surveycore_error_pkg_not_installed"
     )
-    # nocov end
   }
 
   if (inherits(x, "twophase2") || inherits(x, "twophase")) {
@@ -1394,8 +1394,7 @@ from_svydesign <- function(x) {
 #' @family conversion
 #' @export
 from_tbl_svy <- function(x) {
-  if (!requireNamespace("survey", quietly = TRUE)) {
-    # nocov start
+  if (!.pkg_available("survey")) {
     cli::cli_abort(
       c(
         "x" = "{.pkg survey} must be installed to use {.fn from_tbl_svy}.",
@@ -1403,10 +1402,8 @@ from_tbl_svy <- function(x) {
       ),
       class = "surveycore_error_pkg_not_installed"
     )
-    # nocov end
   }
-  if (!requireNamespace("srvyr", quietly = TRUE)) {
-    # nocov start
+  if (!.pkg_available("srvyr")) {
     cli::cli_abort(
       c(
         "x" = "{.pkg srvyr} must be installed to use {.fn from_tbl_svy}.",
@@ -1414,7 +1411,6 @@ from_tbl_svy <- function(x) {
       ),
       class = "surveycore_error_pkg_not_installed"
     )
-    # nocov end
   }
 
   if (!inherits(x, "tbl_svy")) {

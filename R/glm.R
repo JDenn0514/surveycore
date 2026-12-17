@@ -1217,11 +1217,9 @@ survey_glm <- function(
     )
   }
 
-  # Warn for non-positive weights
-  # nocov start
-  # Defensive: all S7 design validators already reject non-positive weights, so
-  # this branch is unreachable via the public API in normal use. Kept as a
-  # safety net for corrupted design objects.
+  # Warn for non-positive weights. The survey_nonprob validator accepts a
+  # zero weight, which surveywts's adjust_nonresponse() writes into @data
+  # after construction, so a nonprob design reaches this branch.
   n_nonpos <- sum(wt_fit <= 0, na.rm = TRUE)
   if (n_nonpos > 0L) {
     msg_nonpos_x <- if (S7::S7_inherits(design, survey_twophase)) {
@@ -1243,7 +1241,6 @@ survey_glm <- function(
       class = "surveycore_warning_nonpositive_weights"
     )
   }
-  # nocov end
 
   # Check for na.action = na.fail: pre-detect NAs and throw typed error
   na_action_fn <- match.fun(na.action)

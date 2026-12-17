@@ -11,6 +11,8 @@
 # checks before the push. Change both places together.
 # The conventions job checks the base branch, the head branch prefix and
 # the PR title against .claude/rules/github-strategy.md.
+# The assertion-count job fails a PR that lowers the number of condition
+# assertions in tests/testthat/ (.claude/scripts/count-assertions.sh).
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
@@ -79,6 +81,38 @@ jobs:
             status=1
           fi
           exit $status
+
+  assertion-count:
+    # A PR must not lower the number of condition assertions in
+    # tests/testthat/ (expect_error(), expect_warning(), expect_condition(),
+    # expect_snapshot(error = TRUE)). A drop passes only with the label
+    # removes-assertions. The job reads the labels when it runs, not from
+    # the event, so a re-run after the label is added sees it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compare the assertion count with the PR base
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          base=$(git merge-base "origin/$BASE" "$HEAD_SHA")
+          if bash .claude/scripts/count-assertions.sh "$base" "$HEAD_SHA"; then
+            exit 0
+          fi
+          labels=$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')
+          if printf '%s\n' "$labels" | grep -qx 'removes-assertions'; then
+            echo "::notice::The PR has the label removes-assertions, so the lower count passes."
+            exit 0
+          fi
+          exit 1
 
   air:
     runs-on: ubuntu-latest

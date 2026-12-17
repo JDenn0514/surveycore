@@ -345,6 +345,23 @@ test_that("survey_glm() errors when two-phase calibrated weights have NA", {
   expect_snapshot(error = TRUE, survey_glm(d, y1 ~ y2))
 })
 
+test_that("survey_glm() warns when a nonprob weight is zero", {
+  # The survey_nonprob validator accepts a zero weight: surveywts's
+  # adjust_nonresponse() writes zero nonrespondent weights into @data after
+  # construction. The binomial family estimates no dispersion, so glm()
+  # raises no warning of its own about the zero-weight rows.
+  df <- make_survey_data(n = 200L, seed = 1L)
+  df$yb <- as.integer(df$y1 > stats::median(df$y1))
+  d <- as_survey_nonprob(df, weights = wt)
+  d@data$wt[1:3] <- 0
+  expect_warning(
+    fit <- survey_glm(d, yb ~ y2, family = stats::binomial()),
+    regexp = "3 non-positive",
+    class = "surveycore_warning_nonpositive_weights"
+  )
+  expect_true(all(is.finite(stats::coef(fit))))
+})
+
 # Row 14 (P2-20): cbind() on LHS of formula
 test_that("survey_glm() errors for cbind() on LHS of formula (P2-20)", {
   d <- .glm_taylor()

@@ -591,6 +591,36 @@ test_that("get_anova() does NOT fire A-15 for tiny negative diff within roundoff
   })
 })
 
+test_that("get_anova() fires A-15 on a negative deviance difference", {
+  # A reduced model nested in the full one cannot fit better, so a negative
+  # deviance difference means a refit did not converge. The first stub gives
+  # the reduced refit (one column, the intercept) a deviance of 0.
+  #
+  # The second stub stands in for the p-value. After this warning the
+  # difference is 0, and .pFsum_sad() and .pchisqsum_sad() both call
+  # uniroot() at 0 and fail, as survey::pFsum() does (2026-12-17). Without
+  # the stub get_anova() raises that error right after the warning.
+  fit <- survey_glm(.anova_taylor(), y1 ~ y2)
+  refit <- .glm_fit_weighted
+  local_mocked_bindings(
+    .glm_fit_weighted = function(x, y, weights, family) {
+      f <- refit(x = x, y = y, weights = weights, family = family)
+      if (ncol(x) == 1L) {
+        f$deviance <- 0
+      }
+      f
+    },
+    .pFsum_sad = function(...) 1
+  )
+  expect_warning(
+    r <- get_anova(fit, method = "LRT"),
+    regexp = "y2",
+    class = "surveycore_warning_negative_deviance_diff"
+  )
+  # The difference is set to 0, so the statistic is 0.
+  expect_equal(as.numeric(r$statistic), 0)
+})
+
 test_that("get_anova() replicate non-convergence surfaces A-19", {
   # Construct a replicate design where the reduced refit will have
   # at least one non-converging replicate (quasi-separation on one PSU).

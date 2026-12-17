@@ -2,8 +2,7 @@
 #
 # Tests for R/01-metadata-system.R
 # Error/warning coverage map (plans/error-messages.md):
-#   Row 27: surveycore_error_var_not_found   — singular setters
-#   Row 28: surveycore_error_vars_not_found  — plural setters
+#   M-2/M-7: surveycore_warning_var_not_found — setters and extractors
 #   Row 29: surveycore_error_labels_unnamed  — set_val_labels / set_value_labels
 #   Row 30: surveycore_warning_missing_labels — set_val_labels / set_value_labels
 

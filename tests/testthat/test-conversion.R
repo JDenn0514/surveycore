@@ -635,6 +635,52 @@ test_that("from_tbl_svy() rejects a plain data.frame", {
 })
 
 
+# ── 29a. the four conversions — survey or srvyr not installed ────────────────
+
+# The suite installs survey and srvyr, so these rows stub .pkg_available().
+# Each function checks the packages before it reads `x`.
+
+test_that("the four conversions refuse when survey is not installed", {
+  local_mocked_bindings(.pkg_available = function(pkg) FALSE)
+  d <- make_taylor()
+  expect_error(
+    as_svydesign(d),
+    regexp = "survey",
+    class = "surveycore_error_pkg_not_installed"
+  )
+  expect_error(
+    as_tbl_svy(d),
+    regexp = "survey",
+    class = "surveycore_error_pkg_not_installed"
+  )
+  expect_error(
+    from_svydesign(data.frame(x = 1)),
+    regexp = "survey",
+    class = "surveycore_error_pkg_not_installed"
+  )
+  expect_error(
+    from_tbl_svy(data.frame(x = 1)),
+    regexp = "survey",
+    class = "surveycore_error_pkg_not_installed"
+  )
+})
+
+test_that("as_tbl_svy() and from_tbl_svy() refuse when srvyr is absent", {
+  local_mocked_bindings(.pkg_available = function(pkg) pkg != "srvyr")
+  d <- make_taylor()
+  expect_error(
+    as_tbl_svy(d),
+    regexp = "srvyr",
+    class = "surveycore_error_pkg_not_installed"
+  )
+  expect_error(
+    from_tbl_svy(data.frame(x = 1)),
+    regexp = "srvyr",
+    class = "surveycore_error_pkg_not_installed"
+  )
+})
+
+
 # ── Coverage additions ────────────────────────────────────────────────────────
 
 # 30. as_svydesign() for JK1 replicate design (scale_arg non-NULL path, line 129)
