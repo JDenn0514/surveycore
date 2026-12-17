@@ -1,0 +1,68 @@
+case: means_rep_g24  expr: get_means(d_rep, y1, group = c(g1, g2))
+median ms: 1102.2; profiled 4
+
+--- by total (top 40) ---
+                            fn total.pct self.pct
+            "suppressWarnings"    100.00     0.28
+                        "eval"     99.72     0.00
+                   "get_means"     99.72     0.00
+         "withCallingHandlers"     99.72     0.00
+                  ".mean_cell"     88.61     0.00
+        ".replicate_mean_cell"     88.06     0.00
+                   "crossprod"     69.44    69.44
+                      "ifelse"     13.06    10.28
+                         "sum"      3.33     3.33
+               ".srs_mean_var"      3.06     3.06
+                       "which"      2.78     2.78
+                      "unlist"      2.50     2.50
+          ".build_group_cells"      2.50     0.00
+               ".cell_context"      2.50     0.00
+                   "as.matrix"      2.50     0.00
+        "as.matrix.data.frame"      2.50     0.00
+                           "["      2.22     0.00
+            ".mean_domain_vec"      1.94     1.39
+                         "FUN"      1.94     0.28
+                "[.data.frame"      1.67     0.83
+    ".check_unsupported_class"      1.67     0.00
+ ".validate_repweights_finite"      1.67     0.00
+                      "vapply"      1.67     0.00
+                      "unique"      1.11     0.28
+       "anyDuplicated.default"      0.83     0.83
+        "vctrs::vec_group_loc"      0.83     0.83
+               "anyDuplicated"      0.83     0.00
+             "S7::S7_inherits"      0.83     0.00
+                       "cbind"      0.56     0.56
+                       "is.na"      0.56     0.56
+              "unique.default"      0.56     0.56
+                    "[.factor"      0.56     0.28
+        ".resolve_tidy_select"      0.56     0.00
+                 "<Anonymous>"      0.56     0.00
+                    "as_class"      0.56     0.00
+                     "do.call"      0.56     0.00
+                  "doTryCatch"      0.56     0.00
+                         "env"      0.56     0.00
+            "eval_select_impl"      0.56     0.00
+                       "rbind"      0.56     0.00
+
+--- by self (top 20) ---
+                      fn self.pct
+             "crossprod"    69.44
+                "ifelse"    10.28
+                   "sum"     3.33
+         ".srs_mean_var"     3.06
+                 "which"     2.78
+                "unlist"     2.50
+      ".mean_domain_vec"     1.39
+          "[.data.frame"     0.83
+ "anyDuplicated.default"     0.83
+  "vctrs::vec_group_loc"     0.83
+                 "cbind"     0.56
+                 "is.na"     0.56
+        "unique.default"     0.56
+      "suppressWarnings"     0.28
+                   "FUN"     0.28
+                "unique"     0.28
+              "[.factor"     0.28
+                    "[["     0.28
+                  "attr"     0.28
+               "deparse"     0.28

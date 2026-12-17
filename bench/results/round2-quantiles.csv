@@ -1,0 +1,13 @@
+"label","median_ms","mem_mb","case","idea","max_rel_diff"
+"package",254.723000000006,285.927368164062,"quantiles_tay","engine",0
+"prototype",67.5246000000058,50.246452331543,"quantiles_tay","engine",0
+"package",669.895800000006,656.281242370605,"quantiles_tay_g4","engine",0
+"prototype",97.039400000007,61.5786972045898,"quantiles_tay_g4","engine",0
+"package",586.332300000002,405.52555847168,"quantiles_rep","engine",0
+"prototype",229.602800000002,269.536186218262,"quantiles_rep","engine",0
+"package",557.820100000001,405.533714294434,"quantiles_rep","engine-c",0
+"prototype",183.390300000006,206.641860961914,"quantiles_rep","engine-c",0
+"package",1023.2516,661.590690612793,"quantiles_rep_g4","engine",0
+"prototype",435.291500000005,286.71565246582,"quantiles_rep_g4","engine",0
+"package",1193.10290000001,661.598846435547,"quantiles_rep_g4","engine-c",0
+"prototype",423.936700000006,223.899787902832,"quantiles_rep_g4","engine-c",0

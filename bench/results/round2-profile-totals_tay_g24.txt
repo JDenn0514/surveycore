@@ -1,0 +1,68 @@
+case: totals_tay_g24  expr: get_totals(d_tay, y1, group = c(g1, g2))
+median ms: 276.1; profiled 11
+
+--- by total (top 40) ---
+                        fn total.pct self.pct
+              "get_totals"     99.60     0.81
+     "withCallingHandlers"     99.60     0.40
+                    "eval"     99.60     0.00
+        "suppressWarnings"     99.60     0.00
+             ".total_cell"     54.66     0.00
+      ".taylor_total_cell"     53.85     2.83
+                  "ifelse"     21.86    18.62
+         ".taylor_se_step"     19.43     0.00
+             ".joint_vcov"     14.17     0.00
+           ".svy_onestage"     11.74     0.40
+         ".svy_multistage"     11.74     0.00
+             ".svy_recvar"     11.74     0.00
+           ".srs_mean_var"     10.93     9.72
+                     "sum"     10.12    10.12
+            "[.data.frame"      9.31     0.81
+                       "["      9.31     0.00
+      ".build_group_cells"      8.50     0.00
+   "anyDuplicated.default"      6.88     6.88
+           "anyDuplicated"      6.88     0.00
+        ".mean_domain_vec"      6.48     2.43
+             "<Anonymous>"      5.67     4.45
+                 "do.call"      5.67     0.00
+                  "matrix"      4.86     4.86
+             ".joint_infl"      3.64     3.64
+                 "colSums"      3.64     3.64
+           ".cell_context"      3.64     0.00
+         ".taylor_cell_se"      3.64     0.00
+              "as.numeric"      3.24     3.24
+                   "which"      3.24     3.24
+ ".build_cluster_matrices"      3.24     0.00
+                  "rowsum"      2.83     0.40
+          "rowsum.default"      2.43     1.62
+            ".group_codes"      2.43     0.00
+                     "all"      2.02     2.02
+               "is.finite"      2.02     2.02
+             "rev.default"      1.62     1.62
+   "vctrs::vec_unique_loc"      1.62     1.62
+                     "rev"      1.62     0.00
+                  "unique"      1.21     0.40
+    ".resolve_tidy_select"      1.21     0.00
+
+--- by self (top 20) ---
+                      fn self.pct
+                "ifelse"    18.62
+                   "sum"    10.12
+         ".srs_mean_var"     9.72
+ "anyDuplicated.default"     6.88
+                "matrix"     4.86
+           "<Anonymous>"     4.45
+           ".joint_infl"     3.64
+               "colSums"     3.64
+            "as.numeric"     3.24
+                 "which"     3.24
+    ".taylor_total_cell"     2.83
+      ".mean_domain_vec"     2.43
+                   "all"     2.02
+             "is.finite"     2.02
+        "rowsum.default"     1.62
+           "rev.default"     1.62
+ "vctrs::vec_unique_loc"     1.62
+            "get_totals"     0.81
+          "[.data.frame"     0.81
+             "crossprod"     0.81

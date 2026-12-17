@@ -1,0 +1,68 @@
+case: freqs_rep_g4  expr: get_freqs(d_rep, cat5, group = g1)
+median ms: 391.3; profiled 9
+
+--- by total (top 40) ---
+                            fn total.pct self.pct
+                   "get_freqs"     99.65     5.90
+                        "eval"     99.65     0.00
+            "suppressWarnings"     99.65     0.00
+         "withCallingHandlers"     99.65     0.00
+             ".freq_rep_total"     54.17    36.81
+        ".replicate_freq_cell"     53.47     3.47
+                  ".freq_cell"     53.47     0.00
+                         "sum"     11.46    11.46
+                       "which"     10.42     9.72
+                         "%*%"      8.68     8.68
+               ".srs_mean_var"      5.56     4.86
+        "as.matrix.data.frame"      5.56     0.69
+               ".cell_context"      5.56     0.00
+                           "["      5.56     0.00
+                   "as.matrix"      5.56     0.00
+                         "FUN"      5.56     0.00
+                      "vapply"      5.56     0.00
+    ".check_unsupported_class"      5.21     0.00
+ ".validate_repweights_finite"      5.21     0.00
+                      "unlist"      4.86     4.86
+          ".build_group_cells"      4.86     0.00
+               "anyDuplicated"      4.51     0.35
+                "[.data.frame"      4.51     0.00
+       "anyDuplicated.default"      4.17     4.17
+                  "Ops.factor"      1.74     1.39
+                      "isTRUE"      1.39     0.69
+                  "as.numeric"      1.04     1.04
+                  "NextMethod"      1.04     1.04
+                    "[.factor"      1.04     0.00
+                      "ifelse"      1.04     0.00
+                      "unique"      1.04     0.00
+        ".nonprob_rep_na_warn"      0.69     0.69
+               "[[.data.frame"      0.69     0.35
+         ".make_result_tibble"      0.69     0.00
+                          "[["      0.69     0.00
+                 "<Anonymous>"      0.69     0.00
+              "as_tibble.list"      0.69     0.00
+               "lst_to_tibble"      0.69     0.00
+           "tibble::as_tibble"      0.69     0.00
+               ".apply_domain"      0.35     0.35
+
+--- by self (top 20) ---
+                      fn self.pct
+       ".freq_rep_total"    36.81
+                   "sum"    11.46
+                 "which"     9.72
+                   "%*%"     8.68
+             "get_freqs"     5.90
+         ".srs_mean_var"     4.86
+                "unlist"     4.86
+ "anyDuplicated.default"     4.17
+  ".replicate_freq_cell"     3.47
+            "Ops.factor"     1.39
+            "as.numeric"     1.04
+            "NextMethod"     1.04
+  "as.matrix.data.frame"     0.69
+                "isTRUE"     0.69
+  ".nonprob_rep_na_warn"     0.69
+         "anyDuplicated"     0.35
+         "[[.data.frame"     0.35
+         ".apply_domain"     0.35
+              ".subset2"     0.35
+                     "@"     0.35

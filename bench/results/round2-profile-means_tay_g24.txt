@@ -1,0 +1,68 @@
+case: means_tay_g24  expr: get_means(d_tay, y1, group = c(g1, g2))
+median ms: 359.3; profiled 16
+
+--- by total (top 40) ---
+                        fn total.pct self.pct
+               "get_means"     99.77     1.13
+                    "eval"     99.77     0.00
+        "suppressWarnings"     99.77     0.00
+     "withCallingHandlers"     99.77     0.00
+              ".mean_cell"     57.24     0.00
+       ".taylor_mean_cell"     56.33     7.69
+                  "ifelse"     21.27    14.25
+         ".taylor_se_step"     14.25     0.00
+           ".srs_mean_var"     13.57    13.12
+                       "["     10.18     0.00
+      ".build_group_cells"      9.95     0.23
+            "[.data.frame"      9.73     0.90
+             ".joint_vcov"      9.73     0.00
+                     "sum"      7.47     7.47
+                   "which"      7.24     7.01
+           ".svy_onestage"      7.24     1.13
+         ".svy_multistage"      7.24     0.00
+             ".svy_recvar"      7.24     0.00
+           "anyDuplicated"      7.01     0.45
+   "anyDuplicated.default"      6.56     6.56
+             "<Anonymous>"      5.88     4.07
+        ".mean_domain_vec"      5.88     3.62
+                 "do.call"      5.66     0.00
+                  "matrix"      4.30     3.62
+ ".build_cluster_matrices"      3.85     0.00
+           ".cell_context"      3.85     0.00
+             ".joint_infl"      2.94     2.94
+         ".taylor_cell_se"      2.49     0.00
+                 "colSums"      2.04     2.04
+                   "is.na"      1.81     1.81
+            ".group_codes"      1.81     0.45
+                  "rowsum"      1.81     0.23
+               "is.finite"      1.58     1.58
+          "unique.default"      1.58     1.58
+   "vctrs::vec_unique_loc"      1.58     1.58
+          "rowsum.default"      1.58     1.36
+              ".cell_mask"      1.58     0.23
+                   "rbind"      1.58     0.00
+                  "unique"      1.58     0.00
+              "NextMethod"      1.36     1.36
+
+--- by self (top 20) ---
+                      fn self.pct
+                "ifelse"    14.25
+         ".srs_mean_var"    13.12
+     ".taylor_mean_cell"     7.69
+                   "sum"     7.47
+                 "which"     7.01
+ "anyDuplicated.default"     6.56
+           "<Anonymous>"     4.07
+      ".mean_domain_vec"     3.62
+                "matrix"     3.62
+           ".joint_infl"     2.94
+               "colSums"     2.04
+                 "is.na"     1.81
+             "is.finite"     1.58
+        "unique.default"     1.58
+ "vctrs::vec_unique_loc"     1.58
+        "rowsum.default"     1.36
+            "NextMethod"     1.36
+             "get_means"     1.13
+         ".svy_onestage"     1.13
+               "logical"     1.13

@@ -1,0 +1,68 @@
+case: freqs_tay_g4  expr: get_freqs(d_tay, cat5, group = g1)
+median ms: 237.7; profiled 18
+
+--- by total (top 40) ---
+                        fn total.pct self.pct
+               "get_freqs"     99.66    11.99
+                    "eval"     99.66     0.00
+        "suppressWarnings"     99.66     0.00
+     "withCallingHandlers"     99.66     0.00
+       ".taylor_freq_cell"     37.67     7.53
+              ".freq_cell"     37.67     0.00
+         ".taylor_se_step"     21.92     0.00
+           ".srs_mean_var"     15.07    12.33
+                     "sum"     11.30    11.30
+      ".build_group_cells"     10.62     0.00
+             ".joint_vcov"     10.62     0.00
+                 "do.call"      9.93     0.34
+             "<Anonymous>"      9.25     7.88
+           ".svy_onestage"      8.90     1.03
+         ".svy_multistage"      8.90     0.00
+             ".svy_recvar"      8.90     0.00
+                       "["      8.56     0.00
+            "[.data.frame"      7.88     1.71
+   "anyDuplicated.default"      6.16     6.16
+           "anyDuplicated"      6.16     0.00
+         ".taylor_cell_se"      4.45     0.00
+                  "unique"      4.45     0.00
+             ".joint_infl"      3.77     3.77
+ ".build_cluster_matrices"      3.77     0.00
+           ".cell_context"      3.77     0.00
+               "is.finite"      3.42     3.42
+              "Ops.factor"      3.42     3.42
+          "unique.default"      3.08     2.74
+          "rowsum.default"      2.74     1.71
+                  "rowsum"      2.74     0.00
+              "as.numeric"      2.40     2.40
+                 "colSums"      2.40     2.40
+            ".group_codes"      2.40     0.68
+                  "matrix"      2.05     2.05
+                   "is.na"      1.71     1.71
+             ".get_levels"      1.71     0.00
+             "rev.default"      1.37     1.37
+     "vctrs::vec_group_id"      1.37     1.37
+    "vctrs::vec_group_loc"      1.37     1.37
+                     "FUN"      1.37     0.68
+
+--- by self (top 20) ---
+                      fn self.pct
+         ".srs_mean_var"    12.33
+             "get_freqs"    11.99
+                   "sum"    11.30
+           "<Anonymous>"     7.88
+     ".taylor_freq_cell"     7.53
+ "anyDuplicated.default"     6.16
+           ".joint_infl"     3.77
+             "is.finite"     3.42
+            "Ops.factor"     3.42
+        "unique.default"     2.74
+            "as.numeric"     2.40
+               "colSums"     2.40
+                "matrix"     2.05
+          "[.data.frame"     1.71
+        "rowsum.default"     1.71
+                 "is.na"     1.71
+           "rev.default"     1.37
+   "vctrs::vec_group_id"     1.37
+  "vctrs::vec_group_loc"     1.37
+         ".svy_onestage"     1.03

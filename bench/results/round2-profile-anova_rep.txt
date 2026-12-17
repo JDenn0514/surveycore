@@ -1,0 +1,68 @@
+case: anova_rep  expr: get_anova(fit_rep)
+median ms: 4058.4; profiled 3
+
+--- by total (top 40) ---
+                        fn total.pct self.pct
+       ".anova_sequential"     99.89     0.00
+       ".get_anova_single"     99.89     0.00
+                    "eval"     99.89     0.00
+               "get_anova"     99.89     0.00
+        "suppressWarnings"     99.89     0.00
+     "withCallingHandlers"     99.89     0.00
+              "doTryCatch"     93.35     0.00
+                "tryCatch"     93.35     0.00
+            "tryCatchList"     93.35     0.00
+             "tryCatchOne"     93.35     0.00
+       ".refit_drop_terms"     80.16     0.00
+        ".with_error_call"     80.16     0.00
+              "survey_glm"     80.16     0.00
+      ".glm_vcov_dispatch"     59.76     0.00
+     ".glm_replicate_vcov"     57.65     1.44
+          ".glm_wls_refit"     54.66     5.54
+          "stats::.lm.fit"     46.45    14.86
+                   ".Call"     36.92    36.92
+          ".reg_term_test"     19.73     4.77
+          "stats::glm.fit"     12.64     5.54
+       ".glm_fit_weighted"     12.64     0.00
+                   ".degf"      8.98     0.00
+        ".degf_repweights"      8.98     0.00
+ ".glm_degrees_of_freedom"      8.98     0.00
+            "[.data.frame"      7.32     5.43
+                       "["      7.32     0.00
+               "as.matrix"      6.98     0.22
+             "<Anonymous>"      5.32     0.33
+                 "do.call"      4.66     0.00
+                 "glm.fit"      3.88     1.77
+        ".repweights_rank"      3.55     0.00
+                     "sum"      3.44     3.44
+             "summary.glm"      3.44     0.55
+                 "summary"      3.44     0.00
+                  "unlist"      3.33     3.33
+    "as.matrix.data.frame"      3.33     0.00
+               "residuals"      2.88     0.00
+           "residuals.glm"      2.88     0.00
+                  "ifelse"      2.77     0.78
+                 "colSums"      2.33     1.33
+
+--- by self (top 20) ---
+                      fn self.pct
+                 ".Call"    36.92
+        "stats::.lm.fit"    14.86
+        ".glm_wls_refit"     5.54
+        "stats::glm.fit"     5.54
+          "[.data.frame"     5.43
+        ".reg_term_test"     4.77
+                   "sum"     3.44
+                "unlist"     3.33
+                 "which"     2.00
+               "glm.fit"     1.77
+                   "aic"     1.66
+ "anyDuplicated.default"     1.66
+   ".glm_replicate_vcov"     1.44
+               "colSums"     1.33
+         "is.data.frame"     1.00
+            "as.numeric"     0.89
+                "ifelse"     0.78
+                   "%*%"     0.78
+            ".External2"     0.67
+             "is.finite"     0.67

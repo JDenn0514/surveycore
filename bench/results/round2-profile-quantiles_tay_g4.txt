@@ -1,0 +1,68 @@
+case: quantiles_tay_g4  expr: get_quantiles(d_tay, y1, group = g1)
+median ms: 562.2; profiled 7
+
+--- by total (top 40) ---
+                        fn total.pct self.pct
+           "get_quantiles"     99.66     1.01
+                    "eval"     99.66     0.00
+        "suppressWarnings"     99.66     0.00
+     "withCallingHandlers"     99.66     0.00
+ ".quantile_woodruff_cell"     61.41     5.03
+              ".mean_cell"     43.62     0.00
+       ".taylor_mean_cell"     43.62     0.00
+                       "["     32.55     0.00
+            "[.data.frame"     32.21    25.17
+                   ".degf"     29.87     0.00
+         ".svy_multistage"     25.84     0.34
+             ".svy_recvar"     25.84     0.00
+           ".svy_onestage"     25.50     6.38
+                 ".wtd_qs"     11.74     1.01
+          "rowsum.default"     11.07     4.70
+                  "rowsum"     11.07     0.00
+                   "order"      7.05     6.38
+                  "ifelse"      6.38     3.69
+           ".srs_mean_var"      5.37     4.70
+                  "unique"      5.37     0.00
+          "unique.default"      5.03     5.03
+      ".build_group_cells"      4.03     0.00
+   "anyDuplicated.default"      3.69     3.69
+           "anyDuplicated"      3.69     0.00
+                   "which"      3.36     3.36
+                     "rev"      3.02     0.67
+                     "sum"      2.68     2.68
+                  "matrix"      2.35     2.35
+             "rev.default"      2.35     2.35
+                  "cumsum"      2.01     2.01
+                      "[["      2.01     0.67
+ ".build_cluster_matrices"      2.01     0.00
+           ".cell_context"      2.01     0.00
+         ".onestage_whole"      1.68     1.34
+                   ".last"      1.68     0.67
+             ".joint_infl"      1.34     1.34
+                     "max"      1.34     1.34
+                "sort.int"      1.34     1.34
+                   "range"      1.34     0.67
+            ".degf_taylor"      1.34     0.34
+
+--- by self (top 20) ---
+                        fn self.pct
+            "[.data.frame"    25.17
+           ".svy_onestage"     6.38
+                   "order"     6.38
+ ".quantile_woodruff_cell"     5.03
+          "unique.default"     5.03
+          "rowsum.default"     4.70
+           ".srs_mean_var"     4.70
+                  "ifelse"     3.69
+   "anyDuplicated.default"     3.69
+                   "which"     3.36
+                     "sum"     2.68
+                  "matrix"     2.35
+             "rev.default"     2.35
+                  "cumsum"     2.01
+         ".onestage_whole"     1.34
+             ".joint_infl"     1.34
+                     "max"     1.34
+                "sort.int"     1.34
+           "get_quantiles"     1.01
+                 ".wtd_qs"     1.01

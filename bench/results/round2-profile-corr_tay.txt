@@ -1,0 +1,68 @@
+case: corr_tay  expr: get_corr(d_tay, c(y1, y2, y3))
+median ms: 150.4; profiled 29
+
+--- by total (top 40) ---
+                          fn total.pct self.pct
+       "withCallingHandlers"    100.00     0.31
+          "suppressWarnings"    100.00     0.00
+                  "get_corr"     99.69     0.31
+                      "eval"     99.69     0.00
+           ".corr_vcov_pair"     57.01     0.31
+         ".vcov_pair_taylor"     56.70    11.21
+                     ".degf"     33.64     0.00
+              "[.data.frame"     31.46    24.61
+                         "["     31.46     0.00
+               ".svy_recvar"     29.28     0.00
+             ".svy_onestage"     28.66     7.17
+           ".svy_multistage"     28.66     0.00
+            "rowsum.default"     12.15     6.54
+                    "rowsum"     12.15     0.00
+                    "ifelse"      7.17     6.54
+   ".build_cluster_matrices"      6.54     0.31
+              ".group_codes"      4.98     0.00
+     "anyDuplicated.default"      4.67     4.67
+                       "sum"      4.67     4.67
+            "unique.default"      4.67     4.67
+             "anyDuplicated"      4.67     0.00
+                    "unique"      4.67     0.00
+       "vctrs::vec_group_id"      3.74     3.74
+               "rev.default"      2.80     2.80
+ ".project_finite_influence"      2.80     0.00
+                       "rev"      2.80     0.00
+     "vctrs::vec_unique_loc"      2.49     2.49
+                 "is.finite"      2.18     2.18
+              ".degf_taylor"      2.18     0.00
+   "vctrs::vec_unique_count"      1.87     1.87
+           ".onestage_whole"      1.87     1.56
+                       "all"      1.56     1.56
+                   "colSums"      1.56     1.56
+             "[[.data.frame"      1.56     0.31
+            ".onestage_bins"      1.56     0.00
+                        "[["      1.56     0.00
+                     "range"      1.25     0.31
+                     "cbind"      0.93     0.93
+                  "sort.int"      0.93     0.93
+                 ".rangeNum"      0.93     0.62
+
+--- by self (top 20) ---
+                        fn self.pct
+            "[.data.frame"    24.61
+       ".vcov_pair_taylor"    11.21
+           ".svy_onestage"     7.17
+          "rowsum.default"     6.54
+                  "ifelse"     6.54
+   "anyDuplicated.default"     4.67
+                     "sum"     4.67
+          "unique.default"     4.67
+     "vctrs::vec_group_id"     3.74
+             "rev.default"     2.80
+   "vctrs::vec_unique_loc"     2.49
+               "is.finite"     2.18
+ "vctrs::vec_unique_count"     1.87
+         ".onestage_whole"     1.56
+                     "all"     1.56
+                 "colSums"     1.56
+                   "cbind"     0.93
+                "sort.int"     0.93
+               ".rangeNum"     0.62
+               "as.matrix"     0.62

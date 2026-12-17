@@ -1,0 +1,68 @@
+case: ratios_rep_g24  expr: get_ratios(d_rep, y1, y2, group = c(g1, g2))
+median ms: 2606.2; profiled 3
+
+--- by total (top 40) ---
+                            fn total.pct self.pct
+                  "get_ratios"     99.83     1.37
+                        "eval"     99.83     0.00
+            "suppressWarnings"     99.83     0.00
+         "withCallingHandlers"     99.83     0.00
+                         "%*%"     74.49    74.49
+                 ".total_cell"     47.95     0.00
+       ".replicate_total_cell"     47.26     1.03
+       ".replicate_ratio_cell"     42.98     0.68
+                      "ifelse"      7.88     5.48
+                       "is.na"      3.25     3.25
+                         "sum"      3.25     3.25
+               ".srs_mean_var"      3.08     3.08
+                       "which"      2.40     2.40
+                           "["      1.37     0.00
+                "[.data.frame"      1.20     0.17
+                      "unlist"      1.03     1.03
+             "S7::S7_inherits"      1.03     0.17
+          ".build_group_cells"      1.03     0.00
+               ".cell_context"      1.03     0.00
+                   "as.matrix"      1.03     0.00
+        "as.matrix.data.frame"      1.03     0.00
+                     "deparse"      0.86     0.34
+                    "as_class"      0.86     0.00
+                     "sprintf"      0.86     0.00
+                        "%in%"      0.68     0.51
+               "anyDuplicated"      0.68     0.17
+    ".check_unsupported_class"      0.68     0.00
+ ".validate_repweights_finite"      0.68     0.00
+                         "FUN"      0.68     0.00
+                      "vapply"      0.68     0.00
+       "anyDuplicated.default"      0.51     0.51
+              "unique.default"      0.34     0.34
+        "vctrs::vec_group_loc"      0.34     0.34
+                ".deparseOpts"      0.34     0.17
+                       "rbind"      0.34     0.17
+        ".nonprob_rep_na_warn"      0.34     0.00
+                 "<Anonymous>"      0.34     0.00
+                     "do.call"      0.34     0.00
+                      "isTRUE"      0.34     0.00
+                      "unique"      0.34     0.00
+
+--- by self (top 20) ---
+                      fn self.pct
+                   "%*%"    74.49
+                "ifelse"     5.48
+                 "is.na"     3.25
+                   "sum"     3.25
+         ".srs_mean_var"     3.08
+                 "which"     2.40
+            "get_ratios"     1.37
+ ".replicate_total_cell"     1.03
+                "unlist"     1.03
+ ".replicate_ratio_cell"     0.68
+                  "%in%"     0.51
+ "anyDuplicated.default"     0.51
+               "deparse"     0.34
+        "unique.default"     0.34
+  "vctrs::vec_group_loc"     0.34
+          "[.data.frame"     0.17
+       "S7::S7_inherits"     0.17
+         "anyDuplicated"     0.17
+          ".deparseOpts"     0.17
+                 "rbind"     0.17

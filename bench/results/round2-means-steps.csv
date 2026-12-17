@@ -1,0 +1,14 @@
+"label","median_ms","mem_mb","case","idea","max_rel_diff"
+"whole_prototype",43.336900000007,41.0270843505859,"means_tay_steps","whole_prototype",NA
+"checks_and_tidyselect",1.45550000000583,0.402359008789062,"means_tay_steps","checks_and_tidyselect",NA
+"apply_domain",0.296900000002154,0.382240295410156,"means_tay_steps","apply_domain",NA
+"cell_context_codes",11.4838000000077,12.0179901123047,"means_tay_steps","cell_context_codes",NA
+"psu_frame",2.02840000000037,2.32356262207031,"means_tay_steps","psu_frame",NA
+"rows_and_subsets",1.89920000000399,4.15133666992188,"means_tay_steps","rows_and_subsets",NA
+"cell_sums_rowsum",3.63469999999921,3.99095153808594,"means_tay_steps","cell_sums_rowsum",NA
+"influence",0.776099999995949,0.747726440429688,"means_tay_steps","influence",NA
+"psu_totals_rowsum",6.34829999999909,3.82048034667969,"means_tay_steps","psu_totals_rowsum",NA
+"onestage_variance",1.06580000000633,0.689720153808594,"means_tay_steps","onestage_variance",NA
+"srs_variance",7.77019999999595,7.98204803466797,"means_tay_steps","srs_variance",NA
+"whole_engine",24.9609999999976,26.7307281494141,"means_tay_steps","whole_engine",NA
+"result_tibble",0.567500000002497,0,"means_tay_steps","result_tibble",NA

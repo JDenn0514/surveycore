@@ -1,0 +1,68 @@
+case: means_small_g24  expr: get_means(s_tay, y1, group = c(g1, g2))
+median ms: 18.6; profiled 40
+
+--- by total (top 40) ---
+                        fn total.pct self.pct
+               "get_means"     98.11     1.89
+                    "eval"     98.11     0.00
+        "suppressWarnings"     98.11     0.00
+     "withCallingHandlers"     98.11     0.00
+                 "do.call"     26.42     3.77
+             "<Anonymous>"     26.42     0.00
+                   "rbind"     22.64     5.66
+              ".mean_cell"     18.87     0.00
+       ".taylor_mean_cell"     16.98     5.66
+    ".resolve_tidy_select"     16.98     0.00
+              "doTryCatch"     16.98     0.00
+        "eval_select_impl"     16.98     0.00
+ "tidyselect::eval_select"     16.98     0.00
+                "tryCatch"     16.98     0.00
+            "tryCatchList"     16.98     0.00
+             "tryCatchOne"     16.98     0.00
+        "vars_select_eval"     16.98     0.00
+   "with_subscript_errors"     16.98     0.00
+                       "["     11.32     0.00
+         ".resolve_groups"      9.43     0.00
+            "[.data.frame"      9.43     0.00
+                    "%in%"      7.55     3.77
+               "as.vector"      7.55     3.77
+                      "[["      7.55     1.89
+          "walk_data_tree"      7.55     1.89
+                  "levels"      5.66     5.66
+                   "which"      5.66     5.66
+                  "ifelse"      5.66     3.77
+           "[[.data.frame"      5.66     1.89
+      ".build_group_cells"      5.66     0.00
+     ".make_result_tibble"      5.66     0.00
+        "as.vector.factor"      5.66     0.00
+       "tibble::as_tibble"      5.66     0.00
+                     "FUN"      3.77     3.77
+              "NextMethod"      3.77     3.77
+         ".svy_multistage"      3.77     1.89
+              "[<-.factor"      3.77     1.89
+                  "unique"      3.77     1.89
+             ".joint_vcov"      3.77     0.00
+             ".svy_recvar"      3.77     0.00
+
+--- by self (top 20) ---
+                  fn self.pct
+             "rbind"     5.66
+ ".taylor_mean_cell"     5.66
+            "levels"     5.66
+             "which"     5.66
+           "do.call"     3.77
+              "%in%"     3.77
+         "as.vector"     3.77
+            "ifelse"     3.77
+               "FUN"     3.77
+        "NextMethod"     3.77
+         "get_means"     1.89
+                "[["     1.89
+    "walk_data_tree"     1.89
+     "[[.data.frame"     1.89
+   ".svy_multistage"     1.89
+        "[<-.factor"     1.89
+            "unique"     1.89
+             ".Call"     1.89
+      ".deparseOpts"     1.89
+     ".srs_mean_var"     1.89

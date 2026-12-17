@@ -1,0 +1,68 @@
+case: means_rep  expr: get_means(d_rep, y1)
+median ms: 110.1; profiled 40
+
+--- by total (top 40) ---
+                            fn total.pct self.pct
+                   "get_means"     99.72     0.28
+                        "eval"     99.72     0.00
+            "suppressWarnings"     99.72     0.00
+         "withCallingHandlers"     99.72     0.00
+                  ".mean_cell"     36.13     0.00
+        ".replicate_mean_cell"     35.85     0.28
+        "as.matrix.data.frame"     31.65     0.28
+               ".cell_context"     31.65     0.00
+                   "as.matrix"     31.65     0.00
+                      "unlist"     31.09    31.09
+                   "crossprod"     30.25    30.25
+    ".check_unsupported_class"     27.17     0.00
+                         "FUN"     25.77     0.28
+ ".validate_repweights_finite"     25.77     0.00
+                      "vapply"     25.77     0.00
+                         "sum"     24.37    24.37
+               ".srs_mean_var"      3.08     2.52
+                          "[["      2.80     0.56
+                    "tryCatch"      2.52     0.28
+               "[[.data.frame"      2.24     0.84
+        ".resolve_tidy_select"      2.24     0.00
+                  "doTryCatch"      2.24     0.00
+     "tidyselect::eval_select"      2.24     0.00
+                "tryCatchList"      2.24     0.00
+                 "tryCatchOne"      2.24     0.00
+            "eval_select_impl"      1.96     0.00
+                       "is.na"      1.68     1.68
+            "vars_select_eval"      1.68     0.00
+       "with_subscript_errors"      1.68     0.00
+    ".validate_weights_not_na"      1.40     0.00
+                      "ifelse"      1.12     0.84
+            ".mean_domain_vec"      1.12     0.56
+                 "<Anonymous>"      1.12     0.56
+                        "%in%"      0.84     0.28
+                     "deparse"      0.56     0.56
+                       "names"      0.56     0.56
+                  "dots_split"      0.56     0.28
+                      "isTRUE"      0.56     0.28
+                   "set_names"      0.56     0.28
+         ".make_result_tibble"      0.56     0.00
+
+--- by self (top 20) ---
+                     fn self.pct
+               "unlist"    31.09
+            "crossprod"    30.25
+                  "sum"    24.37
+        ".srs_mean_var"     2.52
+                "is.na"     1.68
+        "[[.data.frame"     0.84
+               "ifelse"     0.84
+                   "[["     0.56
+     ".mean_domain_vec"     0.56
+          "<Anonymous>"     0.56
+              "deparse"     0.56
+                "names"     0.56
+            "get_means"     0.28
+ ".replicate_mean_cell"     0.28
+ "as.matrix.data.frame"     0.28
+                  "FUN"     0.28
+             "tryCatch"     0.28
+                 "%in%"     0.28
+           "dots_split"     0.28
+               "isTRUE"     0.28

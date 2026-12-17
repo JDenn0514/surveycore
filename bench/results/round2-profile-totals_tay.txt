@@ -1,0 +1,68 @@
+case: totals_tay  expr: get_totals(d_tay, y1)
+median ms: 43.4; profiled 40
+
+--- by total (top 40) ---
+                         fn total.pct self.pct
+               "get_totals"     99.26     0.74
+                     "eval"     99.26     0.00
+         "suppressWarnings"     99.26     0.00
+      "withCallingHandlers"     99.26     0.00
+          ".taylor_se_step"     36.03     0.74
+              ".joint_vcov"     33.09     0.74
+          ".svy_multistage"     30.88     0.00
+              ".svy_recvar"     30.88     0.00
+            ".svy_onestage"     29.41     8.82
+  ".build_cluster_matrices"     28.68     0.00
+            ".cell_context"     28.68     0.00
+              ".total_cell"     24.26     0.00
+       ".taylor_total_cell"     23.53     0.00
+             ".group_codes"     22.06     1.47
+    "vctrs::vec_unique_loc"     11.76    11.76
+      "vctrs::vec_group_id"     11.03    11.03
+            ".srs_mean_var"     11.03     5.15
+                   "ifelse"      8.82     8.82
+                   "rowsum"      7.35     0.74
+           "rowsum.default"      6.62     1.47
+                       "!="      5.15     5.15
+           "unique.default"      5.15     5.15
+                   "unique"      5.15     0.00
+          ".onestage_whole"      4.41     2.94
+                      "rev"      4.41     0.74
+              "rev.default"      3.68     3.68
+                   "matrix"      3.68     0.74
+                      "sum"      2.94     2.94
+         ".mean_domain_vec"      2.94     2.21
+           ".onestage_bins"      2.94     0.00
+                  "do.call"      2.94     0.00
+                ".rangeNum"      2.21     2.21
+              "<Anonymous>"      2.21     2.21
+                        "c"      2.21     2.21
+ ".check_unsupported_class"      2.21     0.00
+     ".resolve_tidy_select"      2.21     0.00
+          ".taylor_cell_se"      2.21     0.00
+ ".validate_weights_not_na"      2.21     0.00
+               "doTryCatch"      2.21     0.00
+         "eval_select_impl"      2.21     0.00
+
+--- by self (top 20) ---
+                      fn self.pct
+ "vctrs::vec_unique_loc"    11.76
+   "vctrs::vec_group_id"    11.03
+         ".svy_onestage"     8.82
+                "ifelse"     8.82
+         ".srs_mean_var"     5.15
+                    "!="     5.15
+        "unique.default"     5.15
+           "rev.default"     3.68
+       ".onestage_whole"     2.94
+                   "sum"     2.94
+      ".mean_domain_vec"     2.21
+             ".rangeNum"     2.21
+           "<Anonymous>"     2.21
+                     "c"     2.21
+          ".group_codes"     1.47
+        "rowsum.default"     1.47
+                   "all"     1.47
+                 "anyNA"     1.47
+              "colnames"     1.47
+                 "is.na"     1.47

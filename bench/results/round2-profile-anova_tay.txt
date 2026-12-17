@@ -1,0 +1,68 @@
+case: anova_tay  expr: get_anova(fit_tay)
+median ms: 1483.4; profiled 3
+
+--- by total (top 40) ---
+                         fn total.pct self.pct
+        ".get_anova_single"    100.00     0.31
+      "withCallingHandlers"    100.00     0.31
+                     "eval"    100.00     0.00
+                "get_anova"    100.00     0.00
+         "suppressWarnings"    100.00     0.00
+        ".anova_sequential"     99.39     0.00
+               "doTryCatch"     79.82     0.00
+                 "tryCatch"     79.82     0.00
+             "tryCatchList"     79.82     0.00
+              "tryCatchOne"     79.82     0.00
+        ".refit_drop_terms"     50.46     0.00
+               "survey_glm"     50.15     0.31
+         ".with_error_call"     50.15     0.00
+           ".reg_term_test"     48.93    11.01
+           "stats::glm.fit"     29.36    12.84
+        ".glm_fit_weighted"     29.36     0.00
+                        "["     18.35     0.00
+             "[.data.frame"     17.74    12.54
+       ".glm_vcov_dispatch"     15.29     0.00
+              "<Anonymous>"     13.46     0.31
+                  "do.call"     12.84     0.00
+                  "glm.fit"     10.70     3.98
+                    ".Call"     10.40    10.40
+              "summary.glm"      9.48     1.22
+                  "summary"      9.48     0.00
+                    ".degf"      8.56     0.00
+  ".glm_degrees_of_freedom"      8.56     0.00
+ ".taylor_var_score_matrix"      8.56     0.00
+                "residuals"      8.26     0.00
+            "residuals.glm"      8.26     0.00
+                   "ifelse"      7.95     2.14
+                      "aic"      7.03     6.73
+          ".svy_multistage"      6.42     0.00
+            ".svy_onestage"      6.42     0.00
+              ".svy_recvar"      6.42     0.00
+                    "which"      5.81     5.81
+              "rev.default"      5.50     5.50
+                      "rev"      5.50     0.00
+                     "mean"      5.20     4.59
+      ".lrt_weight_divisor"      4.89     0.00
+
+--- by self (top 20) ---
+                      fn self.pct
+        "stats::glm.fit"    12.84
+          "[.data.frame"    12.54
+        ".reg_term_test"    11.01
+                 ".Call"    10.40
+                   "aic"     6.73
+                 "which"     5.81
+           "rev.default"     5.50
+                  "mean"     4.59
+ "anyDuplicated.default"     4.59
+               "glm.fit"     3.98
+            "as.numeric"     3.06
+                "ifelse"     2.14
+                   "sum"     1.83
+           "summary.glm"     1.22
+                 "is.na"     1.22
+            "NextMethod"     0.92
+ "vctrs::vec_unique_loc"     0.92
+                   "%*%"     0.92
+        "unique.default"     0.92
+              "variance"     0.92

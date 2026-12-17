@@ -1,0 +1,46 @@
+case: freqs_small  expr: get_freqs(s_tay, cat5)
+median ms: 3.4; profiled 40
+
+--- by total (top 40) ---
+                         fn total.pct self.pct
+                     "eval"       100        0
+                "get_freqs"       100        0
+         "suppressWarnings"       100        0
+      "withCallingHandlers"       100        0
+  "tidyselect::eval_select"        40       10
+     ".resolve_tidy_select"        40        0
+               "doTryCatch"        40        0
+                 "tryCatch"        40        0
+             "tryCatchList"        40        0
+              "tryCatchOne"        40        0
+         "vars_select_eval"        30       10
+         "eval_select_impl"        30        0
+    "with_subscript_errors"        30        0
+               ".freq_cell"        20        0
+        ".taylor_freq_cell"        20        0
+                     "%||%"        10       10
+ ".check_unsupported_class"        10       10
+                ".External"        10       10
+      ".make_result_tibble"        10       10
+            ".srs_mean_var"        10       10
+                        "@"        10       10
+                   "levels"        10       10
+                   "matrix"        10       10
+              ".get_levels"        10        0
+               "dots_split"        10        0
+              "dots_values"        10        0
+                      "env"        10        0
+                      "lgl"        10        0
+
+--- by self (top 20) ---
+                         fn self.pct
+  "tidyselect::eval_select"       10
+         "vars_select_eval"       10
+                     "%||%"       10
+ ".check_unsupported_class"       10
+                ".External"       10
+      ".make_result_tibble"       10
+            ".srs_mean_var"       10
+                        "@"       10
+                   "levels"       10
+                   "matrix"       10

@@ -1,0 +1,68 @@
+case: means_tay  expr: get_means(d_tay, y1)
+median ms: 60.2; profiled 40
+
+--- by total (top 40) ---
+                        fn total.pct self.pct
+                    "eval"    100.00     0.82
+               "get_means"    100.00     0.00
+        "suppressWarnings"    100.00     0.00
+     "withCallingHandlers"    100.00     0.00
+         ".taylor_se_step"     39.34     0.00
+             ".joint_vcov"     38.52     0.00
+           ".svy_onestage"     36.89     7.38
+         ".svy_multistage"     36.89     0.00
+             ".svy_recvar"     36.89     0.00
+       ".taylor_mean_cell"     26.23     0.82
+              ".mean_cell"     26.23     0.00
+ ".build_cluster_matrices"     25.41     0.00
+           ".cell_context"     25.41     0.00
+            ".group_codes"     18.85     1.64
+          "rowsum.default"     11.48     4.92
+                  "rowsum"     11.48     0.00
+     "vctrs::vec_group_id"     10.66    10.66
+           ".srs_mean_var"     10.66     7.38
+   "vctrs::vec_unique_loc"      9.84     9.84
+                  "ifelse"      9.02     8.20
+                     "sum"      6.56     6.56
+          "unique.default"      6.56     6.56
+                     "rev"      6.56     1.64
+                  "unique"      6.56     0.00
+             "rev.default"      4.92     4.92
+                  "matrix"      4.10     3.28
+                "tabulate"      4.10     3.28
+               ".rangeNum"      3.28     3.28
+        ".mean_domain_vec"      3.28     2.46
+        "eval_select_impl"      3.28     0.82
+          ".onestage_bins"      3.28     0.00
+    ".resolve_tidy_select"      3.28     0.00
+              "doTryCatch"      3.28     0.00
+                   "range"      3.28     0.00
+ "tidyselect::eval_select"      3.28     0.00
+                "tryCatch"      3.28     0.00
+            "tryCatchList"      3.28     0.00
+             "tryCatchOne"      3.28     0.00
+             ".joint_infl"      2.46     2.46
+                 "colSums"      2.46     2.46
+
+--- by self (top 20) ---
+                      fn self.pct
+   "vctrs::vec_group_id"    10.66
+ "vctrs::vec_unique_loc"     9.84
+                "ifelse"     8.20
+         ".svy_onestage"     7.38
+         ".srs_mean_var"     7.38
+                   "sum"     6.56
+        "unique.default"     6.56
+        "rowsum.default"     4.92
+           "rev.default"     4.92
+                "matrix"     3.28
+              "tabulate"     3.28
+             ".rangeNum"     3.28
+      ".mean_domain_vec"     2.46
+           ".joint_infl"     2.46
+               "colSums"     2.46
+          ".group_codes"     1.64
+                   "rev"     1.64
+                     "c"     1.64
+                  "eval"     0.82
+     ".taylor_mean_cell"     0.82

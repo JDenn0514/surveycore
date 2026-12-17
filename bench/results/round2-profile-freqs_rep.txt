@@ -1,0 +1,64 @@
+case: freqs_rep  expr: get_freqs(d_rep, cat5)
+median ms: 218.2; profiled 13
+
+--- by total (top 40) ---
+                            fn total.pct self.pct
+                   "get_freqs"    100.00    12.22
+                        "eval"    100.00     0.00
+            "suppressWarnings"    100.00     0.00
+         "withCallingHandlers"    100.00     0.00
+             ".freq_rep_total"     46.15    27.15
+        ".replicate_freq_cell"     34.84     0.90
+                  ".freq_cell"     34.84     0.00
+        "as.matrix.data.frame"     19.00     0.45
+               ".cell_context"     19.00     0.00
+                   "as.matrix"     19.00     0.00
+                      "unlist"     18.55    18.55
+                         "%*%"     15.84    15.84
+                         "sum"     12.22    12.22
+    ".check_unsupported_class"      9.95     0.00
+ ".validate_repweights_finite"      9.95     0.00
+                         "FUN"      9.95     0.00
+                      "vapply"      9.95     0.00
+               ".srs_mean_var"      5.88     4.98
+                       "which"      3.17     3.17
+                          "[["      1.36     0.90
+                       "is.na"      0.90     0.90
+              "unique.default"      0.90     0.90
+                 ".get_levels"      0.90     0.00
+                      "unique"      0.90     0.00
+                       ".Call"      0.45     0.45
+                      "lapply"      0.45     0.45
+                  "NextMethod"      0.45     0.45
+                    "sys.call"      0.45     0.45
+                        "%in%"      0.45     0.00
+        ".resolve_tidy_select"      0.45     0.00
+                           "["      0.45     0.00
+                    "[.factor"      0.45     0.00
+               "[[.data.frame"      0.45     0.00
+                  "doTryCatch"      0.45     0.00
+                  "dots_split"      0.45     0.00
+                         "env"      0.45     0.00
+            "eval_select_impl"      0.45     0.00
+     "tidyselect::eval_select"      0.45     0.00
+                    "tryCatch"      0.45     0.00
+                "tryCatchList"      0.45     0.00
+
+--- by self (top 20) ---
+                     fn self.pct
+      ".freq_rep_total"    27.15
+               "unlist"    18.55
+                  "%*%"    15.84
+            "get_freqs"    12.22
+                  "sum"    12.22
+        ".srs_mean_var"     4.98
+                "which"     3.17
+ ".replicate_freq_cell"     0.90
+                   "[["     0.90
+                "is.na"     0.90
+       "unique.default"     0.90
+ "as.matrix.data.frame"     0.45
+                ".Call"     0.45
+               "lapply"     0.45
+           "NextMethod"     0.45
+             "sys.call"     0.45

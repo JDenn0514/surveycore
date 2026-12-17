@@ -1,0 +1,15 @@
+"label","median_ms","mem_mb","case","idea","max_rel_diff"
+"package",1441.6908,1773.36013793945,"anova_tay","package",0
+"package",3836.36250000001,4364.81353759766,"anova_rep","package",0
+"package",534.075900000005,870.217643737793,"anova_tay_wald","package",0
+"package",2833.68720000001,3351.89426422119,"anova_rep_wald","package",0
+"prototype",1109.9176,822.056144714355,"anova_tay","all+c",0
+"prototype",1501.5031,1184.41516876221,"anova_rep","all+c",5.5733417430579e-12
+"prototype",318.104700000006,328.359596252441,"anova_tay_wald","all+c",0
+"prototype",657.372400000007,571.407905578613,"anova_rep_wald","all+c",3.05522274146597e-12
+"prototype",929.558100000008,572.550682067871,"anova_tay","all+c+lm",2.21630710590441e-11
+"prototype",1323.68950000001,934.909706115723,"anova_rep","all+c+lm",2.21630710590441e-11
+"prototype",325.490500000008,328.359596252441,"anova_tay_wald","all+c+lm",0
+"prototype",660.31790000001,571.407905578613,"anova_rep_wald","all+c+lm",3.05522274146597e-12
+"prototype",1267.98280000001,999.119522094727,"anova_rep","all+lm+pattern",2.21630710590441e-11
+"prototype",610.508100000011,635.617721557617,"anova_rep_wald","all+lm+pattern",1.23046017819206e-12

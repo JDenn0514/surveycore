@@ -1,0 +1,68 @@
+case: glm_rep  expr: survey_glm(d_rep, y2 ~ y3 + g1 + g2)
+median ms: 3384.6; profiled 3
+
+--- by total (top 40) ---
+                            fn total.pct self.pct
+                  "survey_glm"     99.86     0.14
+                        "eval"     99.86     0.00
+            "suppressWarnings"     99.86     0.00
+         "withCallingHandlers"     99.86     0.00
+          ".glm_vcov_dispatch"     86.89     0.00
+         ".glm_replicate_vcov"     85.61     1.14
+              ".glm_wls_refit"     83.62     5.41
+              "stats::.lm.fit"     77.21    13.25
+                       ".Call"     65.24    65.24
+                "[.data.frame"      5.56     4.84
+                           "["      5.56     0.00
+                 "<Anonymous>"      3.99     0.00
+                       ".degf"      3.85     0.00
+            ".degf_repweights"      3.85     0.00
+     ".glm_degrees_of_freedom"      3.85     0.00
+                     "do.call"      3.70     0.00
+                   "as.matrix"      2.85     0.00
+                     "glm.fit"      2.71     1.00
+                      "unlist"      1.71     1.71
+            ".repweights_rank"      1.71     0.00
+        "as.matrix.data.frame"      1.71     0.00
+                         "sum"      1.42     1.42
+                 "summary.glm"      1.28     0.14
+         "model.frame.default"      1.28     0.00
+          "stats::model.frame"      1.28     0.00
+                     "summary"      1.28     0.00
+                  ".External2"      1.14     0.43
+                     "colSums"      1.14     0.43
+                      "ifelse"      1.14     0.28
+                         "FUN"      1.14     0.00
+                   "residuals"      1.14     0.00
+               "residuals.glm"      1.14     0.00
+                      "vapply"      1.14     0.00
+    ".check_unsupported_class"      1.00     0.00
+ ".validate_repweights_finite"      1.00     0.00
+                       "which"      0.85     0.85
+               "is.data.frame"      0.71     0.71
+          "na.omit.data.frame"      0.71     0.00
+       "anyDuplicated.default"      0.57     0.57
+                          "[["      0.57     0.28
+
+--- by self (top 20) ---
+                      fn self.pct
+                 ".Call"    65.24
+        "stats::.lm.fit"    13.25
+        ".glm_wls_refit"     5.41
+          "[.data.frame"     4.84
+                "unlist"     1.71
+                   "sum"     1.42
+   ".glm_replicate_vcov"     1.14
+               "glm.fit"     1.00
+                 "which"     0.85
+         "is.data.frame"     0.71
+ "anyDuplicated.default"     0.57
+            ".External2"     0.43
+               "colSums"     0.43
+                "ifelse"     0.28
+                    "[["     0.28
+         "[[.data.frame"     0.28
+             "crossprod"     0.28
+            "survey_glm"     0.14
+           "summary.glm"     0.14
+                "unique"     0.14

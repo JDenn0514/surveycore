@@ -1,0 +1,41 @@
+case: corr_rep  expr: get_corr(d_rep, c(y1, y2, y3))
+median ms: 1094.6; profiled 4
+
+--- by total (top 40) ---
+                              fn total.pct self.pct
+                          "eval"    100.00     0.00
+                      "get_corr"    100.00     0.00
+              "suppressWarnings"    100.00     0.00
+           "withCallingHandlers"    100.00     0.00
+          ".vcov_pair_replicate"     97.51    45.17
+               ".corr_vcov_pair"     97.51     0.00
+                           "sum"     44.55    44.55
+                     "as.matrix"      8.10     0.00
+          "as.matrix.data.frame"      8.10     0.00
+                        "unlist"      7.79     7.79
+                           "FUN"      2.18     0.31
+      ".check_unsupported_class"      2.18     0.00
+   ".validate_repweights_finite"      2.18     0.00
+                        "vapply"      2.18     0.00
+                        "ifelse"      0.93     0.62
+                          "%in%"      0.62     0.31
+                    "as.numeric"      0.31     0.31
+                        "levels"      0.31     0.31
+                         "names"      0.31     0.31
+                         "which"      0.31     0.31
+ ".attach_corr_inference_labels"      0.31     0.00
+                            "[["      0.31     0.00
+                 "[[.data.frame"      0.31     0.00
+
+--- by self (top 20) ---
+                     fn self.pct
+ ".vcov_pair_replicate"    45.17
+                  "sum"    44.55
+               "unlist"     7.79
+               "ifelse"     0.62
+                  "FUN"     0.31
+                 "%in%"     0.31
+           "as.numeric"     0.31
+               "levels"     0.31
+                "names"     0.31
+                "which"     0.31

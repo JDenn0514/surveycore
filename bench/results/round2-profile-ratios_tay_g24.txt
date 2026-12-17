@@ -1,0 +1,68 @@
+case: ratios_tay_g24  expr: get_ratios(d_tay, y1, y2, group = c(g1, g2))
+median ms: 1473.5; profiled 3
+
+--- by total (top 40) ---
+                    fn total.pct self.pct
+          "get_ratios"    100.00     1.37
+                "eval"    100.00     0.00
+    "suppressWarnings"    100.00     0.00
+ "withCallingHandlers"    100.00     0.00
+         ".total_cell"     73.97     0.34
+  ".taylor_total_cell"     73.29     2.05
+         ".svy_recvar"     51.71     0.00
+     ".svy_multistage"     51.03     0.34
+       ".svy_onestage"     50.68     9.59
+   ".delta_ratio_cell"     23.63     0.00
+              "ifelse"     19.86    14.38
+      "rowsum.default"     15.41     6.85
+              "rowsum"     15.41     0.00
+         "rev.default"     11.99    11.99
+                 "rev"     11.99     0.00
+              "unique"      7.53     0.00
+      "unique.default"      7.19     7.19
+       ".srs_mean_var"      5.82     5.48
+               "which"      5.82     5.48
+                 "sum"      5.48     5.48
+     ".onestage_whole"      5.48     4.45
+         "<Anonymous>"      5.14     1.03
+                 "@<-"      4.11     0.00
+       "@<-.S7_object"      4.11     0.00
+              "prop<-"      4.11     0.00
+           "validator"      3.42     0.34
+      "class_validate"      3.42     0.00
+       "validate_from"      3.42     0.00
+     ".taylor_cell_se"      2.74     0.00
+                   "["      2.40     0.00
+              "matrix"      2.05     1.37
+        "[.data.frame"      2.05     0.34
+                "sort"      2.05     0.34
+             "colSums"      1.71     1.71
+               "is.na"      1.71     1.71
+                 "max"      1.71     1.71
+            "tabulate"      1.71     1.71
+            "sort.int"      1.71     1.03
+  ".build_group_cells"      1.71     0.00
+         ".joint_vcov"      1.71     0.00
+
+--- by self (top 20) ---
+                      fn self.pct
+                "ifelse"    14.38
+           "rev.default"    11.99
+         ".svy_onestage"     9.59
+        "unique.default"     7.19
+        "rowsum.default"     6.85
+         ".srs_mean_var"     5.48
+                 "which"     5.48
+                   "sum"     5.48
+       ".onestage_whole"     4.45
+    ".taylor_total_cell"     2.05
+               "colSums"     1.71
+                 "is.na"     1.71
+                   "max"     1.71
+              "tabulate"     1.71
+            "get_ratios"     1.37
+                "matrix"     1.37
+                   "all"     1.37
+ "anyDuplicated.default"     1.37
+           "<Anonymous>"     1.03
+              "sort.int"     1.03

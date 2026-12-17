@@ -1,0 +1,68 @@
+case: corr_tay_g4  expr: get_corr(d_tay, c(y1, y2, y3), group = g1)
+median ms: 449.1; profiled 10
+
+--- by total (top 40) ---
+                          fn total.pct self.pct
+                  "get_corr"    100.00     0.84
+                      "eval"    100.00     0.00
+          "suppressWarnings"    100.00     0.00
+       "withCallingHandlers"    100.00     0.00
+         ".vcov_pair_taylor"     79.78    17.13
+           ".corr_vcov_pair"     79.78     0.00
+               ".svy_recvar"     35.39     0.00
+             ".svy_onestage"     35.11     7.30
+           ".svy_multistage"     35.11     0.00
+                    "rowsum"     16.01     0.28
+            "rowsum.default"     15.73     9.27
+              "[.data.frame"     15.45     7.58
+                         "["     15.45     0.00
+                    "ifelse"     13.20     9.27
+                     ".degf"     10.11     0.00
+ ".project_finite_influence"      8.15     0.00
+                 "is.finite"      7.58     7.58
+     "anyDuplicated.default"      6.46     6.46
+             "anyDuplicated"      6.46     0.00
+            "unique.default"      5.62     5.62
+                    "unique"      5.62     0.00
+        ".build_group_cells"      5.34     0.00
+                       "sum"      5.06     5.06
+                     "which"      3.93     3.93
+                       "rev"      3.37     0.28
+               "rev.default"      3.09     3.09
+            ".onestage_bins"      2.53     0.00
+                 ".rangeNum"      2.25     1.12
+                     "range"      2.25     0.00
+           ".onestage_whole"      1.97     1.69
+   ".build_cluster_matrices"      1.69     0.00
+                   "colSums"      1.40     1.40
+                       "all"      1.12     1.12
+                     "cbind"      1.12     1.12
+                  "tabulate"      1.12     1.12
+                       "max"      0.84     0.84
+                       "min"      0.84     0.84
+                      "sort"      0.84     0.28
+              ".group_codes"      0.84     0.00
+                     "anyNA"      0.56     0.56
+
+--- by self (top 20) ---
+                      fn self.pct
+     ".vcov_pair_taylor"    17.13
+        "rowsum.default"     9.27
+                "ifelse"     9.27
+          "[.data.frame"     7.58
+             "is.finite"     7.58
+         ".svy_onestage"     7.30
+ "anyDuplicated.default"     6.46
+        "unique.default"     5.62
+                   "sum"     5.06
+                 "which"     3.93
+           "rev.default"     3.09
+       ".onestage_whole"     1.69
+               "colSums"     1.40
+             ".rangeNum"     1.12
+                   "all"     1.12
+                 "cbind"     1.12
+              "tabulate"     1.12
+              "get_corr"     0.84
+                   "max"     0.84
+                   "min"     0.84

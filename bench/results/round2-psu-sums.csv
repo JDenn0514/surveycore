@@ -1,0 +1,11 @@
+"label","median_ms","mem_mb","case","idea","max_rel_diff"
+"rowsum_padded",41.7453000000023,9.79084777832031,"psu_totals_step_g24","rowsum_padded",0
+"c_group_sums",2.06649999999797,1.86175537109375,"psu_totals_step_g24","c_group_sums",0
+"package",41.0419000000104,43.9476776123047,"means_tay","engine+psu-c",6.40168114015869e-15
+"prototype",35.5632999999997,37.7272262573242,"means_tay","engine+psu-c",6.40168114015869e-15
+"package",296.220500000004,432.929054260254,"means_tay_g24","engine+psu-c",4.234964919803e-15
+"prototype",53.8035000000008,53.4533767700195,"means_tay_g24","engine+psu-c",4.234964919803e-15
+"package",228.9368,288.33667755127,"freqs_tay_g4","engine+psu-c",1.6940658945086e-21
+"prototype",41.5648000000033,44.4484329223633,"freqs_tay_g4","engine+psu-c",1.6940658945086e-21
+"package",641.026200000006,656.281242370605,"quantiles_tay_g4","engine+psu-c",0
+"prototype",63.4848999999988,57.4041290283203,"quantiles_tay_g4","engine+psu-c",0

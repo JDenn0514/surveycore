@@ -1,0 +1,68 @@
+case: diffs_tay  expr: get_diffs(d_tay, y1, treats = g2)
+median ms: 350.1; profiled 12
+
+--- by total (top 40) ---
+                            fn total.pct self.pct
+            "suppressWarnings"    100.00     0.27
+                        "eval"     99.73     0.00
+                   "get_diffs"     99.73     0.00
+         "withCallingHandlers"     99.73     0.00
+                  "survey_glm"     90.79     0.81
+                "[.data.frame"     37.94    24.66
+                           "["     37.94     0.00
+                 "<Anonymous>"     35.23     0.27
+                     "do.call"     29.54     0.00
+                     "glm.fit"     23.31    11.11
+          ".glm_vcov_dispatch"     21.68     0.00
+                       ".degf"     19.24     0.00
+     ".glm_degrees_of_freedom"     19.24     0.00
+                 "summary.glm"     13.55     0.54
+                     "summary"     13.55     0.00
+               "residuals.glm"     12.74     0.27
+                   "residuals"     12.74     0.00
+                      "ifelse"     12.47     1.90
+                       "which"     11.11    10.84
+               "anyDuplicated"     10.84     0.27
+       "anyDuplicated.default"     10.57    10.57
+                  ".External2"     10.57     1.08
+          "stats::model.frame"     10.30     0.27
+         "model.frame.default"     10.03     0.54
+          "na.omit.data.frame"      9.21     0.27
+                       ".Call"      7.05     7.05
+    ".taylor_var_score_matrix"      5.69     0.00
+ ".glm_check_predictor_levels"      4.88     0.00
+         ".build_diffs_output"      3.52     2.71
+     ".build_cluster_matrices"      2.98     0.00
+               ".svy_onestage"      2.71     0.54
+             ".svy_multistage"      2.71     0.00
+                 ".svy_recvar"      2.71     0.00
+                         "aic"      2.44     2.17
+                  ".glm_score"      2.44     1.63
+                ".group_codes"      2.17     1.08
+                  "NextMethod"      2.17     1.08
+              "survey_glm_fit"      2.17     0.54
+                       "clean"      1.90     0.27
+    ".extract_clean_estimates"      1.90     0.00
+
+--- by self (top 20) ---
+                      fn self.pct
+          "[.data.frame"    24.66
+               "glm.fit"    11.11
+                 "which"    10.84
+ "anyDuplicated.default"    10.57
+                 ".Call"     7.05
+   ".build_diffs_output"     2.71
+                   "aic"     2.17
+                "ifelse"     1.90
+            ".glm_score"     1.63
+            "as.numeric"     1.63
+                   "sum"     1.63
+        "unique.default"     1.36
+            ".External2"     1.08
+          ".group_codes"     1.08
+            "NextMethod"     1.08
+                 "is.na"     1.08
+   "vctrs::vec_group_id"     1.08
+            "survey_glm"     0.81
+                   "%*%"     0.81
+            "Ops.factor"     0.81

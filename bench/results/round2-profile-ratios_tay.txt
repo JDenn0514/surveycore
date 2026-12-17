@@ -1,0 +1,68 @@
+case: ratios_tay  expr: get_ratios(d_tay, y1, y2)
+median ms: 93; profiled 29
+
+--- by total (top 40) ---
+                        fn total.pct self.pct
+              "get_ratios"    100.00     1.42
+                    "eval"    100.00     0.00
+        "suppressWarnings"    100.00     0.00
+     "withCallingHandlers"    100.00     0.00
+      ".taylor_total_cell"     51.42     1.89
+             ".total_cell"     51.42     0.00
+             ".svy_recvar"     46.23     0.00
+           ".svy_onestage"     44.81    11.32
+         ".svy_multistage"     44.81     0.00
+       ".delta_ratio_cell"     16.04     0.00
+           ".srs_mean_var"     14.62     8.96
+ ".build_cluster_matrices"     12.74     0.00
+           ".cell_context"     12.74     0.00
+             ".joint_vcov"     11.79     0.00
+                     "rev"     11.32     0.00
+             "rev.default"     10.85    10.85
+                  "ifelse"      9.43     6.60
+                  "rowsum"      9.43     0.47
+         ".taylor_cell_se"      9.43     0.00
+          "rowsum.default"      8.96     2.83
+            ".group_codes"      7.08     0.94
+                     "sum"      6.60     6.60
+          "unique.default"      5.66     5.66
+                  "unique"      5.66     0.00
+   "vctrs::vec_unique_loc"      5.19     4.25
+             "<Anonymous>"      4.72     1.89
+                     "max"      3.77     3.77
+               ".rangeNum"      3.77     1.42
+          ".onestage_bins"      3.77     0.00
+                   "range"      3.77     0.00
+     "vctrs::vec_group_id"      3.30     3.30
+                   "is.na"      2.83     2.83
+                   "which"      2.83     2.83
+                  "matrix"      2.83     1.42
+                "tryCatch"      2.83     0.00
+                     "all"      2.36     2.36
+                 "colSums"      2.36     2.36
+               "validator"      2.36     0.47
+    ".resolve_tidy_select"      2.36     0.00
+                     "@<-"      2.36     0.00
+
+--- by self (top 20) ---
+                      fn self.pct
+         ".svy_onestage"    11.32
+           "rev.default"    10.85
+         ".srs_mean_var"     8.96
+                "ifelse"     6.60
+                   "sum"     6.60
+        "unique.default"     5.66
+ "vctrs::vec_unique_loc"     4.25
+                   "max"     3.77
+   "vctrs::vec_group_id"     3.30
+        "rowsum.default"     2.83
+                 "is.na"     2.83
+                 "which"     2.83
+                   "all"     2.36
+               "colSums"     2.36
+    ".taylor_total_cell"     1.89
+           "<Anonymous>"     1.89
+            "get_ratios"     1.42
+             ".rangeNum"     1.42
+                "matrix"     1.42
+                    "!="     1.42

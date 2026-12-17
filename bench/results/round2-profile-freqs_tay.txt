@@ -1,0 +1,68 @@
+case: freqs_tay  expr: get_freqs(d_tay, cat5)
+median ms: 66.9; profiled 40
+
+--- by total (top 40) ---
+                        fn total.pct self.pct
+               "get_freqs"     99.55     4.02
+                    "eval"     99.55     0.00
+        "suppressWarnings"     99.55     0.00
+     "withCallingHandlers"     99.55     0.00
+       ".taylor_freq_cell"     44.64     7.59
+              ".freq_cell"     44.64     0.00
+         ".taylor_se_step"     23.66     0.00
+             ".joint_vcov"     19.64     0.45
+             ".svy_recvar"     18.30     0.00
+           ".svy_onestage"     17.86     4.46
+         ".svy_multistage"     17.86     0.00
+           ".srs_mean_var"     16.96     8.48
+                     "sum"     12.50    12.50
+           ".cell_context"     12.50     0.00
+ ".build_cluster_matrices"     12.05     0.45
+                  "matrix"     10.27    10.27
+                  "unique"      7.59     0.00
+   "vctrs::vec_unique_loc"      6.70     5.80
+            ".group_codes"      6.25     0.00
+          "unique.default"      5.80     5.80
+             ".get_levels"      5.80     0.00
+          "rowsum.default"      5.36     2.23
+                  "rowsum"      5.36     0.00
+             "<Anonymous>"      4.91     3.57
+                 "do.call"      4.02     0.00
+             ".joint_infl"      3.57     3.57
+     "vctrs::vec_group_id"      3.57     3.57
+              "Ops.factor"      3.13     3.13
+          ".onestage_bins"      3.13     0.00
+                   "range"      2.68     0.45
+               ".rangeNum"      2.23     0.00
+                     "all"      1.79     1.79
+                    "%in%"      1.79     0.45
+              "doTryCatch"      1.79     0.45
+    ".resolve_tidy_select"      1.79     0.00
+                "tryCatch"      1.79     0.00
+            "tryCatchList"      1.79     0.00
+             "tryCatchOne"      1.79     0.00
+                      "!="      1.34     1.34
+     "as.character.factor"      1.34     1.34
+
+--- by self (top 20) ---
+                      fn self.pct
+                   "sum"    12.50
+                "matrix"    10.27
+         ".srs_mean_var"     8.48
+     ".taylor_freq_cell"     7.59
+ "vctrs::vec_unique_loc"     5.80
+        "unique.default"     5.80
+         ".svy_onestage"     4.46
+             "get_freqs"     4.02
+           "<Anonymous>"     3.57
+           ".joint_infl"     3.57
+   "vctrs::vec_group_id"     3.57
+            "Ops.factor"     3.13
+        "rowsum.default"     2.23
+                   "all"     1.79
+                    "!="     1.34
+   "as.character.factor"     1.34
+            "as.numeric"     1.34
+               "colSums"     1.34
+                   "max"     1.34
+           "rev.default"     1.34

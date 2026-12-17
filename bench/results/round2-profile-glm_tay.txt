@@ -1,0 +1,68 @@
+case: glm_tay  expr: survey_glm(d_tay, y2 ~ y3 + g1 + g2)
+median ms: 365.7; profiled 11
+
+--- by total (top 40) ---
+                            fn total.pct self.pct
+                  "survey_glm"     99.66     0.34
+                        "eval"     99.66     0.00
+            "suppressWarnings"     99.66     0.00
+         "withCallingHandlers"     99.66     0.00
+                 "<Anonymous>"     38.01     0.68
+                "[.data.frame"     35.96    25.34
+                           "["     35.96     0.00
+                     "do.call"     34.25     0.00
+          ".glm_vcov_dispatch"     27.74     0.00
+                     "glm.fit"     26.71     6.16
+                       ".Call"     15.41    15.41
+                       ".degf"     13.70     0.00
+     ".glm_degrees_of_freedom"     13.70     0.00
+                 "summary.glm"     11.30     0.68
+                     "summary"     11.30     0.00
+               "residuals.glm"     10.27     0.34
+                   "residuals"     10.27     0.00
+                      "ifelse"      9.59     2.05
+                  ".glm_score"      8.90     1.37
+         "model.frame.default"      8.90     0.00
+          "stats::model.frame"      8.90     0.00
+                  ".External2"      8.56     1.71
+       "anyDuplicated.default"      8.22     8.22
+               "anyDuplicated"      8.22     0.00
+                       "which"      7.53     7.53
+                      "matrix"      7.53     6.85
+    ".taylor_var_score_matrix"      7.53     0.00
+          "na.omit.data.frame"      6.85     0.34
+               ".svy_onestage"      4.45     1.71
+             ".svy_multistage"      4.45     0.00
+                 ".svy_recvar"      4.45     0.00
+ ".glm_check_predictor_levels"      3.77     0.00
+                          "[["      3.08     0.68
+     ".build_cluster_matrices"      3.08     0.00
+                         "aic"      2.74     2.74
+        "model.matrix.default"      2.74     0.00
+               "[[.data.frame"      2.40     0.68
+              "unique.default"      2.05     2.05
+                      "unique"      2.05     0.00
+     "vctrs::vec_unique_count"      1.71     1.71
+
+--- by self (top 20) ---
+                        fn self.pct
+            "[.data.frame"    25.34
+                   ".Call"    15.41
+   "anyDuplicated.default"     8.22
+                   "which"     7.53
+                  "matrix"     6.85
+                 "glm.fit"     6.16
+                     "aic"     2.74
+                  "ifelse"     2.05
+          "unique.default"     2.05
+              ".External2"     1.71
+           ".svy_onestage"     1.71
+ "vctrs::vec_unique_count"     1.71
+              ".glm_score"     1.37
+   "vctrs::vec_unique_loc"     1.37
+              "as.numeric"     1.37
+                       "c"     1.03
+                 "colSums"     1.03
+                "sys.call"     1.03
+             "<Anonymous>"     0.68
+             "summary.glm"     0.68

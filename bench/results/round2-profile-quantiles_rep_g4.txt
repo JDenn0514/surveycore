@@ -1,0 +1,68 @@
+case: quantiles_rep_g4  expr: get_quantiles(d_rep, y1, group = g1)
+median ms: 934.6; profiled 5
+
+--- by total (top 40) ---
+                            fn total.pct self.pct
+               "get_quantiles"     99.72     1.11
+                        "eval"     99.72     0.00
+            "suppressWarnings"     99.72     0.00
+         "withCallingHandlers"     99.72     0.00
+     ".quantile_woodruff_cell"     60.66     4.16
+                  ".mean_cell"     44.88     0.00
+        ".replicate_mean_cell"     44.60     0.00
+                   "crossprod"     38.78    38.78
+                       ".degf"     29.36     0.00
+            ".degf_repweights"     29.36     0.00
+                   "as.matrix"     22.16     0.28
+                           "["     20.78     0.00
+                "[.data.frame"     20.50    17.17
+                     ".wtd_qs"     10.80     0.83
+            ".repweights_rank"      9.42     0.00
+                       ".last"      5.82     5.54
+                  ".gram_rank"      5.26     1.11
+                         "sum"      4.43     4.43
+                     "colSums"      4.16     2.22
+        "as.matrix.data.frame"      3.88     0.00
+                      "ifelse"      3.60     2.49
+          ".build_group_cells"      3.60     0.28
+                      "unlist"      3.32     3.32
+                       "order"      3.32     3.05
+               ".srs_mean_var"      2.77     2.77
+       "anyDuplicated.default"      2.49     2.49
+                         "FUN"      2.49     0.28
+                      "vapply"      2.49     0.28
+               "anyDuplicated"      2.49     0.00
+    ".check_unsupported_class"      2.22     0.00
+ ".validate_repweights_finite"      2.22     0.00
+               "is.data.frame"      1.94     1.94
+                       "which"      1.39     1.39
+               ".cell_context"      1.39     0.00
+                   "backsolve"      1.11     0.28
+                        "%in%"      0.83     0.83
+                      "cumsum"      0.83     0.83
+                       "cbind"      0.55     0.55
+                      "levels"      0.55     0.55
+                  ".cell_mask"      0.55     0.28
+
+--- by self (top 20) ---
+                        fn self.pct
+               "crossprod"    38.78
+            "[.data.frame"    17.17
+                   ".last"     5.54
+                     "sum"     4.43
+ ".quantile_woodruff_cell"     4.16
+                  "unlist"     3.32
+                   "order"     3.05
+           ".srs_mean_var"     2.77
+                  "ifelse"     2.49
+   "anyDuplicated.default"     2.49
+                 "colSums"     2.22
+           "is.data.frame"     1.94
+                   "which"     1.39
+           "get_quantiles"     1.11
+              ".gram_rank"     1.11
+                 ".wtd_qs"     0.83
+                    "%in%"     0.83
+                  "cumsum"     0.83
+                   "cbind"     0.55
+                  "levels"     0.55

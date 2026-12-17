@@ -1,0 +1,68 @@
+case: quantiles_tay  expr: get_quantiles(d_tay, y1)
+median ms: 214.6; profiled 19
+
+--- by total (top 40) ---
+                        fn total.pct self.pct
+                    "eval"    100.00     0.00
+           "get_quantiles"    100.00     0.00
+        "suppressWarnings"    100.00     0.00
+     "withCallingHandlers"    100.00     0.00
+ ".quantile_woodruff_cell"     68.81     3.05
+              ".mean_cell"     35.25     0.34
+       ".taylor_mean_cell"     34.58     5.76
+                 ".wtd_qs"     30.17     4.07
+                   ".degf"     23.73     0.00
+            "[.data.frame"     23.05    16.95
+                       "["     23.05     0.00
+                   "order"     18.98    18.98
+             ".svy_recvar"     17.29     0.00
+           ".svy_onestage"     16.95     6.44
+         ".svy_multistage"     16.95     0.00
+          "rowsum.default"      5.76     2.03
+                  "rowsum"      5.76     0.00
+   "anyDuplicated.default"      5.08     5.08
+ ".build_cluster_matrices"      5.08     0.34
+           ".cell_context"      5.08     0.00
+           "anyDuplicated"      5.08     0.00
+                  "ifelse"      4.41     3.73
+           ".srs_mean_var"      4.07     2.71
+                  "cumsum"      3.73     3.73
+            ".group_codes"      3.73     0.34
+                     "sum"      3.39     3.39
+                   ".last"      3.39     2.37
+          "unique.default"      2.71     2.71
+                  "unique"      2.71     0.00
+             "rev.default"      2.03     2.03
+     "vctrs::vec_group_id"      2.03     2.03
+                     "rev"      2.03     0.00
+                  "matrix"      1.69     1.36
+   "vctrs::vec_unique_loc"      1.69     1.36
+         ".onestage_whole"      1.36     1.36
+                   "which"      1.36     1.36
+                   "is.na"      1.02     1.02
+               ".rangeNum"      0.68     0.68
+                       "c"      0.68     0.68
+        "eval_select_impl"      0.68     0.68
+
+--- by self (top 20) ---
+                        fn self.pct
+                   "order"    18.98
+            "[.data.frame"    16.95
+           ".svy_onestage"     6.44
+       ".taylor_mean_cell"     5.76
+   "anyDuplicated.default"     5.08
+                 ".wtd_qs"     4.07
+                  "ifelse"     3.73
+                  "cumsum"     3.73
+                     "sum"     3.39
+ ".quantile_woodruff_cell"     3.05
+           ".srs_mean_var"     2.71
+          "unique.default"     2.71
+                   ".last"     2.37
+          "rowsum.default"     2.03
+             "rev.default"     2.03
+     "vctrs::vec_group_id"     2.03
+                  "matrix"     1.36
+   "vctrs::vec_unique_loc"     1.36
+         ".onestage_whole"     1.36
+                   "which"     1.36
