@@ -380,8 +380,10 @@ test_that("BRR get_ratios() deff keeps its golden values", {
 
 test_that("calibrated deff matches survey on whole, domain, group [oracle]", {
   skip_if_not_installed("survey")
+  # The frequencies use `group`, not y3: g2 is "v" exactly when y3 is 1, so a
+  # y3 factor is constant inside the group_v subset (see the next block).
   df <- make_calibrated_frame(1L)
-  df$y3f <- factor(df$y3)
+  df$groupf <- factor(df$group)
   df$x <- df$y2 + 5
   pair <- make_calibrated_pair(df, "linear")
 
@@ -420,10 +422,10 @@ test_that("calibrated deff matches survey on whole, domain, group [oracle]", {
       label = nm
     )
 
-    f <- calibrated_result(s, get_freqs, y3f, variance = "deff")
+    f <- calibrated_result(s, get_freqs, groupf, variance = "deff")
     expect_equal(
       f$deff,
-      sv_freq_deff(survey::svymean(~y3f, s$sv, deff = "replace")),
+      sv_freq_deff(survey::svymean(~groupf, s$sv, deff = "replace")),
       tolerance = 1e-8,
       label = nm
     )
@@ -432,6 +434,19 @@ test_that("calibrated deff matches survey on whole, domain, group [oracle]", {
   e <- get_effective_n(pair$sc, y1, method = "deff")
   sv_deff <- survey::deff(survey::svymean(~y1, pair$sv, deff = "replace"))
   expect_equal(e$n_eff, 400 / unname(sv_deff), tolerance = 1e-8)
+})
+
+test_that("calibrated deff is NA for a level constant within its group", {
+  # g2 is "v" exactly when y3 is 1, so each y3 level is all 0 or all 1 inside
+  # each g2 group. Both variances are 0 and deff is 0 / 0. surveycore's sums
+  # give exact zeros on every platform. survey's matrix arithmetic gives
+  # rounding noise: NaN and about 4.5e30 on macOS, so it is no oracle here.
+  df <- make_calibrated_frame(1L)
+  df$y3f <- factor(df$y3)
+  sc <- make_calibrated_pair(df, "linear")$sc
+  f <- get_freqs(sc, y3f, group = g2, variance = "deff")
+  expect_identical(nrow(f), 4L)
+  expect_identical(f$deff, rep(NA_real_, 4L))
 })
 
 # ── Weights that sum to the sample size ───────────────────────────────────────

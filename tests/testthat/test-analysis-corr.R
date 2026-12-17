@@ -2143,14 +2143,28 @@ test_that("get_corr() near-collinear pair keeps the interval at r", {
   expect_identical(result$moe[[1L]], 0)
 })
 
-test_that("get_corr() exact pair with a missing SE keeps missing bounds", {
+test_that("get_corr() exact negative pair has a finite SE and bounds at r", {
+  # The delta-method variance of r is 0 in exact arithmetic here and lands a
+  # few ulps either side of 0 by platform. Before the fix a negative landing
+  # gave SE = NA and missing bounds on Linux and Windows for this pair, and on
+  # macOS for the y1_tenth pair above.
   df <- make_survey_data(n = 500L, seed = 7L)
   df$y1_neg <- -3 * df$y1 + 0.1
   d <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
   result <- get_corr(d, c(y1, y1_neg), variance = c("se", "ci"))
-  skip_if_not(is.na(result$se[[1L]]), "SE is finite on this platform")
-  expect_identical(result$ci_low[[1L]], NA_real_)
-  expect_identical(result$ci_high[[1L]], NA_real_)
+  expect_lt(1 + result$r[[1L]], 1e-12)
+  expect_true(is.finite(result$se[[1L]]))
+  expect_lt(result$se[[1L]], 1e-6)
+  expect_identical(result$ci_low[[1L]], result$r[[1L]])
+  expect_identical(result$ci_high[[1L]], result$r[[1L]])
+})
+
+test_that(".corr_fisher_interval() keeps missing bounds for a missing SE", {
+  # get_corr() reaches a missing SE with a non-missing r only through a
+  # negative variance larger than rounding, which no fixture produces.
+  ci <- .corr_fisher_interval(c(1 - 1e-15, 0.5), c(NA_real_, NA_real_), 0.95)
+  expect_identical(ci$ci_low, c(NA_real_, NA_real_))
+  expect_identical(ci$ci_high, c(NA_real_, NA_real_))
 })
 
 test_that("get_corr() builds the Taylor cluster matrices once per call", {
