@@ -13,6 +13,14 @@
       1 Male    Female      0.26   47.8   48.1  1424  1773  -1.65    2.17   0.27    66
       # i 2 more variables: p_value <dbl>, stars <chr>
 
+# get_t_test() rejects an empty domain with a group (by_one_level)
+
+    Code
+      get_t_test(d, outcome, by = grp2, group = gender)
+    Condition
+      Error in `get_t_test()`:
+      x `by` (grp2) must have at least 2 active groups, not 0.
+
 # get_t_test() rejects non-survey-base objects
 
     Code

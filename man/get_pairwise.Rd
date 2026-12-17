@@ -49,7 +49,11 @@ Default \code{0.95}.}
 \item{variance}{Character. Which uncertainty columns to include.
 Valid values: \code{"se"}, \code{"ci"}. Default \code{"ci"}.}
 
-\item{na.rm}{Logical(1). Accepted for API uniformity. Default \code{TRUE}.}
+\item{na.rm}{Logical(1). Controls \code{NA} handling for \code{group} variables,
+as in \code{\link[=get_t_test]{get_t_test()}}. If \code{TRUE} (default), observations where any group
+variable is \code{NA} are excluded from the output. If \code{FALSE}, they form
+their own group stratum, and its p-values are adjusted within that
+stratum.}
 
 \item{min_cell_n}{Integer(1). Warn for small cells. Default \code{30L}.}
 

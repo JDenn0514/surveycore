@@ -360,23 +360,19 @@ test_that("get_t_test() group with multiple group vars: one row per combination"
   expect_equal(nrow(result), 4L) # 2 gender * 2 grp_b combinations
 })
 
-test_that("get_t_test() returns one NA-group row for an all-NA group", {
+# An all-NA group follows na.rm, as in get_means(): na.rm = TRUE leaves the
+# NA rows out of every cell, na.rm = FALSE tests them as one NA-group cell.
+.make_all_na_taylor <- function() {
   df <- .make_ttest_data()
   df$g_na <- NA_character_
-  d <- as_survey(df, ids = psu, weights = wt, strata = strata)
-  result <- get_t_test(d, outcome, by = grp2, group = g_na)
-  ungrouped <- get_t_test(d, outcome, by = grp2)
-  expect_identical(nrow(result), 1L)
-  expect_identical(as.vector(result$g_na), NA_character_)
-  expect_equal(result$estimate, ungrouped$estimate, tolerance = 1e-10)
-  expect_equal(result$ci_low, ungrouped$ci_low, tolerance = 1e-6)
-  expect_equal(result$ci_high, ungrouped$ci_high, tolerance = 1e-6)
-})
+  as_survey(df, ids = psu, weights = wt, strata = strata)
+}
 
-test_that("get_t_test() returns one NA-group row for an all-NA domain group", {
+.make_all_na_domain_replicate <- function() {
   set.seed(7)
   df <- make_survey_data(n = 400, design = "replicate", seed = 7)
   df$grp2 <- factor(sample(c("A", "B"), nrow(df), replace = TRUE))
+  df$grp3 <- factor(sample(c("X", "Y", "Z"), nrow(df), replace = TRUE))
   in_domain <- seq_len(nrow(df)) <= 200L
   df$g_dom <- ifelse(in_domain, NA_character_, "outside")
   d <- as_survey_replicate(
@@ -385,8 +381,45 @@ test_that("get_t_test() returns one NA-group row for an all-NA domain group", {
     repweights = starts_with("repwt_"),
     type = "BRR"
   )
-  d <- .testhelper_mark_domain(d, in_domain)
+  .testhelper_mark_domain(d, in_domain)
+}
+
+test_that("get_t_test() all-NA group, na.rm = TRUE: 0 rows", {
+  d <- .make_all_na_taylor()
+  result <- get_t_test(d, outcome, by = grp2, group = g_na)
+  ungrouped <- get_t_test(d, outcome, by = grp2)
+  expect_s3_class(result, "survey_t_test")
+  expect_identical(nrow(result), 0L)
+  expect_identical(names(result), c("g_na", names(ungrouped)))
+  expect_identical(
+    vapply(result[names(ungrouped)], typeof, character(1L)),
+    vapply(ungrouped, typeof, character(1L))
+  )
+  expect_identical(attr(result, ".meta")$by$levels, c("A", "B"))
+})
+
+test_that("get_t_test() all-NA group, na.rm = FALSE: one NA-group row", {
+  d <- .make_all_na_taylor()
+  result <- get_t_test(d, outcome, by = grp2, group = g_na, na.rm = FALSE)
+  ungrouped <- get_t_test(d, outcome, by = grp2)
+  expect_identical(nrow(result), 1L)
+  expect_identical(as.vector(result$g_na), NA_character_)
+  expect_equal(result$estimate, ungrouped$estimate, tolerance = 1e-10)
+  expect_equal(result$ci_low, ungrouped$ci_low, tolerance = 1e-6)
+  expect_equal(result$ci_high, ungrouped$ci_high, tolerance = 1e-6)
+})
+
+test_that("get_t_test() all-NA domain group, na.rm = TRUE: 0 rows", {
+  d <- .make_all_na_domain_replicate()
   result <- get_t_test(d, y1, by = grp2, group = g_dom)
+  expect_s3_class(result, "survey_t_test")
+  expect_identical(nrow(result), 0L)
+  expect_identical(attr(result, ".meta")$by$levels, c("A", "B"))
+})
+
+test_that("get_t_test() all-NA domain group, na.rm = FALSE: one NA row", {
+  d <- .make_all_na_domain_replicate()
+  result <- get_t_test(d, y1, by = grp2, group = g_dom, na.rm = FALSE)
   ungrouped <- get_t_test(d, y1, by = grp2)
   expect_identical(nrow(result), 1L)
   expect_identical(as.vector(result$g_dom), NA_character_)
@@ -394,6 +427,36 @@ test_that("get_t_test() returns one NA-group row for an all-NA domain group", {
   expect_equal(result$estimate, ungrouped$estimate, tolerance = 1e-10)
   expect_equal(result$ci_low, ungrouped$ci_low, tolerance = 1e-6)
   expect_equal(result$ci_high, ungrouped$ci_high, tolerance = 1e-6)
+})
+
+test_that("get_t_test() partly-NA group, na.rm = FALSE: adds an NA row", {
+  df <- .make_ttest_data()
+  df$g_part <- as.character(df$grp3)
+  df$g_part[df$grp3 == "Z"] <- NA_character_
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  r_true <- get_t_test(d, outcome, by = grp2, group = g_part)
+  r_false <- get_t_test(d, outcome, by = grp2, group = g_part, na.rm = FALSE)
+  # The NA-group row is the test on the rows the "Z" cell held.
+  r_z <- get_t_test(d, outcome, by = grp2, group = grp3)
+  expect_identical(as.vector(r_true$g_part), c("X", "Y"))
+  expect_identical(as.vector(r_false$g_part), c("X", "Y", NA))
+  expect_equal(r_false$estimate[3L], r_z$estimate[3L], tolerance = 1e-10)
+  expect_equal(r_false$ci_low[3L], r_z$ci_low[3L], tolerance = 1e-6)
+  expect_identical(r_false$n_a[3L], r_z$n_a[3L])
+})
+
+test_that("get_t_test() rejects an empty domain with a group (by_one_level)", {
+  df <- .make_ttest_data()
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  d <- .testhelper_mark_domain(d, rep(FALSE, nrow(df)))
+  expect_error(
+    get_t_test(d, outcome, by = grp2, group = gender),
+    class = "surveycore_error_by_one_level"
+  )
+  expect_snapshot(
+    error = TRUE,
+    get_t_test(d, outcome, by = grp2, group = gender)
+  )
 })
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -801,6 +864,81 @@ test_that("get_pairwise() with group: adjustment applied separately per stratum"
   )
   # Should have 6 rows: 3 pairs * 2 gender strata
   expect_equal(nrow(result), 6L)
+})
+
+test_that("get_pairwise() all-NA group, na.rm = TRUE: 0 rows", {
+  d <- .make_all_na_taylor()
+  result <- get_pairwise(d, outcome, by = grp3, group = g_na)
+  ungrouped <- get_pairwise(d, outcome, by = grp3)
+  expect_s3_class(result, "survey_pairwise")
+  expect_identical(nrow(result), 0L)
+  expect_identical(names(result), c("g_na", names(ungrouped)))
+})
+
+test_that("get_pairwise() all-NA group, na.rm = FALSE: p-values adjusted", {
+  d <- .make_all_na_taylor()
+  result <- get_pairwise(d, outcome, by = grp3, group = g_na, na.rm = FALSE)
+  raw <- get_pairwise(
+    d,
+    outcome,
+    by = grp3,
+    group = g_na,
+    na.rm = FALSE,
+    pval_adj = "none"
+  )
+  expect_identical(nrow(result), 3L)
+  expect_identical(as.vector(result$g_na), rep(NA_character_, 3L))
+  expect_equal(
+    result$p_value,
+    stats::p.adjust(raw$p_value, method = "holm"),
+    tolerance = 1e-10,
+    ignore_attr = TRUE
+  )
+})
+
+test_that("get_pairwise() all-NA domain group, na.rm = TRUE: 0 rows", {
+  d <- .make_all_na_domain_replicate()
+  result <- get_pairwise(d, y1, by = grp3, group = g_dom)
+  expect_s3_class(result, "survey_pairwise")
+  expect_identical(nrow(result), 0L)
+})
+
+test_that("get_pairwise() all-NA domain group, na.rm = FALSE: adjusted p", {
+  d <- .make_all_na_domain_replicate()
+  result <- get_pairwise(d, y1, by = grp3, group = g_dom, na.rm = FALSE)
+  ungrouped <- get_pairwise(d, y1, by = grp3)
+  expect_identical(nrow(result), 3L)
+  expect_identical(as.vector(result$g_dom), rep(NA_character_, 3L))
+  expect_equal(result$estimate, ungrouped$estimate, tolerance = 1e-10)
+  expect_equal(result$p_value, ungrouped$p_value, tolerance = 1e-10)
+})
+
+test_that("get_pairwise() adjusts an NA group stratum apart from the others", {
+  df <- .make_ttest_data()
+  df$g_part <- as.character(df$gender)
+  df$g_part[df$gender == "M"] <- NA_character_
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata)
+  result <- get_pairwise(d, outcome, by = grp3, group = g_part, na.rm = FALSE)
+  raw <- get_pairwise(
+    d,
+    outcome,
+    by = grp3,
+    group = g_part,
+    na.rm = FALSE,
+    pval_adj = "none"
+  )
+  is_na <- is.na(raw$g_part)
+  expect_identical(sum(is_na), 3L)
+  expect_equal(
+    result$p_value[is_na],
+    stats::p.adjust(raw$p_value[is_na], method = "holm"),
+    tolerance = 1e-10
+  )
+  expect_equal(
+    result$p_value[!is_na],
+    stats::p.adjust(raw$p_value[!is_na], method = "holm"),
+    tolerance = 1e-10
+  )
 })
 
 test_that("get_pairwise() label_values = FALSE keeps raw codes", {
