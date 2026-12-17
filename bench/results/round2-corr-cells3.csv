@@ -1,0 +1,17 @@
+"label","median_ms","mem_mb","case","idea","max_rel_diff"
+"cells_package_g4",28.9119999999983,9.86885070800781,"group_cells_step","cells_package_g4",0
+"cells_vectors_g4",3.49429999999984,6.72309112548828,"group_cells_step","cells_vectors_g4",0
+"cells_codes_g4",6.80870000000766,4.57833099365234,"group_cells_step","cells_codes_g4",0
+"cells_package_g24",32.2737999999987,11.3993835449219,"group_cells_step","cells_package_g24",0
+"cells_vectors_g24",6.4694000000074,9.39656829833984,"group_cells_step","cells_vectors_g24",0
+"cells_codes_g24",11.472899999994,6.48710632324219,"group_cells_step","cells_codes_g24",0
+"package",559.409300000006,636.885185241699,"corr_tay_g4","package",0
+"package",6224.3972,7942.61247253418,"corr_rep_g4","package",0
+"prototype",156.210299999998,172.412612915039,"corr_tay_g4","plain:per-pair+vectors",0
+"prototype",1032.08910000001,1012.88381195068,"corr_rep_g4","plain:per-pair+vectors",5.89805981832114e-17
+"prototype",172.442000000004,169.892272949219,"corr_tay_g4","plain:per-pair+codes",0
+"prototype",1076.4472,1010.73905181885,"corr_rep_g4","plain:per-pair+codes",5.89805981832114e-17
+"prototype",109.849700000005,169.225257873535,"corr_tay_g4","taylor-c:engine+vectors",1.23059771253152e-14
+"prototype",119.008000000008,148.652572631836,"corr_rep_g4","pattern-c:engine+vectors",1.23059771253152e-14
+"prototype",114.608300000008,165.633453369141,"corr_tay_g4","taylor-c:engine+codes",1.23059771253152e-14
+"prototype",123.161700000011,146.5078125,"corr_rep_g4","pattern-c:engine+codes",1.23059771253152e-14

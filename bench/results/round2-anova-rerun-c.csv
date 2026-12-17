@@ -1,0 +1,5 @@
+"label","median_ms","mem_mb","case","idea","max_rel_diff"
+"package",1598.8105,1773.36013793945,"anova_tay","package",0
+"package",4236.56740000001,4364.81353759766,"anova_rep","package",0
+"pattern:all",753.638500000001,429.820678710938,"anova_rep","pattern:all",2.21630710590441e-11
+"pattern:all+c-prod-sums",613.015100000006,326.866691589355,"anova_rep","pattern:all+c-prod-sums",2.21630710590441e-11

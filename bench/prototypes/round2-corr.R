@@ -46,6 +46,60 @@ pr_build_group_cells <- function(data, group_vars, domain_mask, na.rm) {
   list(combos = combos, rows = rows)
 }
 
+# Third pass: the group cells from the factor codes, with no hash. When
+# every group column is a factor, the cell key is the mixed-radix number of
+# the codes (leftmost column most significant), so the keys present, in
+# ascending order, are the cells in the package's sort order. The rows of
+# each cell come from one split() on the dense cell id (a counting pass);
+# split() keeps row order, as vec_group_loc() does. Other column types, or
+# NA codes with na.rm = FALSE, use pr_build_group_cells().
+pr_build_group_cells_codes <- function(data, group_vars, domain_mask,
+  na.rm) {
+  dom_rows <- which(domain_mask)
+  cols <- lapply(data[group_vars], function(cl) cl[dom_rows])
+  if (!all(vapply(cols, is.factor, logical(1L)))) {
+    return(pr_build_group_cells(data, group_vars, domain_mask, na.rm))
+  }
+  codes <- lapply(cols, unclass)
+  if (na.rm) {
+    keep <- Reduce(`&`, lapply(codes, function(cd) !is.na(cd)))
+    if (!all(keep)) {
+      dom_rows <- dom_rows[keep]
+      cols <- lapply(cols, function(cl) cl[keep])
+      codes <- lapply(codes, function(cd) cd[keep])
+    }
+  } else if (any(vapply(codes, anyNA, logical(1L)))) {
+    return(pr_build_group_cells(data, group_vars, domain_mask, na.rm))
+  }
+  nl <- vapply(cols, nlevels, integer(1L))
+  span <- prod(as.numeric(nl))
+  if (span > 1e7) {
+    return(pr_build_group_cells(data, group_vars, domain_mask, na.rm))
+  }
+  key <- rep(1L, length(dom_rows))
+  stride <- 1L
+  for (j in rev(seq_along(codes))) {
+    key <- key + (as.integer(codes[[j]]) - 1L) * stride
+    stride <- stride * nl[[j]]
+  }
+  present <- which(tabulate(key, nbins = as.integer(span)) > 0L)
+  lut <- integer(span)
+  lut[present] <- seq_along(present)
+  g <- lut[key]
+  G <- length(present)
+  rows <- split(dom_rows, structure(g, levels = as.character(seq_len(G)),
+    class = "factor"))
+  names(rows) <- NULL
+  # The first row of each cell: write positions in reverse, so the first
+  # write that remains is the first row.
+  n_d <- length(g)
+  pos <- integer(G)
+  pos[g[n_d:1L]] <- n_d:1L
+  combos <- vctrs::new_data_frame(lapply(cols, function(cl) cl[pos]),
+    n = length(pos))
+  list(combos = as.data.frame(combos), rows = rows)
+}
+
 pr_corr_try <- function(design, x_names, pairs_i, pairs_j, group_vars,
   group_cells, domain_mask, na.rm, mats, method) {
   if (!identical(method, "pearson")) return(NULL)
@@ -279,8 +333,9 @@ pr_make_get_corr <- function(cells = TRUE, engine = TRUE) {
   done <- FALSE
   swap <- function(e) {
     if (!is.call(e)) return(e)
-    if (cells && identical(e[[1L]], as.name(".build_group_cells"))) {
-      e[[1L]] <- as.name("pr_build_group_cells")
+    if (!isFALSE(cells) && identical(e[[1L]], as.name(".build_group_cells"))) {
+      e[[1L]] <- as.name(if (identical(cells, "codes"))
+        "pr_build_group_cells_codes" else "pr_build_group_cells")
       return(e)
     }
     if (engine && !done && identical(e[[1L]], as.name("for")) &&
@@ -302,4 +357,5 @@ pr_make_get_corr <- function(cells = TRUE, engine = TRUE) {
   f
 }
 environment(pr_build_group_cells) <- sc_ns
+environment(pr_build_group_cells_codes) <- sc_ns
 environment(pr_corr_try) <- sc_ns

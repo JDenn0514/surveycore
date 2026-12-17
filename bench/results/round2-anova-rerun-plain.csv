@@ -1,0 +1,6 @@
+"label","median_ms","mem_mb","case","idea","max_rel_diff"
+"package",1606.12170000001,1773.36013793945,"anova_tay","package",0
+"package",4273.7536,4364.81353759766,"anova_rep","package",0
+"plain_r",472.622399999999,348.766815185547,"anova_tay","plain_r",2.21630710590441e-11
+"plain_r",1211.97790000001,840.458343505859,"anova_rep","plain_r",2.21630710590441e-11
+"pattern_in_call",889.425699999997,663.697624206543,"anova_rep","pattern_in_call",2.21630710590441e-11

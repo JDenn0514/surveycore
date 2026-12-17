@@ -109,7 +109,9 @@ check_and_time <- function(case, idea, ref, proto, tol = 1e-10) {
 
 # The C kernels of round2_kernels.c, when built (R CMD SHLIB).
 kernel_dll <- "bench/prototypes/round2_kernels.dll"
-if (file.exists(kernel_dll)) {
+# ROUND2_NO_C=1 leaves them unloaded, so any C call in a route fails: a
+# plain-R run is then proved to use no C.
+if (file.exists(kernel_dll) && !nzchar(Sys.getenv("ROUND2_NO_C"))) {
   dyn.load(kernel_dll)
 }
 
