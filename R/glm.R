@@ -970,7 +970,8 @@ survey_glm_fit <- S7::new_class(
 # 2-iteration fit holds: control, call$control, iter = 2 and converged =
 # TRUE. A fit that converges in its first iteration keeps iter = 1, as
 # today. Only the two "did not converge" warnings of the 1-iteration call
-# are muffled: the fit's, and the null-deviance refit's.
+# are muffled: the fit's, and the null-deviance refit's. When the call ends
+# in an error, they are raised again before the error.
 #
 # The second iteration's deviance agrees with the first to rounding, so it
 # converges for any epsilon of 1e-8 or more. Other control values, trace
@@ -998,11 +999,21 @@ survey_glm_fit <- S7::new_class(
       domain = "R-stats"
     )
   )
+  muted <- list()
   fit <- withCallingHandlers(
     do.call(stats::glm, glm_args),
     warning = function(w) {
       if (conditionMessage(w) %in% no_conv) {
+        muted[[length(muted) + 1L]] <<- w
         invokeRestart("muffleWarning")
+      }
+    },
+    # A fit that ends in an error had no complete first iteration (no row
+    # has a positive weight). Its "did not converge" warnings are real, so
+    # they are raised again before the error, as the full glm() raises them.
+    error = function(e) {
+      for (w in muted) {
+        rlang::cnd_signal(w)
       }
     }
   )

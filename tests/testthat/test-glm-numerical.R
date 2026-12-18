@@ -2188,7 +2188,7 @@ test_that("a replicate with weight 0 on every domain row gets zero deviation", {
 # from one cross product and the Taylor meat on PSU totals.
 # ---------------------------------------------------------------------------
 
-test_that("gaussian bootstrap fit with a factor, an offset and NA rows matches svyglm()", {
+test_that("gaussian bootstrap fit with offset and NA rows matches svyglm()", {
   skip_if_not_installed("survey")
   df <- make_survey_data(n = 400L, n_psu = 40L, n_strata = 4L, seed = 571L)
   df$y2[c(5L, 17L)] <- NA
@@ -2224,7 +2224,7 @@ test_that("gaussian bootstrap fit with a factor, an offset and NA rows matches s
   )
 })
 
-test_that("gaussian Taylor fit with a lonely PSU and an FPC matches svyglm() under adjust", {
+test_that("gaussian Taylor fit, lonely PSU, FPC, adjust matches svyglm()", {
   skip_if_not_installed("survey")
   withr::local_options(survey.lonely.psu = "adjust")
   df <- make_survey_data(n = 300L, n_psu = 30L, n_strata = 5L, seed = 572L)
