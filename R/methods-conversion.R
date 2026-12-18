@@ -33,6 +33,28 @@
   requireNamespace(pkg, quietly = TRUE)
 }
 
+# Stop with surveycore_error_pkg_not_installed at the first package in `pkgs`
+# that is not installed. `fn` is the exported function the message names.
+# `call` is the exported function's frame, so the error header names that
+# function and not this helper. The four exported conversions call this
+# helper before they read `x`.
+#' @noRd
+.require_pkgs <- function(pkgs, fn, call = rlang::caller_env()) {
+  for (pkg in pkgs) {
+    if (!.pkg_available(pkg)) {
+      cli::cli_abort(
+        c(
+          "x" = "{.pkg {pkg}} must be installed to use {.fn {fn}}.",
+          "v" = "Install it with {.code install.packages(\"{pkg}\")}."
+        ),
+        call = call,
+        class = "surveycore_error_pkg_not_installed"
+      )
+    }
+  }
+  invisible(TRUE)
+}
+
 
 # Restrict a converted survey-package design object to the active domain.
 #
@@ -244,15 +266,7 @@
 #' @family conversion
 #' @export
 as_svydesign <- function(x) {
-  if (!.pkg_available("survey")) {
-    cli::cli_abort(
-      c(
-        "x" = "{.pkg survey} must be installed to use {.fn as_svydesign}.",
-        "v" = "Install it with {.code install.packages(\"survey\")}."
-      ),
-      class = "surveycore_error_pkg_not_installed"
-    )
-  }
+  .require_pkgs("survey", "as_svydesign")
 
   if (S7::S7_inherits(x, survey_taylor)) {
     .as_svydesign_taylor(x)
@@ -602,24 +616,7 @@ as_svydesign <- function(x) {
 #' @family conversion
 #' @export
 as_tbl_svy <- function(x) {
-  if (!.pkg_available("survey")) {
-    cli::cli_abort(
-      c(
-        "x" = "{.pkg survey} must be installed to use {.fn as_tbl_svy}.",
-        "v" = "Install it with {.code install.packages(\"survey\")}."
-      ),
-      class = "surveycore_error_pkg_not_installed"
-    )
-  }
-  if (!.pkg_available("srvyr")) {
-    cli::cli_abort(
-      c(
-        "x" = "{.pkg srvyr} must be installed to use {.fn as_tbl_svy}.",
-        "v" = "Install it with {.code install.packages(\"srvyr\")}."
-      ),
-      class = "surveycore_error_pkg_not_installed"
-    )
-  }
+  .require_pkgs(c("survey", "srvyr"), "as_tbl_svy")
 
   .check_survey_object(x)
 
@@ -787,15 +784,7 @@ as_tbl_svy <- function(x) {
 #' @family conversion
 #' @export
 from_svydesign <- function(x) {
-  if (!.pkg_available("survey")) {
-    cli::cli_abort(
-      c(
-        "x" = "{.pkg survey} must be installed to use {.fn from_svydesign}.",
-        "v" = "Install it with {.code install.packages(\"survey\")}."
-      ),
-      class = "surveycore_error_pkg_not_installed"
-    )
-  }
+  .require_pkgs("survey", "from_svydesign")
 
   if (inherits(x, "twophase2") || inherits(x, "twophase")) {
     .from_svydesign_twophase(x)
@@ -849,7 +838,7 @@ from_svydesign <- function(x) {
     weights_var <- .find_col_by_value(data, 1 / x$prob)
   }
   if (is.null(weights_var)) {
-    weights_var <- "..surveycore_wt.."
+    weights_var <- .SURVEYCORE_WT_COL
     data[[weights_var]] <- 1 / x$prob
   }
 
@@ -898,17 +887,9 @@ from_svydesign <- function(x) {
   # check type, so without this step the route stores such a value and the
   # export route then fails with survey's own bare
   # 'arg' should be one of "BRR", "Fay", ... .
-  accepted <- c(
-    "JK1",
-    "JK2",
-    "JKn",
-    "BRR",
-    "Fay",
-    "bootstrap",
-    "ACS",
-    "successive-difference",
-    "other"
-  )
+  # The accepted types are the choices of as_survey_replicate()'s `type`
+  # argument, read from its formals so the two lists cannot drift apart.
+  accepted <- eval(formals(as_survey_replicate)$type, baseenv())
   rep_type <- x$type
   if (!isTRUE(rep_type %in% accepted)) {
     cli::cli_abort(
@@ -1071,7 +1052,7 @@ from_svydesign <- function(x) {
   # nothing and scales nothing holds exactly those values.
   weights_var <- .find_col_by_value(data, x$pweights)
   if (is.null(weights_var)) {
-    weights_var <- "..surveycore_wt.."
+    weights_var <- .SURVEYCORE_WT_COL
     data[[weights_var]] <- x$pweights
   }
 
@@ -1394,24 +1375,7 @@ from_svydesign <- function(x) {
 #' @family conversion
 #' @export
 from_tbl_svy <- function(x) {
-  if (!.pkg_available("survey")) {
-    cli::cli_abort(
-      c(
-        "x" = "{.pkg survey} must be installed to use {.fn from_tbl_svy}.",
-        "v" = "Install it with {.code install.packages(\"survey\")}."
-      ),
-      class = "surveycore_error_pkg_not_installed"
-    )
-  }
-  if (!.pkg_available("srvyr")) {
-    cli::cli_abort(
-      c(
-        "x" = "{.pkg srvyr} must be installed to use {.fn from_tbl_svy}.",
-        "v" = "Install it with {.code install.packages(\"srvyr\")}."
-      ),
-      class = "surveycore_error_pkg_not_installed"
-    )
-  }
+  .require_pkgs(c("survey", "srvyr"), "from_tbl_svy")
 
   if (!inherits(x, "tbl_svy")) {
     cli::cli_abort(
