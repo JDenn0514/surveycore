@@ -2143,7 +2143,8 @@ ENGINE_PSU_BLOCK <- 32L
 }
 
 # "taylor" or "replicate" when the engine covers the design and na.rm, else
-# NULL: na.rm = FALSE, another design class, or a design with calibration.
+# NULL: na.rm = FALSE, another design class, a design with calibration, or a
+# main weight column that the class validator refuses.
 # nolint next: object_name_linter.
 .cell_engine_route <- function(design, na.rm) {
   route <- if (S7::S7_inherits(design, survey_taylor)) {
@@ -2154,7 +2155,28 @@ ENGINE_PSU_BLOCK <- 32L
   if (is.null(route) || !isTRUE(na.rm) || length(design@calibration) > 0L) {
     return(NULL)
   }
+  if (!.cell_engine_weights_valid(design@data[[design@variables$weights]])) {
+    return(NULL)
+  }
   route
+}
+
+# TRUE when the weight column w passes .validate_class_weights(): numeric,
+# no non-NA value of 0 or below, no infinite value. A design that fails it
+# can only come from an @data write without validation (a file saved before
+# the check). The per-cell path of factor totals and Taylor ratios writes
+# columns to @data, which runs the validator and aborts there; sending the
+# design to the per-cell path keeps that abort for every statistic. min()
+# and max() read the column without a copy; only a column with NA is
+# subset first.
+.cell_engine_weights_valid <- function(w) {
+  if (!is.numeric(w)) {
+    return(FALSE)
+  }
+  if (anyNA(w)) {
+    w <- w[!is.na(w)]
+  }
+  length(w) == 0L || (min(w) > 0 && max(w) < Inf)
 }
 
 # The cell of each data row (1..cells$n), 0 for a row in no cell.

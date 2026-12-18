@@ -269,6 +269,31 @@ test_that("a non-finite value sends the call to the per-cell path", {
   expect_engine_matches(function() get_ratios(d_tay, y1_inf, y2))
 })
 
+test_that("a weight column the validator refuses takes the per-cell path", {
+  expect_true(.cell_engine_weights_valid(c(1, 2.5)))
+  expect_true(.cell_engine_weights_valid(c(1, NA)))
+  expect_true(.cell_engine_weights_valid(c(1, NaN)))
+  expect_true(.cell_engine_weights_valid(c(NA_real_, NA_real_)))
+  expect_true(.cell_engine_weights_valid(c(1L, 3L)))
+  expect_false(.cell_engine_weights_valid(c(1L, 0L)))
+  expect_false(.cell_engine_weights_valid(c(1, 0)))
+  expect_false(.cell_engine_weights_valid(c(1, -1)))
+  expect_false(.cell_engine_weights_valid(c(1, Inf)))
+  expect_false(.cell_engine_weights_valid(c(1, NA, -Inf)))
+  expect_false(.cell_engine_weights_valid(c("1", "2")))
+
+  for (d in list(engine_taylor(), engine_replicate())) {
+    expect_false(is.null(engine_setup_of(d, "group")))
+    df <- survey_data(d)
+    # A row outside every cell still counts: the per-cell path's write
+    # validates the whole column.
+    df$group[1L] <- NA
+    df$wt[1L] <- 0
+    S7::prop(d, "data", check = FALSE) <- df
+    expect_null(engine_setup_of(d, "group"))
+  }
+})
+
 test_that("a zero denominator total sends get_ratios() to the per-cell path", {
   df <- engine_frame()
   df$x_zero <- df$y3
@@ -453,54 +478,47 @@ test_that("an empty domain and a partial domain agree with the per-cell path", {
   expect_engine_matches(function() get_ratios(part, y1, y3p1, group = group))
 })
 
-test_that("zero-weight rows agree, and a zero-weight cell is empty", {
+test_that("a zero-weight Taylor cell is empty; writes abort as before", {
   # The constructors refuse a zero weight; a design saved before that check
-  # can still hold one, so the data is written without the validators.
+  # can still hold one, so the data is written without the validators. The
+  # engine leaves such a design to the per-cell path.
   d <- engine_taylor()
   df <- survey_data(d)
   df$wt[1:20] <- 0
   df$wt[df$group == "C" & df$g2 == "v"] <- 0
   S7::prop(d, "data", check = FALSE) <- df
 
-  r <- expect_engine_matches(function() {
-    get_means(
-      d,
-      y1,
-      group = c(group, g2),
-      n_weighted = TRUE,
-      variance = c("se", "deff"),
-      min_cell_n = 1L
-    )
-  })
+  r <- get_means(
+    d,
+    y1,
+    group = c(group, g2),
+    n_weighted = TRUE,
+    variance = c("se", "deff"),
+    min_cell_n = 1L
+  )
   zero <- r$group == "C" & r$g2 == "v"
   expect_identical(r$n[zero], 0L)
   expect_identical(r$n_weighted[zero], 0)
   expect_true(is.na(r$mean[zero]))
-  expect_engine_matches(function() {
-    get_totals(d, y1, group = c(group, g2), min_cell_n = 1L)
-  })
-  # Factor totals and Taylor ratios: the per-cell path writes columns to the
-  # design (one indicator per level, the linearized variable), which runs
-  # the weight validator and refuses the zero weights. The engine writes no
-  # column.
-  r <- get_ratios(d, y1, y3p1, group = c(group, g2), min_cell_n = 1L)
-  expect_true(is.na(r$ratio[r$group == "C" & r$g2 == "v"]))
+  r <- get_totals(d, y1, group = c(group, g2), min_cell_n = 1L)
+  expect_true(is.na(r$total[r$group == "C" & r$g2 == "v"]))
+  # Factor and character totals and Taylor ratios write columns to the
+  # design (one indicator per level, the linearized variable). The write
+  # runs the weight validator, which refuses the zero weights.
   expect_error(
-    by_cell(function() get_ratios(d, y1, y3p1, group = c(group, g2))),
+    get_totals(d, cat, group = c(group, g2)),
     class = "surveycore_error_weights_nonpositive"
   )
-  r <- get_totals(
-    d,
-    cat,
-    group = c(group, g2),
-    min_cell_n = 1L,
-    n_weighted = TRUE
-  )
-  zero <- r$group == "C" & r$g2 == "v"
-  expect_true(all(is.na(r$total[zero])))
-  expect_identical(r$n_weighted[zero], c(0, 0, 0))
   expect_error(
-    by_cell(function() get_totals(d, cat, group = c(group, g2))),
+    get_totals(d, chr, group = c(group, g2)),
+    class = "surveycore_error_weights_nonpositive"
+  )
+  expect_error(
+    get_ratios(d, y1, y3p1, group = c(group, g2)),
+    class = "surveycore_error_weights_nonpositive"
+  )
+  expect_error(
+    get_ratios(d, y1, y3p1),
     class = "surveycore_error_weights_nonpositive"
   )
 })
@@ -605,6 +623,27 @@ test_that("a replicate group of one repeated value gets the per-cell deff", {
   expect_engine_matches(function() {
     get_ratios(d, y2, x, group = g, variance = stats)
   })
+})
+
+test_that("a zero main weight aborts replicate factor totals as before", {
+  d <- engine_replicate()
+  df <- survey_data(d)
+  df$wt[1:20] <- 0
+  df$chr <- rep_len(c("x", "y"), nrow(df))
+  S7::prop(d, "data", check = FALSE) <- df
+  # Means, numeric totals and replicate ratios write no column: they return
+  # a result, as before the cell engine.
+  expect_s3_class(get_means(d, y1, group = group), "data.frame")
+  expect_s3_class(get_totals(d, y1, group = group), "data.frame")
+  expect_s3_class(get_ratios(d, y1, y3p1, group = group), "data.frame")
+  expect_error(
+    get_totals(d, cat, group = group),
+    class = "surveycore_error_weights_nonpositive"
+  )
+  expect_error(
+    get_totals(d, chr),
+    class = "surveycore_error_weights_nonpositive"
+  )
 })
 
 test_that("a replicate with zero weights in a cell is dropped on both paths", {
