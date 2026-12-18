@@ -1563,3 +1563,15 @@ test_that("a fit without its glm object keeps the refit", {
   attr(fit, "fit_") <- NULL
   expect_null(.refit_drop_route(fit, "grp", y1 ~ y2))
 })
+
+test_that("the one-QR LRT deviance runs only on finite gaussian input", {
+  x <- cbind(1, c(1, 2, 3, 4))
+  y <- c(1.2, 2.9, 3.1, 4.8)
+  w <- c(1.5, 2.5, 1, 2)
+  expect_true(.lrt_one_qr_ok(x, y, w, stats::gaussian()))
+  expect_false(.lrt_one_qr_ok(x, y, c(w[1:3], NA), stats::gaussian()))
+  expect_false(.lrt_one_qr_ok(x, c(y[1:3], Inf), w, stats::gaussian()))
+  expect_false(.lrt_one_qr_ok(x[, 0L, drop = FALSE], y, w, stats::gaussian()))
+  expect_false(.lrt_one_qr_ok(x, y, w, stats::gaussian(link = "log")))
+  expect_false(.lrt_one_qr_ok(x, y, w, stats::poisson()))
+})

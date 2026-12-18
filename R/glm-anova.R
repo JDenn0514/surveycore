@@ -16,10 +16,15 @@
 #   .anova_compare()             -- nested-model comparison
 #   .refit_drop_terms()          -- reduced-model refit helper
 #   .refit_from_full()           -- reduced model from the full fit's matrix
-#   .refit_drop_route()          -- when .refit_from_full() applies
+#   .refit_drop_route()          -- when .refit_from_full() applies, with
+#                                   .refit_route_fit_ok(),
+#                                   .refit_route_positions(),
+#                                   .refit_route_rows() and
+#                                   .refit_rows_come_back()
 #   .glm_drop_fit()              -- the reduced glm object
 #   .glm_family_object()         -- family object from @family
 #   .glm_fit_weighted()          -- LRT deviance refit on survey weights
+#   .lrt_one_qr_ok()             -- when that refit is one QR
 #   .lrt_deviance()              -- LRT deviance of one fit
 #   .anova_design_label()        -- header design-type rendering
 #   .anova_design_df_string()    -- header design-df rendering
@@ -43,15 +48,7 @@
 # or not finite, or a response or column that is not finite, keeps
 # glm.fit(), which handles those as it does today.
 .glm_fit_weighted <- function(x, y, weights, family) {
-  if (
-    identical(family$family, "gaussian") &&
-      identical(family$link, "identity") &&
-      ncol(x) > 0L &&
-      all(is.finite(weights)) &&
-      all(weights >= 0) &&
-      all(is.finite(x)) &&
-      all(is.finite(y))
-  ) {
+  if (.lrt_one_qr_ok(x, y, weights, family)) {
     sw <- sqrt(weights)
     qr_fit <- stats::.lm.fit(
       x * sw,
@@ -72,6 +69,16 @@
       }
     }
   )
+}
+
+# Does .glm_fit_weighted() take the one-QR route? A gaussian identity-link
+# fit with at least one column, and every weight, column and response value
+# finite, with no negative weight. all() sees a FALSE from is.finite()
+# before the NA of `weights >= 0`, so an NA weight gives FALSE.
+.lrt_one_qr_ok <- function(x, y, weights, family) {
+  identical(c(family$family, family$link), c("gaussian", "identity")) &&
+    ncol(x) > 0L &&
+    all(is.finite(weights), weights >= 0, is.finite(x), is.finite(y))
 }
 
 # -- .refit_drop_terms() -------------------------------------------------------
@@ -220,82 +227,94 @@
 #   term labels), domain_mask (.glm_fit_domain()) and wt_fit (the raw
 #   weights of the domain rows).
 .refit_drop_route <- function(model, drop_terms, new_formula) {
+  if (!.refit_route_fit_ok(model)) {
+    return(NULL)
+  }
+  positions <- .refit_route_positions(model, drop_terms, new_formula)
+  if (is.null(positions)) {
+    return(NULL)
+  }
+  .refit_route_rows(model, positions)
+}
+
+# The fit, the design and na.action allow the route.
+.refit_route_fit_ok <- function(model) {
   fit <- model@fit_
   design <- model@design
-  mf <- fit$model
-  if (
-    is.null(mf) ||
-      !is.null(fit$offset) ||
-      length(design@groups) > 0L ||
-      !(S7::S7_inherits(design, survey_taylor) ||
-        S7::S7_inherits(design, survey_replicate))
-  ) {
-    return(NULL)
-  }
   na_raw <- model@call$na.action
-  na_rows <- attr(mf, "na.action")
-  if (
-    (is.function(na_raw) && !identical(na_raw, stats::na.omit)) ||
-      (!is.null(na_rows) && !inherits(na_rows, "omit"))
-  ) {
-    return(NULL)
-  }
+  na_rows <- attr(fit$model, "na.action")
+  all(
+    !is.null(fit$model),
+    is.null(fit$offset),
+    length(design@groups) == 0L,
+    S7::S7_inherits(design, survey_taylor) ||
+      S7::S7_inherits(design, survey_replicate),
+    !is.function(na_raw) || identical(na_raw, stats::na.omit),
+    is.null(na_rows) || inherits(na_rows, "omit")
+  )
+}
 
-  data <- design@data
-  vars <- design@variables
-  lhs <- model@formula[[2L]]
-  mt <- attr(mf, "terms")
+# The positions of the dropped terms in the full fit's term labels, or NULL
+# when the response or a term is not a plain column.
+.refit_route_positions <- function(model, drop_terms, new_formula) {
+  mt <- attr(model@fit_$model, "terms")
   labels <- attr(mt, "term.labels")
-  if (
-    !is.name(lhs) ||
-      as.character(lhs) %in% c(vars$ids, vars$weights, vars$strata, vars$fpc) ||
-      any(attr(mt, "order") != 1L)
-  ) {
-    return(NULL)
-  }
-  cols <- c(as.character(lhs), labels)
-  if (
-    !all(cols %in% names(data)) ||
-      !all(vapply(cols, function(v) .glm_plain_column(data[[v]]), TRUE))
-  ) {
-    return(NULL)
-  }
+  data <- model@design@data
+  vars <- model@design@variables
+  lhs <- model@formula[[2L]]
+  resp <- if (is.name(lhs)) as.character(lhs) else NA_character_
+  cols <- c(resp, labels)
   positions <- match(drop_terms, labels)
-  if (anyNA(positions)) {
+  plain <- all(
+    !is.na(resp),
+    !resp %in% c(vars$ids, vars$weights, vars$strata, vars$fpc),
+    attr(mt, "order") == 1L,
+    cols %in% names(data),
+    !is.na(positions)
+  ) &&
+    all(vapply(cols, function(v) .glm_plain_column(data[[v]]), TRUE))
+  if (!plain) {
     return(NULL)
   }
-  kept <- c(as.character(lhs), labels[-positions])
-  if (
-    !identical(
-      labels[-positions],
-      attr(stats::terms(new_formula), "term.labels")
-    )
-  ) {
+  kept <- labels[-positions]
+  if (!identical(kept, attr(stats::terms(new_formula), "term.labels"))) {
     return(NULL)
   }
+  positions
+}
 
+# The domain rows, weights and NA rows of the full fit allow the route.
+# @return NULL, or the list .refit_drop_route() returns.
+.refit_route_rows <- function(model, positions) {
+  design <- model@design
+  mf <- model@fit_$model
+  na_rows <- attr(mf, "na.action")
   domain_mask <- .glm_fit_domain(design)
   domain_idx <- which(domain_mask)
   wt_fit <- .get_glm_weights(design)[domain_idx]
   wt_used <- if (is.null(na_rows)) wt_fit else wt_fit[-na_rows]
+  same_rows <- length(domain_idx) == nrow(mf) + length(na_rows) &&
+    isTRUE(all(wt_fit > 0)) &&
+    identical(as.numeric(wt_used), model@weights)
+  labels <- attr(attr(mf, "terms"), "term.labels")
+  kept_vars <- c(as.character(model@formula[[2L]]), labels[-positions])
   if (
-    length(domain_idx) != nrow(mf) + length(na_rows) ||
-      !isTRUE(all(wt_fit > 0)) ||
-      !identical(as.numeric(wt_used), model@weights)
+    !same_rows ||
+      .refit_rows_come_back(design@data, kept_vars, domain_idx[na_rows])
   ) {
     return(NULL)
   }
-  if (!is.null(na_rows)) {
-    rows <- domain_idx[na_rows]
-    complete <- rep(TRUE, length(rows))
-    for (v in kept) {
-      complete <- complete & !is.na(data[[v]][rows])
-    }
-    if (any(complete)) {
-      return(NULL)
-    }
-  }
   list(positions = positions, domain_mask = domain_mask, wt_fit = wt_fit)
+}
+
+# Is any of `rows` complete on `vars`? Such a row is in the reduced model's
+# frame and not in the full model's.
+.refit_rows_come_back <- function(data, vars, rows) {
+  complete <- rep(TRUE, length(rows))
+  for (v in vars) {
+    complete <- complete & !is.na(data[[v]][rows])
+  }
+  any(complete)
 }
 
 # A data column model.frame() reads as it is: no dim and no contrasts.
