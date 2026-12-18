@@ -159,10 +159,18 @@ survey_glm_fit <- S7::new_class(
 # @param row_mask Integer or logical vector indexing the rows of design@data
 #   that were used in fitting. NULL means all rows were used.
 # @param domain_mask Logical vector length nrow(design@data). TRUE = in-domain.
+# @param mm     The fit's model matrix, stats::model.matrix(fit), or NULL to
+#   build it here.
 # @return n × p matrix (full design row count); zero rows for out-of-domain
 #   or NA-excluded observations.
 #' @noRd
-.glm_score <- function(fit, design, row_mask = NULL, domain_mask = NULL) {
+.glm_score <- function(
+  fit,
+  design,
+  row_mask = NULL,
+  domain_mask = NULL,
+  mm = NULL
+) {
   n_full <- nrow(design@data)
   p <- length(stats::coef(fit))
 
@@ -177,7 +185,7 @@ survey_glm_fit <- S7::new_class(
     row_idx <- row_mask
   }
 
-  mm_fit <- stats::model.matrix(fit) # n_fit × p
+  mm_fit <- if (is.null(mm)) stats::model.matrix(fit) else mm # n_fit × p
   # fit$residuals, not residuals(fit): with na.exclude, residuals() pads the
   # dropped rows back in as NA (#536).
   res_fit <- fit$residuals # working residuals, n_fit
@@ -279,10 +287,39 @@ survey_glm_fit <- S7::new_class(
 # survey weights). For Gaussian/identity, reduces to (X'WX)^(-1).
 #
 # @param meat_vcov p x p meat matrix = Var_design(sum u_i).
-# @param bread     p x p matrix from summary(fit)$cov.unscaled.
+# @param bread     p x p matrix from .glm_bread(fit).
 # @return p x p variance-covariance matrix.
 .glm_sandwich_vcov <- function(meat_vcov, bread) {
   bread %*% meat_vcov %*% bread
+}
+
+
+# ── .glm_bread() ──────────────────────────────────────────────────────────────
+#
+# summary(fit)$cov.unscaled without the rest of summary.glm(): chol2inv() of
+# the R factor of the fit's QR, named by the pivoted coefficients. These are
+# the lines summary.glm() runs for it, so the matrix is identical.
+# summary.glm() also computes the dispersion from the deviance residuals,
+# which costs as much as the fit itself on a large design and which the
+# sandwich does not read. A fit of rank 0 keeps summary(). So does a fit
+# with a prior weight of 0 (a survey_nonprob design accepts one): there
+# summary.glm() warns that the dispersion leaves those rows out, and the
+# warning stays as it is.
+#
+# @param fit A stats::glm() result.
+# @return The rank x rank unscaled covariance matrix.
+#' @noRd
+.glm_bread <- function(fit) {
+  qr_fit <- fit$qr
+  rank <- fit$rank
+  if (is.null(qr_fit) || rank == 0L || any(fit$prior.weights == 0)) {
+    return(summary(fit)$cov.unscaled)
+  }
+  p1 <- seq_len(rank)
+  bread <- chol2inv(qr_fit$qr[p1, p1, drop = FALSE])
+  coef_names <- names(fit$coefficients)[qr_fit$pivot[p1]]
+  dimnames(bread) <- list(coef_names, coef_names)
+  bread
 }
 
 
@@ -385,6 +422,8 @@ survey_glm_fit <- S7::new_class(
 # @param domain_mask Logical full-length domain indicator.
 # @param dropped     Logical full-length: in-domain rows that na.action
 #                    dropped. Used by the two-phase route only (issue #485).
+# @param mm          The fit's model matrix, stats::model.matrix(fit), or
+#                    NULL to build it where it is needed.
 # @return p × p matrix.
 #' @noRd
 .glm_vcov_dispatch <- function(
@@ -393,12 +432,15 @@ survey_glm_fit <- S7::new_class(
   row_mask,
   domain_mask,
   dropped = NULL,
+  mm = NULL,
   call = rlang::caller_env()
 ) {
-  bread <- summary(fit)$cov.unscaled
+  # Every route builds the bread first, the replicate routes too, so a
+  # warning .glm_bread() raises comes before any other warning here.
+  bread <- .glm_bread(fit)
 
   if (S7::S7_inherits(design, survey_taylor)) {
-    score_mat <- .glm_score(fit, design, row_mask, domain_mask)
+    score_mat <- .glm_score(fit, design, row_mask, domain_mask, mm)
     # A calibrated, post-stratified or raked design projects the scores on
     # the calibration variables first, as the descriptive path does and as
     # survey::svyglm() does through svyrecvar() (#453).
@@ -406,17 +448,17 @@ survey_glm_fit <- S7::new_class(
     meat <- .taylor_var_score_matrix(score_mat, design, call = call)
     .glm_sandwich_vcov(meat, bread)
   } else if (S7::S7_inherits(design, survey_twophase)) {
-    score_mat <- .glm_score(fit, design, row_mask, domain_mask)
+    score_mat <- .glm_score(fit, design, row_mask, domain_mask, mm)
     meat <- .twophase_var_score_matrix(score_mat, design, dropped, call = call)
     .glm_sandwich_vcov(meat, bread)
   } else if (S7::S7_inherits(design, survey_replicate)) {
-    .glm_replicate_vcov(fit, design, row_mask, domain_mask)
+    .glm_replicate_vcov(fit, design, row_mask, domain_mask, mm)
   } else if (S7::S7_inherits(design, survey_nonprob)) {
     if (.nonprob_has_repweights(design)) {
-      .glm_replicate_vcov(fit, design, row_mask, domain_mask)
+      .glm_replicate_vcov(fit, design, row_mask, domain_mask, mm)
     } else {
       .warn_nonprob_srs_fallback()
-      .glm_calibrated_vcov(fit, design, row_mask, domain_mask)
+      .glm_calibrated_vcov(fit, design, row_mask, domain_mask, mm)
     }
   } else {
     cli::cli_abort(
@@ -448,9 +490,16 @@ survey_glm_fit <- S7::new_class(
 # @param design      A survey_replicate object.
 # @param row_mask    Rows used in full-sample fit.
 # @param domain_mask Domain membership (for in-domain-only refitting).
+# @param mm          The fit's model matrix, or NULL to build it here.
 # @return p × p matrix.
 #' @noRd
-.glm_replicate_vcov <- function(fit, design, row_mask, domain_mask) {
+.glm_replicate_vcov <- function(
+  fit,
+  design,
+  row_mask,
+  domain_mask,
+  mm = NULL
+) {
   vars <- design@variables
   data <- design@data
   rep_mat <- as.matrix(data[, vars$repweights, drop = FALSE])
@@ -479,7 +528,7 @@ survey_glm_fit <- S7::new_class(
   # two-column binomial response reaches glm.fit() as stats::glm() passes
   # it.
   mf <- stats::model.frame(fit)
-  x_mat <- stats::model.matrix(fit)
+  x_mat <- if (is.null(mm)) stats::model.matrix(fit) else mm
   y_vec <- stats::model.response(mf, "any")
   if (length(dim(y_vec)) == 1L) {
     y_vec <- drop(y_vec)
@@ -507,8 +556,22 @@ survey_glm_fit <- S7::new_class(
   sigma <- matrix(0.0, p, p)
   center <- if (mse) coef_0 else NULL
   rep_coefs <- matrix(NA_real_, nrow = n_rep, ncol = p)
+  # The gaussian identity-link replicates are solved together from one
+  # cross product. The loop below refits the replicates that solve left.
+  to_refit <- seq_len(n_rep)
+  if (use_wls) {
+    rep_coefs <- .glm_wls_refit_all(
+      x_mat,
+      y_vec,
+      rep_mat[fit_rows, , drop = FALSE],
+      offset = offset,
+      r_full = .glm_qr_r(fit, p),
+      tol = wls_tol
+    )
+    to_refit <- which(rowSums(is.na(rep_coefs)) > 0L)
+  }
 
-  for (r in seq_len(n_rep)) {
+  for (r in to_refit) {
     # Each refit gets its replicate weights divided by their sum, starts at
     # the full-sample coefficients and uses the full fit's control, as
     # survey::svyglm() refits a replicate design (#456). glm.fit() on the
@@ -609,6 +672,110 @@ survey_glm_fit <- S7::new_class(
 }
 
 
+# ── .glm_qr_r() ───────────────────────────────────────────────────────────────
+#
+# The p x p R factor of the full-sample fit's QR, or NULL when the fit has
+# no QR, a rank below p or a pivot: .glm_wls_refit_all() then solves nothing.
+#
+# @param fit A stats::glm() result.
+# @param p   Number of coefficients.
+# @return Upper-triangular p x p matrix, or NULL.
+#' @noRd
+.glm_qr_r <- function(fit, p) {
+  qr_fit <- fit$qr
+  if (is.null(qr_fit) || fit$rank < p || !identical(qr_fit$pivot, seq_len(p))) {
+    return(NULL)
+  }
+  r_full <- qr_fit$qr[seq_len(p), seq_len(p), drop = FALSE]
+  r_full[lower.tri(r_full)] <- 0
+  r_full
+}
+
+
+# ── .glm_wls_refit_all() ──────────────────────────────────────────────────────
+#
+# Every gaussian identity-link replicate refit from one cross product.
+# Replicate r solves the normal equations (X' W_r X) b = X' W_r z, z = y -
+# offset. The sums for all replicates come from one crossprod() of the
+# n x R replicate weights with the column products, so the loop over
+# replicates handles p x p matrices only.
+#
+# Normal equations square the condition number, where the QR of
+# .glm_wls_refit() does not. So X is first multiplied by the inverse of the
+# R factor of the full-sample fit's QR: X' W X is then near the identity
+# for weights near the full-sample weights, and each replicate's chol()
+# works on a matrix with a small condition number. The coefficients agree
+# with .glm_wls_refit() to rounding.
+#
+# A row of NA leaves replicate r to .glm_wls_refit(), which handles it as
+# today. That happens when:
+#   - a weight is negative (.glm_wls_refit() drops those rows) or not finite,
+#     or the weights sum to 0 or less;
+#   - chol() fails;
+#   - a column has weighted norm 0, or a pivot of the replicate's R factor
+#     is less than 1000 * tol times the column's weighted norm. .lm.fit()
+#     (LINPACK dqrdc2) treats a column as aliased below tol times that norm,
+#     so every replicate near its rank test goes to the QR and gets the QR's
+#     answer. The pivot of the replicate's R factor for X is the pivot of
+#     chol() times the pivot of the full-sample R factor.
+#
+# @param x      Model matrix of the full-sample fit.
+# @param y      Numeric response.
+# @param w      n x R replicate weights on the rows of x.
+# @param offset Offset vector, or NULL.
+# @param r_full .glm_qr_r() of the full-sample fit, or NULL.
+# @param tol    Rank tolerance of .glm_wls_refit().
+# @return R x p matrix of coefficients; NA rows for the replicates left to
+#   .glm_wls_refit().
+#' @noRd
+.glm_wls_refit_all <- function(x, y, w, offset, r_full, tol) {
+  n_rep <- ncol(w)
+  p <- ncol(x)
+  out <- matrix(NA_real_, n_rep, p)
+  if (is.null(r_full) || p == 0L) {
+    return(out)
+  }
+  r_inv <- backsolve(r_full, diag(p))
+  if (!all(is.finite(r_inv))) {
+    return(out)
+  }
+  # as.numeric() drops the dim of a 1-d array response.
+  z <- as.numeric(if (is.null(offset)) y else y - offset)
+  xt <- x %*% r_inv
+  pairs <- which(upper.tri(diag(p), diag = TRUE), arr.ind = TRUE)
+  n_pair <- nrow(pairs)
+  sums <- crossprod(
+    w,
+    cbind(xt[, pairs[, 1L]] * xt[, pairs[, 2L]], xt * z, x^2)
+  )
+  total <- colSums(w)
+  usable <- is.finite(total) & total > 0 & colSums(w < 0) == 0
+  pair_idx <- seq_len(n_pair)
+  rhs_idx <- n_pair + seq_len(p)
+  norm_idx <- n_pair + p + seq_len(p)
+  r_diag <- abs(diag(r_full))
+  for (r in which(usable)) {
+    a <- matrix(0, p, p)
+    a[pairs] <- sums[r, pair_idx]
+    a[pairs[, 2:1, drop = FALSE]] <- sums[r, pair_idx]
+    ch <- tryCatch(chol(a), error = function(e) NULL)
+    if (is.null(ch)) {
+      next
+    }
+    col_norm <- sqrt(sums[r, norm_idx])
+    if (
+      any(col_norm == 0) ||
+        any(abs(diag(ch)) * r_diag < 1000 * tol * col_norm)
+    ) {
+      next
+    }
+    b <- backsolve(ch, backsolve(ch, sums[r, rhs_idx], transpose = TRUE))
+    out[r, ] <- drop(r_inv %*% b)
+  }
+  out
+}
+
+
 # ── .glm_calibrated_vcov() ────────────────────────────────────────────────────
 #
 # SRS score-based sandwich for survey_nonprob designs:
@@ -626,11 +793,18 @@ survey_glm_fit <- S7::new_class(
 # @param design      A survey_nonprob object.
 # @param row_mask    Rows used in fitting.
 # @param domain_mask Domain indicator.
+# @param mm          The fit's model matrix, or NULL.
 # @return p × p matrix.
 #' @noRd
-.glm_calibrated_vcov <- function(fit, design, row_mask, domain_mask) {
-  bread <- summary(fit)$cov.unscaled
-  score_mat <- .glm_score(fit, design, row_mask, domain_mask)
+.glm_calibrated_vcov <- function(
+  fit,
+  design,
+  row_mask,
+  domain_mask,
+  mm = NULL
+) {
+  bread <- .glm_bread(fit)
+  score_mat <- .glm_score(fit, design, row_mask, domain_mask, mm)
 
   n_full <- nrow(design@data)
 
@@ -724,6 +898,218 @@ survey_glm_fit <- S7::new_class(
     }
   }
   invisible(TRUE)
+}
+
+
+# ── .glm_frame_levels_ok() ────────────────────────────────────────────────────
+#
+# The test of .glm_check_predictor_levels() read off the model frame that
+# stats::glm() built, so the frame is not built a second time. FALSE means
+# "run the full check": a factor or character predictor, with no contrasts
+# attribute, that has fewer than 2 levels present. glm()'s frame holds the
+# rows na.action kept and, like the full check's frame, drops unused factor
+# levels. Only the formula's variables are read, not the "(weights)" column
+# glm() adds.
+#
+# @param mf The model frame of the fit, fit$model.
+# @return TRUE or FALSE.
+#' @noRd
+.glm_frame_levels_ok <- function(mf) {
+  if (is.null(mf)) {
+    return(FALSE)
+  }
+  tt <- attr(mf, "terms")
+  resp <- attr(tt, "response")
+  for (j in setdiff(seq_len(length(attr(tt, "variables")) - 1L), resp)) {
+    x <- mf[[j]]
+    if (!(is.factor(x) || is.character(x)) || !is.null(attr(x, "contrasts"))) {
+      next
+    }
+    n_levels <- if (is.factor(x)) {
+      sum(tabulate(unclass(x), nlevels(x)) > 0L)
+    } else {
+      length(unique(x[!is.na(x)]))
+    }
+    if (n_levels < 2L) {
+      return(FALSE)
+    }
+  }
+  TRUE
+}
+
+
+# ── .glm_fit_data() ───────────────────────────────────────────────────────────
+#
+# The data passed to stats::glm(): the in-domain rows of the columns the
+# formula names, not of every column. survey_glm() has already refused a
+# formula variable that is not a data column, `.` included. Every row in
+# the domain skips the row subset.
+#
+# @param design      Survey design object.
+# @param domain_mask Logical, full length.
+# @param formula     Model formula.
+# @return A data frame.
+#' @noRd
+.glm_fit_data <- function(design, domain_mask, formula) {
+  data <- design@data
+  cols <- intersect(names(data), all.vars(formula))
+  if (all(domain_mask)) {
+    data[cols]
+  } else {
+    data[domain_mask, cols, drop = FALSE]
+  }
+}
+
+
+# ── .glm_run() ────────────────────────────────────────────────────────────────
+#
+# stats::glm() on glm_args. A gaussian identity-link fit runs one IRLS
+# iteration (maxit = 1): its working response is y - offset and its working
+# weights are the prior weights, so the first weighted QR is the solution
+# and the second iteration only confirms it. The fit gets back what the
+# 2-iteration fit holds: control, call$control, iter = 2 and converged =
+# TRUE. A fit that converges in its first iteration keeps iter = 1, as
+# today. Only the two "did not converge" warnings of the 1-iteration call
+# are muffled: the fit's, and the null-deviance refit's.
+#
+# The second iteration's deviance agrees with the first to rounding, so it
+# converges for any epsilon of 1e-8 or more. Other control values, trace
+# output, and a start, etastart or mustart keep the full glm() call.
+#
+# @param glm_args The arguments for stats::glm(); control is a glm.control()
+#   list.
+# @return A stats::glm() result.
+#' @noRd
+.glm_run <- function(glm_args) {
+  if (!.glm_one_qr_ok(glm_args)) {
+    return(do.call(stats::glm, glm_args))
+  }
+  ctl <- glm_args$control
+  glm_args$control$maxit <- 1L
+  # With an offset and an intercept, glm() fits the null model again for the
+  # null deviance, also with maxit = 1; its one QR is exact as well.
+  no_conv <- c(
+    gettext("glm.fit: algorithm did not converge", domain = "R-stats"),
+    gettext(
+      paste0(
+        "fitting to calculate the null deviance did not converge -- ",
+        "increase 'maxit'?"
+      ),
+      domain = "R-stats"
+    )
+  )
+  fit <- withCallingHandlers(
+    do.call(stats::glm, glm_args),
+    warning = function(w) {
+      if (conditionMessage(w) %in% no_conv) {
+        invokeRestart("muffleWarning")
+      }
+    }
+  )
+  if (!isTRUE(fit$converged)) {
+    fit$iter <- 2L
+    fit$converged <- TRUE
+  }
+  fit$control <- ctl
+  fit$call$control <- ctl
+  fit
+}
+
+# Does .glm_run() take the one-QR route for glm_args?
+.glm_one_qr_ok <- function(glm_args) {
+  fam <- glm_args$family
+  ctl <- glm_args$control
+  no_start <- is.null(glm_args$start) &&
+    is.null(glm_args$etastart) &&
+    is.null(glm_args$mustart)
+  default_like <- ctl$maxit >= 2L &&
+    ctl$epsilon >= 1e-8 &&
+    !isTRUE(ctl$trace)
+  identical(fam$family, "gaussian") &&
+    identical(fam$link, "identity") &&
+    default_like &&
+    no_start
+}
+
+
+# ── .glm_fit_checked() ────────────────────────────────────────────────────────
+#
+# Fit the GLM, then check the predictor levels on the fit's own frame
+# (.glm_frame_levels_ok()). The warnings the fit raises are held until the
+# check is done. The full .glm_check_predictor_levels() runs on its own
+# frame, as it ran before the fit until this check moved here, when:
+#   - the fit fails;
+#   - the frame fails the quick test;
+#   - glm() raised a warning while it built its model frame, such as
+#     "contrasts dropped from factor ... due to missing levels" or a
+#     "NaNs produced" from log() of a negative value. The handler sees it
+#     before any suppression. The full check builds the same frame, so it
+#     raises those warnings again, as it did before the fit, and it sees a
+#     factor whose contrasts attribute glm()'s frame dropped.
+# So:
+#   - a predictor with one level aborts with surveycore_error_predictor_one
+#     _level, and no warning of the fit comes before the abort;
+#   - otherwise the held warnings are raised again in order
+#     (rlang::cnd_signal() of the same condition objects), then the fit's
+#     error, if any, goes on. The error is never caught: the check runs in
+#     a calling handler while it is signalled.
+#
+# @param glm_args  Arguments for stats::glm().
+# @param suppress  TRUE to suppress every warning of the fit (binomial
+#   families, quiet = TRUE). The check's warnings are not suppressed.
+# @param formula, fit_data, na_action, call  For the full check.
+# @return A stats::glm() result.
+#' @noRd
+.glm_fit_checked <- function(
+  glm_args,
+  suppress,
+  formula,
+  fit_data,
+  na_action,
+  call = rlang::caller_env()
+) {
+  held <- list()
+  frame_warned <- FALSE
+  run <- function() {
+    withCallingHandlers(
+      .glm_run(glm_args),
+      warning = function(w) {
+        if (.glm_in_model_frame()) {
+          frame_warned <<- TRUE
+        }
+      }
+    )
+  }
+  release <- function(check) {
+    if (check) {
+      .glm_check_predictor_levels(formula, fit_data, na_action, call = call)
+    }
+    for (w in held) {
+      rlang::cnd_signal(w)
+    }
+  }
+  fit <- withCallingHandlers(
+    if (suppress) suppressWarnings(run()) else run(),
+    warning = function(w) {
+      held[[length(held) + 1L]] <<- w
+      invokeRestart("muffleWarning")
+    },
+    # The fit's error is not caught: the check runs while it is signalled,
+    # and when the check passes the same error goes on unchanged.
+    error = function(e) release(check = TRUE)
+  )
+  release(check = frame_warned || !.glm_frame_levels_ok(fit$model))
+  fit
+}
+
+# Is stats::model.frame.default() one of the calls on the stack?
+.glm_in_model_frame <- function() {
+  for (i in seq_len(sys.nframe())) {
+    if (identical(sys.function(i), stats::model.frame.default)) {
+      return(TRUE)
+    }
+  }
+  FALSE
 }
 
 
@@ -1173,7 +1559,7 @@ survey_glm <- function(
   # ── Step 2: Apply domain ───────────────────────────────────────────────────
   domain_mask <- .glm_fit_domain(design)
 
-  fit_data <- design@data[domain_mask, , drop = FALSE]
+  fit_data <- .glm_fit_data(design, domain_mask, formula)
 
   if (nrow(fit_data) == 0L) {
     cli::cli_abort(
@@ -1276,10 +1662,6 @@ survey_glm <- function(
     }
   }
 
-  # A factor predictor with one level among the rows the fit uses makes
-  # model.matrix() raise an untyped base error (#461).
-  .glm_check_predictor_levels(formula, fit_data, na.action)
-
   # ── Step 4: Fit weighted GLM ───────────────────────────────────────────────
   fam <- family
   is_binomial <- identical(fam$family, "binomial") ||
@@ -1307,13 +1689,18 @@ survey_glm <- function(
     control = do.call(stats::glm.control, control)
   )
 
-  # suppressWarnings: binomial → suppress non-integer #successes;
-  # quiet  → also suppress glm.fit convergence warnings from stats
-  fit <- if (is_binomial || quiet) {
-    suppressWarnings(do.call(stats::glm, glm_args))
-  } else {
-    do.call(stats::glm, glm_args)
-  }
+  # suppress: binomial → suppress non-integer #successes;
+  # quiet  → also suppress glm.fit convergence warnings from stats.
+  # A factor predictor with one level among the rows the fit uses makes
+  # model.matrix() raise an untyped base error (#461); .glm_fit_checked()
+  # refuses it with a typed error before any warning of the fit.
+  fit <- .glm_fit_checked(
+    glm_args,
+    suppress = is_binomial || quiet,
+    formula = formula,
+    fit_data = fit_data,
+    na_action = na.action
+  )
 
   # Convergence warning (suppressed when quiet = TRUE; status still in
   # @converged)
@@ -1389,6 +1776,10 @@ survey_glm <- function(
     }
   }
 
+  # The model matrix is built once: the variance step and term_assign both
+  # read it.
+  mm <- stats::model.matrix(fit)
+
   # get_anova() sets glm_skip_variance for a refit whose variance nothing
   # reads (.refit_drop_terms() in R/glm-anova.R).
   coef_names <- names(stats::coef(fit))
@@ -1401,7 +1792,8 @@ survey_glm <- function(
         design,
         row_mask = used_in_fit,
         domain_mask = domain_for_score,
-        dropped = dropped
+        dropped = dropped,
+        mm = mm
       ),
       surveycore_warning_glm_convergence = function(w) {
         invokeRestart("muffleWarning")
@@ -1413,7 +1805,8 @@ survey_glm <- function(
       design,
       row_mask = used_in_fit,
       domain_mask = domain_for_score,
-      dropped = dropped
+      dropped = dropped,
+      mm = mm
     )
   }
 
@@ -1465,7 +1858,7 @@ survey_glm <- function(
     df_residual = as.numeric(fit$df.residual),
     converged = isTRUE(fit$converged),
     fit_ = fit,
-    term_assign = as.integer(attr(stats::model.matrix(fit), "assign"))
+    term_assign = as.integer(attr(mm, "assign"))
   )
   .set_call(glm_fit, fit_call)
 }
