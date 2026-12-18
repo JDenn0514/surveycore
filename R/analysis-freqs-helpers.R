@@ -553,7 +553,7 @@
 
         # Replicate denominator totals, computed once for every level of
         # this combination.
-        rep_N_d <- if (ctx$replicate) {
+        rep_n_d <- if (ctx$replicate) {
           .freq_rep_total(denom, ctx$rep_mat)
         }
         # Calibrated route: the group's rows, weights and totals, computed
@@ -578,7 +578,7 @@
             num,
             denom,
             ctx,
-            rep_N_d,
+            rep_n_d,
             np_grp,
             dropped = if (na.rm) is.na(x_col),
             call = call

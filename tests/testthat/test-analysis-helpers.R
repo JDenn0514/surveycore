@@ -2417,7 +2417,7 @@ test_that(".cell_loop() maps each result row to its cell, in cell order", {
   expect_identical(loop$small_ns, integer(0))
 })
 
-test_that(".cell_loop() counts a small cell only when n is not NA and above 0", {
+test_that(".cell_loop() counts a small cell only for a non-NA n above 0", {
   cells <- .cl_cells(c("A", "B", "C", "D"))
   ns <- c(NA_integer_, 0L, 29L, 30L)
   loop <- .cell_loop(cells, function(mask) {
