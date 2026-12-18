@@ -2293,7 +2293,7 @@ test_that(".pair_psu_frame() takes stage 1 of a multistage design", {
   )
 })
 
-test_that(".pair_psu_frame() refuses a popsize that is NA or varies in a stratum", {
+test_that(".pair_psu_frame() refuses an NA popsize or one varying by stratum", {
   mats <- list(
     clusters_mat = matrix(c(1L, 1L, 2L, 2L), ncol = 1L),
     strata_mat = matrix(c(1L, 1L, 1L, 1L), ncol = 1L),
@@ -2388,7 +2388,7 @@ test_that(".vcov_pair_taylor() gives a PSU with no pair row a zero total", {
   )
 })
 
-test_that(".vcov_pair_taylor() keeps the row route for an FPC that varies in a stratum", {
+test_that(".vcov_pair_taylor() keeps the row route, FPC varying in a stratum", {
   # For such an FPC .svy_onestage() pairs per-PSU scales in row order with
   # PSU totals in code order, so its result depends on the row order. The
   # PSU-total route would pair them in code order and give another number;
