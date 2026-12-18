@@ -9,6 +9,9 @@
 #   .twophase_freq_cell()    — two-phase proportion via .twophasevar()
 #   .calibrated_freq_cell()  — HT proportion variance (survey_nonprob)
 #   .freq_cell()             — dispatcher
+#   .freq_cells()            — the cell step: the engine, else the per-cell
+#                              path (.freq_cells_engine(), .freq_var_engine(),
+#                              .freq_engine_combine(), .freq_cells_by_cell())
 
 # ── .taylor_freq_cell() ───────────────────────────────────────────────────────
 #
@@ -447,14 +450,39 @@
   invisible(NULL)
 }
 
+# ── .warn_all_na_freqs() ──────────────────────────────────────────────────────
+#
+# get_freqs() with na.rm = TRUE: warn, class surveycore_warning_all_na_freqs,
+# for a variable with no non-NA value in the domain. It adds no row.
+.warn_all_na_freqs <- function(vn) {
+  cli::cli_warn(
+    c(
+      "!" = paste0(
+        "All values of {.field {vn}} are {.code NA} with ",
+        "{.arg na.rm = TRUE}. Returning 0 rows."
+      )
+    ),
+    class = "surveycore_warning_all_na_freqs"
+  )
+}
+
+# The display name of a variable in the names_to column of a get_freqs()
+# call with two or more variables: its label when label_vars is TRUE and it
+# has one, else its name.
+.freq_var_display <- function(vn, x_meta, label_vars) {
+  if (label_vars && !is.null(x_meta$variable_label)) {
+    x_meta$variable_label
+  } else {
+    vn
+  }
+}
+
 # ── .freq_cells() ─────────────────────────────────────────────────────────────
 #
-# The cell step of get_freqs(), the `compute` of .run_cells(). For each
-# variable in turn: the all-NA checks, then one row per cell and level from
-# .cell_loop(). A variable with no level under na.rm = TRUE warns and adds
-# no row. Then the Taylor SE step: one stacked .svy_recvar() call over every
-# live cell gives the .vcov matrix and each live cell's SE. It runs before
-# any post-loop condition, so a lonely-PSU abort fires there.
+# The cell step of get_freqs(), the `compute` of .run_cells(). The cell
+# engine (.cell_engine_setup() in analysis-helpers.R) computes every cell and
+# level in one pass when it covers the call; otherwise .freq_cells_by_cell()
+# runs one cell and level at a time.
 #
 # @param cells        The .group_cells_or_all() list.
 # @param design       A survey design object.
@@ -462,11 +490,276 @@
 # @param x_meta_list  Named list of their .extract_var_meta() lists.
 # @param na.rm, label_vars, label_values  As in get_freqs().
 # @param call         The get_freqs() frame, for errors.
-# @return Named list: cell, small_ns (from .cell_loop()); focal (the level
-#   display, or the variable display when there are two or more variables),
-#   value (the level display; two or more variables only), pct, se, se_srs,
-#   n, n_weighted, joint, and v (the .taylor_se_step() matrix, or NULL).
+# @return Named list: cell, small_ns; focal (the level display, or the
+#   variable display when there are two or more variables), value (the level
+#   display; two or more variables only), pct, se, se_srs, n, n_weighted,
+#   joint, and v (the vcov matrix; NULL on the per-cell path off the Taylor
+#   route).
 .freq_cells <- function(
+  cells,
+  design,
+  var_names,
+  x_meta_list,
+  # nolint next: object_name_linter.
+  na.rm,
+  label_vars,
+  label_values,
+  call = rlang::caller_env()
+) {
+  out <- .freq_cells_engine(
+    cells,
+    design,
+    var_names,
+    x_meta_list,
+    na.rm,
+    label_vars,
+    label_values,
+    call = call
+  )
+  out %||%
+    .freq_cells_by_cell(
+      cells,
+      design,
+      var_names,
+      x_meta_list,
+      na.rm,
+      label_vars,
+      label_values,
+      call = call
+    )
+}
+
+# ── .freq_cells_engine() ──────────────────────────────────────────────────────
+#
+# Every cell and level of every variable on the cell engine. One setup serves
+# all the variables; .cell_engine_keep() restricts it to each variable's
+# non-NA rows. The Taylor variance is one .svy_onestage() call on the PSU
+# totals of every (variable, cell, level) column, and the replicate variance
+# one .cell_engine_rep_se() call on every column, so the vcov holds the
+# covariances across variables, as on the per-cell path.
+#
+# Returns NULL before it raises any condition when the engine does not cover
+# the call (.cell_engine_setup() refuses it), when a variable column is not
+# atomic (.get_levels() can fail on it, and the per-cell path raises the
+# all-NA warning of an earlier variable first), when no variable has a
+# level, when a value matches no level (.freq_var_engine()), when an
+# influence value is not finite, or when a replicate column of a live cell
+# is NA in every replicate (the per-cell path aborts on it inside its loop,
+# before the all-NA warning of a later variable).
+#
+# Then, in variable order, the all-NA warning of each variable with no level,
+# then the variance step, which raises the lonely-PSU and all-NA replicate
+# conditions. The per-cell path raises them in the same order.
+#
+# @return NULL, or the .freq_cells() list.
+.freq_cells_engine <- function(
+  cells,
+  design,
+  var_names,
+  x_meta_list,
+  # nolint next: object_name_linter.
+  na.rm,
+  label_vars,
+  label_values,
+  call = rlang::caller_env()
+) {
+  atomic <- vapply(var_names, function(vn) is.atomic(design@data[[vn]]), TRUE)
+  if (!all(atomic)) {
+    return(NULL)
+  }
+  levels_list <- lapply(var_names, function(vn) {
+    .get_levels(design@data[[vn]][cells$domain_mask], na.rm)
+  })
+  has_lvls <- lengths(levels_list) > 0L
+  eng <- if (any(has_lvls)) .cell_engine_setup(design, cells, NULL, na.rm)
+  if (is.null(eng)) {
+    return(NULL)
+  }
+  is_multi <- length(var_names) >= 2L
+  parts <- vector("list", length(var_names))
+  for (i in which(has_lvls)) {
+    vn <- var_names[[i]]
+    x_col <- design@data[[vn]]
+    part <- .freq_var_engine(
+      .cell_engine_keep(eng, !is.na(x_col)),
+      x_col,
+      levels_list[[i]]
+    )
+    if (is.null(part)) {
+      return(NULL)
+    }
+    disp <- .freq_level_display(
+      levels_list[[i]],
+      .value_label_map(x_meta_list[[vn]]$value_labels, x_col),
+      label_values
+    )[part$level]
+    if (is_multi) {
+      part$value <- disp
+      disp <- rep(
+        .freq_var_display(vn, x_meta_list[[vn]], label_vars),
+        length(disp)
+      )
+    }
+    part$focal <- disp
+    parts[[i]] <- part
+  }
+  for (vn in var_names[!has_lvls]) {
+    .warn_all_na_freqs(vn)
+  }
+  .freq_engine_combine(eng, parts[has_lvls], cells$min_cell_n, call = call)
+}
+
+# The display string of each level, as .freq_cells_by_cell() builds it: a
+# for loop over the levels, which drops a class such as Date from each one.
+.freq_level_display <- function(levels_vn, vl_map, label_values) {
+  out <- character(length(levels_vn))
+  i <- 0L
+  for (lvl in levels_vn) {
+    i <- i + 1L
+    out[[i]] <- .level_display(lvl, vl_map, label_values)
+  }
+  out
+}
+
+# ── .freq_var_engine() ────────────────────────────────────────────────────────
+#
+# The proportions of one variable on the cell engine, one column per (cell,
+# level), cell by cell with the levels inside. A row's proportion in its cell
+# is w_sum(cell, level) / w_sum(cell). Its Taylor influence value in column
+# (cell, level) is w * (indicator - p) / w_sum(cell), as .taylor_freq_cell()
+# computes it, and the replicate estimate is the replicate total of the level
+# over the replicate total of the cell (NA when that is not positive).
+#
+# @param eng        The .cell_engine_setup() list, restricted to the rows
+#                   where the variable is not NA.
+# @param x_col      The variable (full length).
+# @param levels_vn  Its .get_levels() levels (na.rm = TRUE), at least one.
+# @return NULL (a value matches no level, an explicit NA factor level, an
+#   influence value is not finite, or a live column is NA in every
+#   replicate), or a named list, one element
+#   per column: cell, level, live, pct, se_srs, n, n_weighted; plus tot (the
+#   n_psus x columns PSU totals, Taylor) or theta (R x columns, replicate).
+.freq_var_engine <- function(eng, x_col, levels_vn) {
+  n_lvls <- length(levels_vn)
+  x <- x_col[eng$rows]
+  # An explicit NA factor level (addNA()) matches no level: the per-cell path
+  # compares with ==, which never matches NA, so its rows count in the
+  # denominator only. incomparables = NA sends that input to the per-cell
+  # path, which keeps its result.
+  lvl <- if (is.factor(x)) {
+    match(levels(x), levels_vn, incomparables = NA)[as.integer(x)]
+  } else {
+    match(x, levels_vn, incomparables = NA)
+  }
+  if (anyNA(lvl)) {
+    return(NULL)
+  }
+  g <- eng$g
+  n_keys <- eng$n_cells * n_lvls
+  key <- (g - 1L) * n_lvls + lvl
+  gk <- rep(seq_len(eng$n_cells), each = n_lvls)
+  live <- eng$live[gk]
+  y_tot <- .cell_engine_sums(eng$w, key, n_keys)[, 1L]
+  p <- y_tot / eng$w_sum[gk]
+  # The 0/1 indicator of each level, one column per level
+  ind <- matrix(0, length(lvl), n_lvls)
+  ind[cbind(seq_along(lvl), lvl)] <- 1
+  out <- list(
+    cell = gk,
+    level = rep(seq_len(n_lvls), eng$n_cells),
+    live = live,
+    pct = ifelse(live, p, NA_real_),
+    se_srs = ifelse(
+      live,
+      sqrt(as.vector(t(.cell_engine_srs_var(eng, ind)))),
+      NA_real_
+    ),
+    n = ifelse(live, tabulate(key, nbins = n_keys), 0L),
+    n_weighted = ifelse(live, y_tot, 0)
+  )
+  if (eng$route == "taylor") {
+    p_cell <- matrix(p, eng$n_cells, n_lvls, byrow = TRUE)
+    infl <- eng$w * (ind - p_cell[g, , drop = FALSE]) / eng$w_sum[g]
+    if (!all(eng$live)) {
+      infl[!eng$live[g], ] <- 0
+    }
+    if (!all(is.finite(infl))) {
+      return(NULL)
+    }
+    out$tot <- .cell_engine_psu_totals(eng, infl)
+  } else {
+    rep_n_d <- .cell_engine_rep_sums(eng, ones = TRUE)[[1L]][, gk, drop = FALSE]
+    rep_y <- .cell_engine_rep_sums(
+      eng,
+      ones = TRUE,
+      key = key,
+      n_keys = n_keys
+    )[[1L]]
+    theta <- rep_y / rep_n_d
+    theta[!(rep_n_d > 0)] <- NA_real_
+    if (any(colSums(!is.na(theta[, live, drop = FALSE])) == 0L)) {
+      return(NULL)
+    }
+    out$theta <- theta
+  }
+  out
+}
+
+# ── .freq_engine_combine() ────────────────────────────────────────────────────
+#
+# The variance step of .freq_cells_engine() over the columns of every
+# variable, and the .freq_cells() list.
+#
+# @param eng    The .cell_engine_setup() list (any restriction: the PSU frame
+#               and the replicate settings are the same).
+# @param parts  List of .freq_var_engine() lists with focal (and value) set,
+#               one per variable with a level, in variable order.
+# @return The .freq_cells() list.
+.freq_engine_combine <- function(
+  eng,
+  parts,
+  min_cell_n,
+  call = rlang::caller_env()
+) {
+  col <- function(field) unlist(lapply(parts, `[[`, field), use.names = FALSE)
+  live <- col("live")
+  pct <- col("pct")
+  var <- if (eng$route == "taylor") {
+    tot <- do.call(cbind, lapply(parts, `[[`, "tot"))
+    .cell_engine_taylor_se(eng, tot, live, call = call)
+  } else {
+    theta <- do.call(cbind, lapply(parts, `[[`, "theta"))
+    .cell_engine_rep_se(eng, theta, pct, live, call = call)
+  }
+  n <- col("n")
+  list(
+    cell = col("cell"),
+    small_ns = .cell_engine_small(n, min_cell_n),
+    focal = col("focal"),
+    value = c(character(0), col("value")),
+    pct = pct,
+    se = var$se,
+    se_srs = col("se_srs"),
+    n = n,
+    n_weighted = col("n_weighted"),
+    joint = NULL,
+    v = var$v
+  )
+}
+
+# ── .freq_cells_by_cell() ─────────────────────────────────────────────────────
+#
+# The per-cell path of .freq_cells(). For each variable in turn: the all-NA
+# checks, then one row per cell and level from .cell_loop(). A variable with
+# no level under na.rm = TRUE warns and adds no row. Then the Taylor SE step:
+# one stacked .svy_recvar() call over every live cell gives the .vcov matrix
+# and each live cell's SE. It runs before any post-loop condition, so a
+# lonely-PSU abort fires there.
+#
+# @return Named list: cell, small_ns (from .cell_loop()); focal, value, pct,
+#   se, se_srs, n, n_weighted, joint, and v (the .taylor_se_step() matrix, or
+#   NULL).
+.freq_cells_by_cell <- function(
   cells,
   design,
   var_names,
@@ -517,27 +810,13 @@
     levels_vn <- .get_levels(x_domain, na.rm)
 
     if (na.rm && length(levels_vn) == 0L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "All values of {.field {vn}} are {.code NA} with ",
-            "{.arg na.rm = TRUE}. Returning 0 rows."
-          )
-        ),
-        class = "surveycore_warning_all_na_freqs"
-      )
+      .warn_all_na_freqs(vn)
       next # skip this variable; contributes 0 rows
     }
 
     # ── Display name for multi-var names_to column ────────────────────────────
     if (is_multi) {
-      vn_display <- if (
-        label_vars && !is.null(x_meta_list[[vn]]$variable_label)
-      ) {
-        x_meta_list[[vn]]$variable_label
-      } else {
-        vn
-      }
+      vn_display <- .freq_var_display(vn, x_meta_list[[vn]], label_vars)
     }
 
     loop <- .cell_loop(

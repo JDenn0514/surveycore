@@ -10,126 +10,8 @@
 #      mocked to NULL, which forces the per-cell path. The two results agree
 #      to 1e-12 and raise the same warnings.
 #   4. Oracle: grouped results against survey::svyby().
-
-# ── Fixtures ──────────────────────────────────────────────────────────────────
-
-engine_frame <- function(seed = 7L) {
-  df <- make_survey_data(n = 600, n_psu = 60, n_strata = 6, seed = seed)
-  withr::with_seed(seed, {
-    df$g2 <- sample(c("u", "v"), nrow(df), replace = TRUE)
-    df$cat <- factor(
-      sample(c("lo", "mid", "hi"), nrow(df), replace = TRUE),
-      levels = c("lo", "mid", "hi", "unused")
-    )
-    df$chr <- sample(c("x", "y"), nrow(df), replace = TRUE)
-    na_rows <- sample.int(nrow(df), 30L)
-  })
-  df$y1_na <- df$y1
-  df$y1_na[na_rows] <- NA
-  df$y_allna <- NA_real_
-  df$group_na <- df$group
-  df$group_na[na_rows[1:10]] <- NA
-  df$single <- "only"
-  df$y3p1 <- df$y3 + 1
-  df$p <- 1 / df$wt
-  df
-}
-
-engine_taylor <- function(df = engine_frame()) {
-  as_survey(
-    df,
-    ids = psu,
-    strata = strata,
-    fpc = fpc,
-    weights = wt,
-    nest = TRUE
-  )
-}
-
-engine_replicate <- function(type = "bootstrap", mse = TRUE, seed = 7L) {
-  df <- make_survey_data(
-    n = 600,
-    n_psu = 60,
-    n_strata = 6,
-    design = "replicate",
-    type = type,
-    seed = seed
-  )
-  withr::with_seed(seed, {
-    df$g2 <- sample(c("u", "v"), nrow(df), replace = TRUE)
-    df$cat <- factor(sample(c("lo", "mid", "hi"), nrow(df), replace = TRUE))
-  })
-  df$y3p1 <- df$y3 + 1
-  as_survey_replicate(
-    df,
-    weights = wt,
-    repweights = tidyselect::starts_with("repwt_"),
-    type = switch(type, bootstrap = "bootstrap", brr = "BRR", jk1 = "JK1"),
-    mse = mse
-  )
-}
-
-# Group "a" holds one repeated value of y (0.7) and of rating (5), and
-# y2 = 0.3 * x. The weights have many digits, so a sum of w * y in double
-# precision is not exact: a mean of 0.7 then comes out 0.7 plus rounding
-# noise, and the deff of the cell is noise over noise.
-engine_constant_frame <- function() {
-  df <- withr::with_seed(3L, {
-    data.frame(
-      st = rep(1:3, each = 100),
-      psu = rep(1:30, each = 10),
-      wt = stats::rlnorm(300, 2, 0.8),
-      g = sample(c("a", "b", "c"), 300, replace = TRUE),
-      x = stats::runif(300, 1, 5),
-      noise = stats::rnorm(300)
-    )
-  })
-  in_a <- df$g == "a"
-  df$y <- ifelse(in_a, 0.7, df$noise)
-  df$rating <- ifelse(in_a, 5, round(df$x))
-  df$y2 <- ifelse(in_a, 0.3 * df$x, df$noise)
-  df
-}
-
-# A Taylor design with one stratum that holds a single PSU.
-engine_lonely <- function() {
-  df <- engine_frame()
-  df$strata[df$psu == "psu_1"] <- "stratum_lonely"
-  as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
-}
-
-# The cells and the engine setup of one call.
-engine_setup_of <- function(design, group = character(0), keep = NULL) {
-  cells <- .group_cells_or_all(
-    design,
-    group,
-    .apply_domain(design),
-    TRUE,
-    30L
-  )
-  .cell_engine_setup(design, cells, keep, TRUE)
-}
-
-# Runs fn() with the per-cell path forced.
-by_cell <- function(fn) {
-  testthat::local_mocked_bindings(.cell_engine_setup = function(...) NULL)
-  fn()
-}
-
-# Asserts that fn() gives the same result and the same warnings with the
-# engine and on the per-cell path. `warn` lists the warning classes, in
-# order.
-expect_engine_matches <- function(fn, warn = character(0)) {
-  n <- length(warn)
-  engine <- expect_warning_count(fn(), warn, n)
-  cell <- expect_warning_count(by_cell(fn), warn, n)
-  expect_equal(engine, cell, tolerance = 1e-12)
-  nan_cols <- function(x) {
-    lapply(Filter(is.double, as.list(x)), is.nan)
-  }
-  expect_identical(nan_cols(engine), nan_cols(cell))
-  invisible(engine)
-}
+#
+# The fixtures are in helper-cell-engine.R.
 
 # ── 1. Routes ─────────────────────────────────────────────────────────────────
 
@@ -614,15 +496,31 @@ test_that("a replicate group of one repeated value gets the per-cell deff", {
     type = "JK1"
   )
   stats <- c("se", "deff")
-  expect_engine_matches(function() {
-    get_means(d, y, group = g, variance = stats)
-  })
-  expect_engine_matches(function() {
-    get_means(d, rating, group = g, variance = stats)
-  })
-  expect_engine_matches(function() {
-    get_ratios(d, y2, x, group = g, variance = stats)
-  })
+  # Group "a"'s deff is rounding noise over noise. It matches only where the
+  # BLAS rounds rep weight * value as rowsum() does (not on arm64 macOS).
+  in_a <- df$g == "a"
+  agree <- engine_rep_products_agree(
+    as.matrix(df[paste0("r", 1:30)]),
+    cbind(df$y, df$rating, df$y2, df$x) * in_a
+  )
+  unset_a <- if (!agree) {
+    function(r) {
+      r$deff[r$g == "a"] <- NA_real_
+      r
+    }
+  }
+  expect_engine_matches(
+    function() get_means(d, y, group = g, variance = stats),
+    unset = unset_a
+  )
+  expect_engine_matches(
+    function() get_means(d, rating, group = g, variance = stats),
+    unset = unset_a
+  )
+  expect_engine_matches(
+    function() get_ratios(d, y2, x, group = g, variance = stats),
+    unset = unset_a
+  )
 })
 
 test_that("a zero main weight aborts replicate factor totals as before", {
@@ -680,20 +578,6 @@ test_that("a cell whose replicate estimates are all NA aborts on both paths", {
 })
 
 # ── 4. Oracle: grouped results against survey::svyby() ────────────────────────
-
-# survey::svyby() rows come sorted by the group columns, the last fastest;
-# surveycore rows sort by the first group column first. Match by key.
-engine_svyby_index <- function(sc, sv, groups) {
-  key <- function(x) {
-    do.call(
-      paste,
-      c(lapply(groups, function(g) as.character(x[[g]])), sep = "|")
-    )
-  }
-  idx <- match(key(sc), key(sv))
-  expect_false(anyNA(idx))
-  idx
-}
 
 test_that("grouped Taylor statistics with an FPC match svyby() [oracle]", {
   skip_if_not_installed("survey")
