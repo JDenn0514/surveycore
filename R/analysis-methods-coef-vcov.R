@@ -530,6 +530,106 @@ SE.survey_result <- function(object, ...) {
 }
 
 
+# ── .confint_resolve_parm() ──────────────────────────────────────────────────
+#
+# Resolves a supplied `parm` to positions in `cf`, the coef() vector:
+#   - character: matched by name. NA elements and names not in `cf` are
+#     dropped, each with its own warning.
+#   - logical: must have length(cf) elements; TRUE selects.
+#   - anything else: coerced with as.integer().
+# Returns an integer vector, which can be empty. A missing `parm` is
+# resolved by the caller. `call` is the frame the abort names.
+.confint_resolve_parm <- function(parm, cf, call = rlang::caller_env()) {
+  if (is.logical(parm)) {
+    p <- length(cf)
+    if (length(parm) != p) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "A logical {.arg parm} must have the same length as ",
+            "{.code coef(object)}."
+          ),
+          "i" = paste0(
+            "{.arg parm} has length {length(parm)}; {.code coef(object)} has ",
+            "length {p}."
+          )
+        ),
+        call = call,
+        class = "surveycore_error_parm_length_mismatch"
+      )
+    }
+    return(which(parm))
+  }
+  if (!is.character(parm)) {
+    # Numeric/integer
+    return(as.integer(parm))
+  }
+  # Drop NA elements with warning
+  if (any(is.na(parm))) {
+    n_na <- sum(is.na(parm))
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "{.arg parm} contains {.val {n_na}} {.code NA} element(s)."
+        ),
+        "i" = "{.code NA} elements are dropped before parameter selection."
+      ),
+      class = "surveycore_warning_parm_na"
+    )
+    parm <- parm[!is.na(parm)]
+  }
+  # Match against names
+  m <- match(parm, names(cf))
+  if (any(is.na(m))) {
+    unmatched <- parm[is.na(m)]
+    n_unmatched <- length(unmatched)
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "{.arg parm} contains {.val {n_unmatched}} name(s) not found ",
+          "in {.fn coef} output."
+        ),
+        "i" = "Unmatched names: {.val {unmatched}}.",
+        "i" = paste0(
+          "These parameters are dropped. Check {.code names(coef(result))} ",
+          "for valid names."
+        )
+      ),
+      class = "surveycore_warning_parm_unmatched"
+    )
+    m <- m[!is.na(m)]
+  }
+  m
+}
+
+
+# ── .confint_est_se() ────────────────────────────────────────────────────────
+#
+# The estimates and SEs at positions `parm_idx`, unnamed. They are the
+# unrounded values stored when the result was built, read by coefficient
+# name (#458, #499), so `decimals`, the `variance` columns shown and the row
+# order do not change the interval. A result built before they were stored,
+# or whose names do not identify its rows, uses the estimate column and SE().
+.confint_est_se <- function(object, cf, sr, parm_idx) {
+  sel_nms <- names(cf)[parm_idx]
+  use_stored <- !is.null(sr$estimate) &&
+    !is.null(sr$se) &&
+    !anyDuplicated(names(cf)) &&
+    !anyDuplicated(names(sr$estimate)) &&
+    all(sel_nms %in% names(sr$estimate))
+  if (use_stored) {
+    return(list(
+      est = unname(sr$estimate[sel_nms]),
+      se = unname(sr$se[sel_nms])
+    ))
+  }
+  list(
+    est = unname(cf[parm_idx]),
+    se = unname(suppressWarnings(SE(object))[parm_idx])
+  )
+}
+
+
 # ── confint.survey_result() ──────────────────────────────────────────────────
 
 #' Confidence intervals for survey result objects
@@ -601,18 +701,13 @@ SE.survey_result <- function(object, ...) {
 #' @method confint survey_result
 confint.survey_result <- function(object, parm, level = 0.95, ...) {
   # ── 1. Validate level first ─────────────────────────────────────────────────
-  if (isTRUE(is.na(level)) || length(level) != 1L) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.arg level} must be a single number strictly between 0 and 1."
-        ),
-        "i" = "Got {.val {level}}."
-      ),
-      class = "surveycore_error_invalid_conf_level"
-    )
-  }
-  if (!is.numeric(level) || level <= 0 || level >= 1) {
+  # The length test comes first: the range tests need a single value.
+  level_ok <- !isTRUE(is.na(level)) &&
+    length(level) == 1L &&
+    is.numeric(level) &&
+    level > 0 &&
+    level < 1
+  if (!level_ok) {
     cli::cli_abort(
       c(
         "x" = paste0(
@@ -685,97 +780,19 @@ confint.survey_result <- function(object, parm, level = 0.95, ...) {
   pct_hi <- paste0(format(100 * (1 - a), trim = TRUE), " %")
   col_nms <- c(pct_lo, pct_hi)
 
-  p <- length(cf)
-
   # ── 3. Resolve parm ────────────────────────────────────────────────────────
-  if (missing(parm)) {
-    parm_idx <- seq_len(p)
-  } else if (is.character(parm)) {
-    # Drop NA elements with warning
-    if (any(is.na(parm))) {
-      n_na <- sum(is.na(parm))
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{.arg parm} contains {.val {n_na}} {.code NA} element(s)."
-          ),
-          "i" = "{.code NA} elements are dropped before parameter selection."
-        ),
-        class = "surveycore_warning_parm_na"
-      )
-      parm <- parm[!is.na(parm)]
-    }
-    if (length(parm) == 0L) {
-      mat <- matrix(
-        numeric(0),
-        nrow = 0L,
-        ncol = 2L,
-        dimnames = list(character(0), col_nms)
-      )
-      return(mat)
-    }
-    # Match against names
-    m <- match(parm, names(cf))
-    if (any(is.na(m))) {
-      unmatched <- parm[is.na(m)]
-      n_unmatched <- length(unmatched)
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{.arg parm} contains {.val {n_unmatched}} name(s) not found ",
-            "in {.fn coef} output."
-          ),
-          "i" = "Unmatched names: {.val {unmatched}}.",
-          "i" = paste0(
-            "These parameters are dropped. Check {.code names(coef(result))} ",
-            "for valid names."
-          )
-        ),
-        class = "surveycore_warning_parm_unmatched"
-      )
-      m <- m[!is.na(m)]
-    }
-    if (length(m) == 0L) {
-      mat <- matrix(
-        numeric(0),
-        nrow = 0L,
-        ncol = 2L,
-        dimnames = list(character(0), col_nms)
-      )
-      return(mat)
-    }
-    parm_idx <- m
-  } else if (is.logical(parm)) {
-    if (length(parm) != p) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "A logical {.arg parm} must have the same length as ",
-            "{.code coef(object)}."
-          ),
-          "i" = paste0(
-            "{.arg parm} has length {length(parm)}; {.code coef(object)} has ",
-            "length {p}."
-          )
-        ),
-        class = "surveycore_error_parm_length_mismatch"
-      )
-    }
-    parm_idx <- which(parm)
+  parm_idx <- if (missing(parm)) {
+    seq_along(cf)
   } else {
-    # Numeric/integer
-    parm_idx <- as.integer(parm)
+    .confint_resolve_parm(parm, cf)
   }
-
-  # Handle empty parm
   if (length(parm_idx) == 0L) {
-    mat <- matrix(
+    return(matrix(
       numeric(0),
       nrow = 0L,
       ncol = 2L,
       dimnames = list(character(0), col_nms)
-    )
-    return(mat)
+    ))
   }
 
   # ── 4. Intervals that are not a t interval on the SE (#458) ──────────────
@@ -793,24 +810,10 @@ confint.survey_result <- function(object, parm, level = 0.95, ...) {
       dimnames = list(names(cf)[parm_idx], col_nms)
     ))
   }
-  # The unrounded estimate and SE, stored when the result was built and read
-  # by coefficient name (#458, #499), so `decimals`, the `variance` columns
-  # shown and the row order do not change the interval. A result built
-  # before they were stored, or whose names do not identify its rows, uses
-  # the estimate column and SE().
   sel_nms <- names(cf)[parm_idx]
-  use_stored <- !is.null(sr$estimate) &&
-    !is.null(sr$se) &&
-    !anyDuplicated(names(cf)) &&
-    !anyDuplicated(names(sr$estimate)) &&
-    all(sel_nms %in% names(sr$estimate))
-  if (use_stored) {
-    est_vals <- unname(sr$estimate[sel_nms])
-    se_vals <- unname(sr$se[sel_nms])
-  } else {
-    est_vals <- unname(cf[parm_idx])
-    se_vals <- unname(suppressWarnings(SE(object))[parm_idx])
-  }
+  est_se <- .confint_est_se(object, cf, sr, parm_idx)
+  est_vals <- est_se$est
+  se_vals <- est_se$se
 
   if (identical(sr$statistic, "corr")) {
     ci <- .corr_fisher_interval(est_vals, se_vals, level)

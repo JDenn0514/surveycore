@@ -1479,6 +1479,54 @@
 }
 
 
+# ── .corr_latent_rho_z() ─────────────────────────────────────────────────────
+#
+# One latent fit for the replicate loops: the polychoric or polyserial MLE on
+# weights `w`, returned as atanh(rho). A fit that errors or gives a
+# non-finite rho returns NA_real_, which the caller counts as a failed
+# replicate. `refit` passes through to the MLE.
+.corr_latent_rho_z <- function(
+  method,
+  vec_a,
+  vec_b,
+  w,
+  active_lgl,
+  refit,
+  call
+) {
+  fit <- tryCatch(
+    if (identical(method, "polychoric")) {
+      .corr_polychoric_mle(
+        vec_a,
+        vec_b,
+        w,
+        active_lgl,
+        x_name = "x",
+        y_name = "y",
+        refit = refit,
+        call = call
+      )
+    } else {
+      .corr_polyserial_mle(
+        vec_a,
+        vec_b,
+        w,
+        active_lgl,
+        ord_name = "ord",
+        cont_name = "cont",
+        refit = refit,
+        call = call
+      )
+    },
+    error = function(e) NULL
+  )
+  if (is.null(fit) || !is.finite(fit$rho)) {
+    return(NA_real_)
+  }
+  atanh(fit$rho)
+}
+
+
 # ── .corr_replicate_variance_latent() ────────────────────────────────────────
 #
 # Replicate-weight variance on the Fisher-z scale. Per replicate, re-run the
@@ -1515,36 +1563,15 @@
   thetas_z <- rep(NA_real_, R)
 
   for (r in seq_len(R)) {
-    w_r <- data[[rep_cols[[r]]]]
-    fit_r <- tryCatch(
-      if (identical(method, "polychoric")) {
-        .corr_polychoric_mle(
-          vec_a,
-          vec_b,
-          w_r,
-          active_lgl,
-          x_name = "x",
-          y_name = "y",
-          refit = TRUE,
-          call = call
-        )
-      } else {
-        .corr_polyserial_mle(
-          vec_a,
-          vec_b,
-          w_r,
-          active_lgl,
-          ord_name = "ord",
-          cont_name = "cont",
-          refit = TRUE,
-          call = call
-        )
-      },
-      error = function(e) NULL
+    thetas_z[[r]] <- .corr_latent_rho_z(
+      method,
+      vec_a,
+      vec_b,
+      data[[rep_cols[[r]]]],
+      active_lgl,
+      refit = TRUE,
+      call = call
     )
-    if (!is.null(fit_r) && is.finite(fit_r$rho)) {
-      thetas_z[[r]] <- atanh(fit_r$rho)
-    }
   }
 
   n_failed <- sum(is.na(thetas_z))
@@ -1602,39 +1629,22 @@
   thetas_z_srs <- rep(NA_real_, R)
   unit_w <- rep(1, nrow(data))
   # Full-sample estimate under unit weights
-  fit_srs_full <- tryCatch(
-    if (identical(method, "polychoric")) {
-      .corr_polychoric_mle(
-        vec_a,
-        vec_b,
-        unit_w,
-        active_lgl,
-        x_name = "x",
-        y_name = "y",
-        call = call
-      )
-    } else {
-      .corr_polyserial_mle(
-        vec_a,
-        vec_b,
-        unit_w,
-        active_lgl,
-        ord_name = "ord",
-        cont_name = "cont",
-        call = call
-      )
-    },
-    error = function(e) NULL
+  rho_z_srs_full <- .corr_latent_rho_z(
+    method,
+    vec_a,
+    vec_b,
+    unit_w,
+    active_lgl,
+    refit = FALSE,
+    call = call
   )
-  # nocov start
-  # Defensive: the full-weight MLE succeeded already; the unit-weight MLE is
-  # a weaker variant and typically also succeeds on any data that produced
-  # a valid full-sample estimate.
-  if (is.null(fit_srs_full) || !is.finite(fit_srs_full$rho)) {
-    var_z_srs <- NA_real_
+  if (is.na(rho_z_srs_full)) {
+    # Defensive: the full-weight MLE succeeded already; the unit-weight MLE is
+    # a weaker variant and typically also succeeds on any data that produced
+    # a valid full-sample estimate.
+    var_z_srs <- NA_real_ # nocov
   } else {
-    # nocov end
-    rho_z_srs_full <- atanh(fit_srs_full$rho)
+    w_full <- data[[vars$weights]]
     for (r in seq_len(R)) {
       # Under "SRS", every respondent's replicate contribution is equal —
       # we simulate this by using the same per-row replicate weight ratios
@@ -1642,40 +1652,18 @@
       # w_r / w_full for each row that has a positive full weight, so the
       # design structure (which rows get down-weighted in replicate r) is
       # preserved.
-      w_full <- data[[vars$weights]]
       w_r <- data[[rep_cols[[r]]]]
       # Avoid divide-by-zero.
       safe_ratio <- ifelse(w_full > 0, w_r / w_full, 0)
-      w_r_srs <- unit_w * safe_ratio
-      fit_r <- tryCatch(
-        if (identical(method, "polychoric")) {
-          .corr_polychoric_mle(
-            vec_a,
-            vec_b,
-            w_r_srs,
-            active_lgl,
-            x_name = "x",
-            y_name = "y",
-            refit = TRUE,
-            call = call
-          )
-        } else {
-          .corr_polyserial_mle(
-            vec_a,
-            vec_b,
-            w_r_srs,
-            active_lgl,
-            ord_name = "ord",
-            cont_name = "cont",
-            refit = TRUE,
-            call = call
-          )
-        },
-        error = function(e) NULL
+      thetas_z_srs[[r]] <- .corr_latent_rho_z(
+        method,
+        vec_a,
+        vec_b,
+        unit_w * safe_ratio,
+        active_lgl,
+        refit = TRUE,
+        call = call
       )
-      if (!is.null(fit_r) && is.finite(fit_r$rho)) {
-        thetas_z_srs[[r]] <- atanh(fit_r$rho)
-      }
     }
     if (all(is.na(thetas_z_srs))) {
       var_z_srs <- NA_real_ # nocov
@@ -1703,40 +1691,14 @@
 }
 
 
-# ── .corr_latent_pair() ──────────────────────────────────────────────────────
+# ── .corr_latent_pair() helpers ──────────────────────────────────────────────
 #
-# Pair-level dispatcher for polychoric / polyserial correlation.
-#
-# Step order:
-#   1. PC-7 gate for survey_twophase and survey_nonprob without repweights.
-#   2. Canonicalize (polyserial only).
-#   3. PC-1 gate for polychoric (reject non-ordinal).
-#   4. PC-13 warning when any side is unordered factor.
-#   5. Pairwise-complete active domain.
-#   6. PC-15 gate for polyserial (reject a non-finite continuous side).
-#   7. MLE on the pair (propagates PC-4 / PC-5 / PC-6 / PC-10 / PC-11).
-#   8. Variance path by design class (PC-12, PC-8 propagated from replicate).
-#   9. PC-9 warning when ρ̂ is boundary; PC-14 additionally on survey_taylor.
-#  10. CI via .corr_fisher_ci(); truncated to [-1, 1].
-#
-# `mats` is the .build_cluster_matrices() list on the Taylor route, or NULL
-# to build it in .corr_taylor_variance_latent(). get_corr() builds it once
-# per call.
-#
-# Returns: list with 10 fields
-#   r, se_r, se_srs, n, n_weighted, ci_low, ci_high, rho_z, se_z, method.
-.corr_latent_pair <- function(
-  design,
-  x_col,
-  y_col,
-  method,
-  active_domain = NULL,
-  na.rm = TRUE,
-  conf_level = 0.95,
-  mats = NULL,
-  call = rlang::caller_env()
-) {
-  # 1. PC-7 gate — before any MLE work.
+# Each helper below does one step of .corr_latent_pair() and keeps the
+# condition class and text of that step. Every abort passes the caller's
+# `call`, so the error names the public function.
+
+# PC-7 gate: twophase designs and nonprob designs without replicate weights.
+.corr_latent_check_design <- function(design, method, call) {
   if (S7::S7_inherits(design, survey_twophase)) {
     cli::cli_abort(
       c(
@@ -1775,6 +1737,257 @@
       class = "surveycore_error_polychoric_design_unsupported"
     )
   }
+  invisible(TRUE)
+}
+
+# PC-1 gate: polychoric needs both columns ordinal.
+.corr_latent_check_ordinal <- function(data, x_col, y_col, call) {
+  ordinal_types <- c("ordered", "factor", "integer_ordinal")
+  is_ordinal <- c(
+    .corr_detect_ordinal(data[[x_col]]) %in% ordinal_types,
+    .corr_detect_ordinal(data[[y_col]]) %in% ordinal_types
+  )
+  bad <- c(x_col, y_col)[!is_ordinal]
+  if (length(bad) == 0L) {
+    return(invisible(TRUE))
+  }
+  bad_classes <- vapply(bad, function(nm) class(data[[nm]])[[1L]], "")
+  n_bad <- length(bad)
+  cli::cli_abort(
+    c(
+      "x" = paste0(
+        "{.code method = \"polychoric\"} requires ordinal variables. ",
+        "Non-ordinal {cli::qty(n_bad)}column{?s}: {.field {bad}} ",
+        "({.cls {bad_classes}})."
+      ),
+      "v" = paste0(
+        "Coerce to {.cls factor} or {.cls ordered}, or use ",
+        "{.code method = \"pearson\"}."
+      )
+    ),
+    call = call,
+    class = "surveycore_error_polychoric_requires_ordinal"
+  )
+}
+
+# PC-15 gate: the continuous side must be finite on the analysed rows.
+# NA and NaN need no gate: .corr_weighted_standardize() drops them through
+# its !is.na() filter in both na.rm modes. Only an infinite value reaches
+# the moment sums, where it makes mean_w, var_w and sd_w all NaN.
+# The ordinal side needs no gate either: .corr_detect_ordinal() classifies
+# any Inf-carrying double as "continuous", and factor / ordered / integer
+# cannot hold an infinite value, so a canonicalized ordinal side is always
+# finite.
+.corr_latent_check_finite <- function(cont_vec, cont_name, call) {
+  nonfinite <- !is.finite(cont_vec) & !is.na(cont_vec)
+  n_bad <- sum(nonfinite)
+  if (n_bad == 0L) {
+    return(invisible(TRUE))
+  }
+  bad_vals <- unique(cont_vec[nonfinite])
+  cli::cli_abort(
+    c(
+      "x" = paste0(
+        "{.code method = \"polyserial\"} requires a finite continuous ",
+        "variable."
+      ),
+      "i" = paste0(
+        "Column {.field {cont_name}} has {n_bad} non-finite ",
+        "value{?s} ({.val {bad_vals}}) in the active domain."
+      ),
+      "v" = "Filter the non-finite rows, or recode them to {.code NA}."
+    ),
+    call = call,
+    class = "surveycore_error_polyserial_nonfinite_continuous"
+  )
+}
+
+# PC-13: an unordered factor on an ordinal side uses its levels() order.
+.corr_warn_unordered_factor <- function(col, nm) {
+  if (!is.factor(col) || is.ordered(col)) {
+    return(invisible(NULL))
+  }
+  cli::cli_warn(
+    c(
+      "!" = paste0(
+        "Variable {.field {nm}} is an unordered {.cls factor}; using ",
+        "{.fn levels} order for thresholds."
+      ),
+      "v" = paste0(
+        "Coerce to {.cls ordered} to make the level order explicit."
+      )
+    ),
+    class = "surveycore_warning_polychoric_unordered_factor"
+  )
+}
+
+# PC-10: interior levels with zero weight in the active domain were dropped.
+.corr_warn_zero_count_levels <- function(var, dropped) {
+  if (length(dropped) == 0L) {
+    return(invisible(NULL))
+  }
+  cli::cli_warn(
+    c(
+      "!" = paste0(
+        "Ordinal variable {.field {var}} has zero-weight ",
+        "level{?s} {.val {dropped}} in the active domain."
+      ),
+      "i" = paste0(
+        "Dropped level(s) removed; remaining levels renumbered ",
+        "before threshold estimation."
+      )
+    ),
+    class = "surveycore_warning_polychoric_zero_count_level"
+  )
+}
+
+# Variance on the Fisher-z scale by design class. Returns the variance list
+# of the Taylor or the replicate path (var_z and var_z_srs at least).
+.corr_latent_variance <- function(
+  design,
+  method,
+  vec_a,
+  vec_b,
+  pair_active,
+  rho_hat,
+  mats,
+  call
+) {
+  if (S7::S7_inherits(design, survey_taylor)) {
+    if_z <- .corr_numerical_influence(
+      design = design,
+      method = method,
+      vec_a = vec_a,
+      vec_b = vec_b,
+      active_domain = pair_active,
+      rho_hat_full = rho_hat,
+      call = call
+    )
+    return(.corr_taylor_variance_latent(
+      design,
+      if_z = if_z,
+      active_domain = pair_active,
+      mats = mats,
+      call = call
+    ))
+  }
+  if (
+    S7::S7_inherits(design, survey_replicate) ||
+      S7::S7_inherits(design, survey_nonprob)
+  ) {
+    return(.corr_replicate_variance_latent(
+      design,
+      method = method,
+      vec_a = vec_a,
+      vec_b = vec_b,
+      active_domain = pair_active,
+      rho_hat_full = rho_hat,
+      call = call
+    ))
+  }
+  # nocov start
+  # Defensive: PC-7 gate above already rejects twophase and nonprob without
+  # repweights; only taylor, replicate, and nonprob with repweights reach
+  # here.
+  cli::cli_abort(
+    c(
+      "x" = paste0(
+        "Unsupported design class {.cls {class(design)[[1L]]}} in ",
+        "{.fn .corr_latent_pair}."
+      )
+    ),
+    call = call,
+    class = "surveycore_error_unsupported_class"
+  )
+  # nocov end
+}
+
+# The square root of a variance, or NA when it is not finite or negative.
+.corr_latent_sqrt_var <- function(v) {
+  if (is.finite(v) && v >= 0) sqrt(v) else NA_real_
+}
+
+# PC-9 / PC-14 boundary warnings.
+.corr_warn_boundary_rho <- function(design, rho_hat, x_col, y_col) {
+  if (!.corr_detect_boundary_rho(rho_hat)) {
+    return(invisible(NULL))
+  }
+  cli::cli_warn(
+    c(
+      "!" = paste0(
+        "Estimated correlation for pair ({.field {x_col}}, ",
+        "{.field {y_col}}) is within {.val 1e-4} of the boundary ",
+        "({.val {rho_hat}})."
+      ),
+      "i" = paste0(
+        "Standard errors based on the delta method or Fisher-z ",
+        "linearization are unreliable near {.val -1} and {.val 1}."
+      )
+    ),
+    class = "surveycore_warning_polychoric_boundary_rho"
+  )
+  if (S7::S7_inherits(design, survey_taylor)) {
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "Taylor linearization for pair ({.field {x_col}}, ",
+          "{.field {y_col}}) is near the boundary ({.val {rho_hat}}); ",
+          "CI is structurally wide."
+        ),
+        "i" = paste0(
+          "This is a known limitation of the delta-method / ",
+          "numerical influence-function approach (Mannan 2025)."
+        ),
+        "v" = paste0(
+          "Use a {.cls survey_replicate} design for tighter inference ",
+          "near the boundary."
+        )
+      ),
+      class = "surveycore_warning_polychoric_taylor_boundary_wide_ci"
+    )
+  }
+  invisible(NULL)
+}
+
+
+# ── .corr_latent_pair() ──────────────────────────────────────────────────────
+#
+# Pair-level dispatcher for polychoric / polyserial correlation.
+#
+# Step order:
+#   1. PC-7 gate for survey_twophase and survey_nonprob without repweights.
+#   2. Canonicalize (polyserial only).
+#   3. PC-1 gate for polychoric (reject non-ordinal).
+#   4. PC-13 warning when any side is unordered factor.
+#   5. Pairwise-complete active domain.
+#   6. PC-15 gate for polyserial (reject a non-finite continuous side).
+#   7. MLE on the pair (propagates PC-4 / PC-5 / PC-6 / PC-10 / PC-11).
+#   8. Variance path by design class (PC-12, PC-8 propagated from replicate).
+#   9. PC-9 warning when ρ̂ is boundary; PC-14 additionally on survey_taylor.
+#  10. CI via .corr_fisher_ci(); truncated to [-1, 1].
+#
+# `mats` is the .build_cluster_matrices() list on the Taylor route, or NULL
+# to build it in .corr_taylor_variance_latent(). get_corr() builds it once
+# per call.
+#
+# Returns: list with 10 fields
+#   r, se_r, se_srs, n, n_weighted, ci_low, ci_high, rho_z, se_z, method.
+.corr_latent_pair <- function(
+  design,
+  x_col,
+  y_col,
+  method,
+  active_domain = NULL,
+  # nolint next: object_name_linter.
+  na.rm = TRUE,
+  conf_level = 0.95,
+  mats = NULL,
+  call = rlang::caller_env()
+) {
+  is_polychoric <- identical(method, "polychoric")
+
+  # 1. PC-7 gate — before any MLE work.
+  .corr_latent_check_design(design, method, call)
 
   data <- design@data
   n_full <- nrow(data)
@@ -1783,80 +1996,20 @@
   }
 
   # 2. Canonicalize (polyserial) / PC-1 gate (polychoric).
-  if (identical(method, "polyserial")) {
+  if (is_polychoric) {
+    .corr_latent_check_ordinal(data, x_col, y_col, call)
+    ord_name <- x_col
+    cont_name <- y_col
+  } else {
     roles <- .corr_canonicalize_polyserial(x_col, y_col, data, call = call)
     ord_name <- roles$ordinal_name
     cont_name <- roles$continuous_name
-  } else {
-    # polychoric: each side must be ordinal.
-    type_x <- .corr_detect_ordinal(data[[x_col]])
-    type_y <- .corr_detect_ordinal(data[[y_col]])
-    ordinal_types <- c("ordered", "factor", "integer_ordinal")
-    bad <- character(0)
-    if (!(type_x %in% ordinal_types)) {
-      bad <- c(bad, x_col)
-    }
-    if (!(type_y %in% ordinal_types)) {
-      bad <- c(bad, y_col)
-    }
-    if (length(bad) > 0L) {
-      bad_classes <- vapply(bad, function(nm) class(data[[nm]])[[1L]], "")
-      n_bad <- length(bad)
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.code method = \"polychoric\"} requires ordinal variables. ",
-            "Non-ordinal {cli::qty(n_bad)}column{?s}: {.field {bad}} ",
-            "({.cls {bad_classes}})."
-          ),
-          "v" = paste0(
-            "Coerce to {.cls factor} or {.cls ordered}, or use ",
-            "{.code method = \"pearson\"}."
-          )
-        ),
-        call = call,
-        class = "surveycore_error_polychoric_requires_ordinal"
-      )
-    }
-    ord_name <- x_col
-    cont_name <- y_col
   }
 
   # 3. PC-13 — warn on unordered factors (both methods, ordinal side(s) only).
-  if (identical(method, "polychoric")) {
-    for (nm in c(x_col, y_col)) {
-      col <- data[[nm]]
-      if (is.factor(col) && !is.ordered(col)) {
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              "Variable {.field {nm}} is an unordered {.cls factor}; using ",
-              "{.fn levels} order for thresholds."
-            ),
-            "v" = paste0(
-              "Coerce to {.cls ordered} to make the level order explicit."
-            )
-          ),
-          class = "surveycore_warning_polychoric_unordered_factor"
-        )
-      }
-    }
-  } else {
-    col <- data[[ord_name]]
-    if (is.factor(col) && !is.ordered(col)) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Variable {.field {ord_name}} is an unordered {.cls factor}; ",
-            "using {.fn levels} order for thresholds."
-          ),
-          "v" = paste0(
-            "Coerce to {.cls ordered} to make the level order explicit."
-          )
-        ),
-        class = "surveycore_warning_polychoric_unordered_factor"
-      )
-    }
+  ordinal_cols <- if (is_polychoric) c(x_col, y_col) else ord_name
+  for (nm in ordinal_cols) {
+    .corr_warn_unordered_factor(data[[nm]], nm)
   }
 
   # 4. Pairwise-complete active domain.
@@ -1890,39 +2043,12 @@
   }
 
   # 6. PC-15 gate — the continuous side must be finite on the analysed rows.
-  # NA and NaN need no gate: .corr_weighted_standardize() drops them through
-  # its !is.na() filter in both na.rm modes. Only an infinite value reaches
-  # the moment sums, where it makes mean_w, var_w and sd_w all NaN.
-  # The ordinal side needs no gate either: .corr_detect_ordinal() classifies
-  # any Inf-carrying double as "continuous", and factor / ordered / integer
-  # cannot hold an infinite value, so a canonicalized ordinal side is always
-  # finite.
-  if (identical(method, "polyserial")) {
-    cont_vec <- data[[cont_name]][pair_active]
-    nonfinite <- !is.finite(cont_vec) & !is.na(cont_vec)
-    n_bad <- sum(nonfinite)
-    if (n_bad > 0L) {
-      bad_vals <- unique(cont_vec[nonfinite])
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.code method = \"polyserial\"} requires a finite continuous ",
-            "variable."
-          ),
-          "i" = paste0(
-            "Column {.field {cont_name}} has {n_bad} non-finite ",
-            "value{?s} ({.val {bad_vals}}) in the active domain."
-          ),
-          "v" = "Filter the non-finite rows, or recode them to {.code NA}."
-        ),
-        call = call,
-        class = "surveycore_error_polyserial_nonfinite_continuous"
-      )
-    }
+  if (!is_polychoric) {
+    .corr_latent_check_finite(data[[cont_name]][pair_active], cont_name, call)
   }
 
-  # 7. MLE on the pair.
-  if (identical(method, "polychoric")) {
+  # 7. MLE on the pair, then 8. PC-10 — zero-count interior levels dropped.
+  if (is_polychoric) {
     fit <- .corr_polychoric_mle(
       x_col_vec,
       y_col_vec,
@@ -1934,72 +2060,22 @@
     )
     vec_a <- x_col_vec
     vec_b <- y_col_vec
+    .corr_warn_zero_count_levels(x_col, fit$dropped_levels_x)
+    .corr_warn_zero_count_levels(y_col, fit$dropped_levels_y)
   } else {
     # polyserial: MLE uses ordinal then continuous.
+    vec_a <- data[[ord_name]]
+    vec_b <- data[[cont_name]]
     fit <- .corr_polyserial_mle(
-      data[[ord_name]],
-      data[[cont_name]],
+      vec_a,
+      vec_b,
       w_full,
       pair_active,
       ord_name = ord_name,
       cont_name = cont_name,
       call = call
     )
-    vec_a <- data[[ord_name]]
-    vec_b <- data[[cont_name]]
-  }
-
-  # 8. PC-10 — zero-count interior levels dropped.
-  if (identical(method, "polychoric")) {
-    dropped_x <- fit$dropped_levels_x
-    dropped_y <- fit$dropped_levels_y
-    if (length(dropped_x) > 0L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Ordinal variable {.field {x_col}} has zero-weight ",
-            "level{?s} {.val {dropped_x}} in the active domain."
-          ),
-          "i" = paste0(
-            "Dropped level(s) removed; remaining levels renumbered ",
-            "before threshold estimation."
-          )
-        ),
-        class = "surveycore_warning_polychoric_zero_count_level"
-      )
-    }
-    if (length(dropped_y) > 0L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Ordinal variable {.field {y_col}} has zero-weight ",
-            "level{?s} {.val {dropped_y}} in the active domain."
-          ),
-          "i" = paste0(
-            "Dropped level(s) removed; remaining levels renumbered ",
-            "before threshold estimation."
-          )
-        ),
-        class = "surveycore_warning_polychoric_zero_count_level"
-      )
-    }
-  } else {
-    dropped <- fit$dropped_levels
-    if (length(dropped) > 0L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Ordinal variable {.field {ord_name}} has zero-weight ",
-            "level{?s} {.val {dropped}} in the active domain."
-          ),
-          "i" = paste0(
-            "Dropped level(s) removed; remaining levels renumbered ",
-            "before threshold estimation."
-          )
-        ),
-        class = "surveycore_warning_polychoric_zero_count_level"
-      )
-    }
+    .corr_warn_zero_count_levels(ord_name, fit$dropped_levels)
   }
 
   # 9. PC-11 — sparse cells (polychoric only).
@@ -2009,7 +2085,7 @@
   # Realistic fixtures don't reliably trigger this with stats::optimize()'s
   # default tolerance; the branch is exercised indirectly via the primitives
   # in test-analysis-corr-latent-primitives.R.
-  if (identical(method, "polychoric") && fit$n_sparse_cells > 0L) {
+  if (is_polychoric && fit$n_sparse_cells > 0L) {
     cli::cli_warn(
       c(
         "!" = paste0(
@@ -2030,106 +2106,25 @@
   rho_hat <- fit$rho
 
   # 10. Variance path by design class.
-  if (S7::S7_inherits(design, survey_taylor)) {
-    if_z <- .corr_numerical_influence(
-      design = design,
-      method = method,
-      vec_a = vec_a,
-      vec_b = vec_b,
-      active_domain = pair_active,
-      rho_hat_full = rho_hat,
-      call = call
-    )
-    var_out <- .corr_taylor_variance_latent(
-      design,
-      if_z = if_z,
-      active_domain = pair_active,
-      mats = mats,
-      call = call
-    )
-  } else if (
-    S7::S7_inherits(design, survey_replicate) ||
-      S7::S7_inherits(design, survey_nonprob)
-  ) {
-    var_out <- .corr_replicate_variance_latent(
-      design,
-      method = method,
-      vec_a = vec_a,
-      vec_b = vec_b,
-      active_domain = pair_active,
-      rho_hat_full = rho_hat,
-      call = call
-    )
-  } else {
-    # nocov start
-    # Defensive: PC-7 gate above already rejects twophase and nonprob without
-    # repweights; only taylor, replicate, and nonprob with repweights reach
-    # here.
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "Unsupported design class {.cls {class(design)[[1L]]}} in ",
-          "{.fn .corr_latent_pair}."
-        )
-      ),
-      call = call,
-      class = "surveycore_error_unsupported_class"
-    )
-    # nocov end
-  }
-
-  var_z <- var_out$var_z
-  var_z_srs <- var_out$var_z_srs
-  se_z <- if (is.finite(var_z) && var_z >= 0) sqrt(var_z) else NA_real_
-  se_z_srs <- if (
-    is.finite(var_z_srs) && !is.null(var_z_srs) && var_z_srs >= 0
-  ) {
-    sqrt(var_z_srs)
-  } else {
-    NA_real_
-  }
+  var_out <- .corr_latent_variance(
+    design,
+    method,
+    vec_a,
+    vec_b,
+    pair_active,
+    rho_hat,
+    mats,
+    call
+  )
+  se_z <- .corr_latent_sqrt_var(var_out$var_z)
+  se_z_srs <- .corr_latent_sqrt_var(var_out$var_z_srs)
 
   # Delta-method SE on ρ scale: SE(ρ̂) = (1 - ρ̂²) · SE(ζ̂).
   se_r <- if (!is.na(se_z)) (1 - rho_hat^2) * se_z else NA_real_
   se_srs <- if (!is.na(se_z_srs)) (1 - rho_hat^2) * se_z_srs else NA_real_
 
   # 11. PC-9 / PC-14 boundary warnings.
-  if (.corr_detect_boundary_rho(rho_hat)) {
-    cli::cli_warn(
-      c(
-        "!" = paste0(
-          "Estimated correlation for pair ({.field {x_col}}, ",
-          "{.field {y_col}}) is within {.val 1e-4} of the boundary ",
-          "({.val {rho_hat}})."
-        ),
-        "i" = paste0(
-          "Standard errors based on the delta method or Fisher-z ",
-          "linearization are unreliable near {.val -1} and {.val 1}."
-        )
-      ),
-      class = "surveycore_warning_polychoric_boundary_rho"
-    )
-    if (S7::S7_inherits(design, survey_taylor)) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Taylor linearization for pair ({.field {x_col}}, ",
-            "{.field {y_col}}) is near the boundary ({.val {rho_hat}}); ",
-            "CI is structurally wide."
-          ),
-          "i" = paste0(
-            "This is a known limitation of the delta-method / ",
-            "numerical influence-function approach (Mannan 2025)."
-          ),
-          "v" = paste0(
-            "Use a {.cls survey_replicate} design for tighter inference ",
-            "near the boundary."
-          )
-        ),
-        class = "surveycore_warning_polychoric_taylor_boundary_wide_ci"
-      )
-    }
-  }
+  .corr_warn_boundary_rho(design, rho_hat, x_col, y_col)
 
   # 12. CI via shared Fisher-z helper.
   ci <- .corr_fisher_ci(rho_hat, se_z, conf_level = conf_level)

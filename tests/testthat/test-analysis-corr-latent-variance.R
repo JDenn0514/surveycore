@@ -897,6 +897,73 @@ test_that(".corr_latent_pair() surfaces PC-10 from threshold helper", {
   )
 })
 
+test_that(".corr_latent_pair() gives one PC-10 warning per polychoric side", {
+  # o1 has no level 3 and o2 has no level 2: both sides drop a level.
+  set.seed(45L)
+  n <- 100L
+  df <- make_survey_data(n = n, n_psu = 20L, n_strata = 4L, seed = 45L)
+  df$o1 <- factor(
+    sample(c(1L, 2L, 4L), n, replace = TRUE),
+    levels = 1:4,
+    ordered = TRUE
+  )
+  df$o2 <- factor(
+    sample(c(1L, 3L), n, replace = TRUE),
+    levels = 1:3,
+    ordered = TRUE
+  )
+  d <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  expect_warning(
+    expect_warning(
+      .corr_latent_pair(d, "o1", "o2", method = "polychoric"),
+      class = "surveycore_warning_polychoric_zero_count_level",
+      regexp = "o1"
+    ),
+    class = "surveycore_warning_polychoric_zero_count_level",
+    regexp = "o2"
+  )
+})
+
+test_that(".corr_latent_rho_z() returns atanh of the fitted rho", {
+  d <- make_polychoric_replicate(type = "jk1", n = 90L, seed = 5L)
+  active <- rep(TRUE, nrow(d@data))
+  w_r <- d@data[[d@variables$repweights[[1L]]]]
+  fit <- .corr_polychoric_mle(
+    d@data$o1,
+    d@data$o2,
+    w_r,
+    active,
+    x_name = "x",
+    y_name = "y",
+    refit = TRUE
+  )
+  z <- .corr_latent_rho_z(
+    "polychoric",
+    d@data$o1,
+    d@data$o2,
+    w_r,
+    active,
+    refit = TRUE,
+    call = rlang::current_env()
+  )
+  expect_equal(z, atanh(fit$rho), tolerance = 1e-12)
+})
+
+test_that(".corr_latent_rho_z() returns NA_real_ when the fit fails", {
+  d <- make_polychoric_replicate(type = "jk1", n = 90L, seed = 5L)
+  active <- rep(TRUE, nrow(d@data))
+  z <- .corr_latent_rho_z(
+    "polyserial",
+    d@data$o1,
+    d@data$y1,
+    rep(0, nrow(d@data)),
+    active,
+    refit = FALSE,
+    call = rlang::current_env()
+  )
+  expect_identical(z, NA_real_)
+})
+
 test_that(".corr_latent_pair() surfaces PC-11 when MLE reports sparse cells", {
   # Construct a pair with one nearly-empty cell by heavy imbalance.
   set.seed(77L)

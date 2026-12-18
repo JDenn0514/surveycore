@@ -217,6 +217,42 @@ test_that("confint() returns 0x2 matrix for parm = integer(0)", {
   expect_equal(dim(ci), c(0L, 2L))
 })
 
+test_that("confint() empty result names its columns by level", {
+  r <- get_result_gr()
+  ci <- confint(r, parm = character(0), level = 0.9)
+  expect_equal(dim(ci), c(0L, 2L))
+  expect_identical(colnames(ci), c("5 %", "95 %"))
+})
+
+test_that("confint() returns 0x2 matrix for an all-FALSE logical parm", {
+  r <- get_result_gr()
+  ci <- confint(r, parm = rep(FALSE, length(coef(r))))
+  expect_equal(dim(ci), c(0L, 2L))
+  expect_identical(colnames(ci), c("2.5 %", "97.5 %"))
+})
+
+test_that("confint() with an all-NA character parm warns once, returns 0x2", {
+  r <- get_result_gr()
+  expect_warning(
+    ci <- confint(r, parm = NA_character_),
+    class = "surveycore_warning_parm_na"
+  )
+  expect_equal(dim(ci), c(0L, 2L))
+  expect_identical(colnames(ci), c("2.5 %", "97.5 %"))
+})
+
+test_that("confint() with NA and unmatched names gives both warnings", {
+  r <- get_result_gr()
+  expect_warning(
+    expect_warning(
+      ci <- confint(r, parm = c(NA_character_, "no_match")),
+      class = "surveycore_warning_parm_unmatched"
+    ),
+    class = "surveycore_warning_parm_na"
+  )
+  expect_equal(dim(ci), c(0L, 2L))
+})
+
 # ── 6. Edge cases ─────────────────────────────────────────────────────────────
 
 test_that("vcov() returns NA_real_ matrix when se column and stored matrix are absent", {
