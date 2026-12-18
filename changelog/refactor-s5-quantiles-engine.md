@@ -40,6 +40,22 @@ and 1 and several variables abort before the cells.
 
 No user-facing change. `get_quantiles()` itself is unchanged.
 
+## Changes
+
+- Compute `get_quantiles()` for all cells and probabilities in one pass on
+  the cell engine (Taylor and replicate designs)
+- Compute each cell's replicate rank without a copy of a large cell's rows
+  of the replicate matrix (`.repweights_rank_cells()`,
+  `.repweights_rank_spread()`), and split `.gram_decide()` out of
+  `.gram_rank()`
+- Add route, engine-against-per-cell, rank and oracle tests
+
+Measured with `make_big(1e5, n_rep = 80)` (`bench::mark()`, 25 runs,
+`filter_gc = FALSE`, both builds back to back), median ms before -> after:
+Taylor 148 -> 62, Taylor with 4 groups 382 -> 89, replicate 540 -> 374,
+replicate with 4 groups 914 -> 371; on a 1,000-row design, Taylor 8.0 -> 3.9
+and replicate 19.7 -> 16.9.
+
 ## Files Modified
 
 - `R/analysis-quantiles-helpers.R` — `.quantile_cells()` tries the engine
