@@ -51,6 +51,21 @@ and the shared helper uses `[1L]`.
 I12 needed nothing: PR #586 removed the two unused copies, and the one left
 (`.taylor_mean_cell()`) has no copy in these files.
 
+## Files Modified
+
+- `R/analysis-helpers.R`
+- `R/analysis-means.R`, `R/analysis-means-helpers.R`
+- `R/analysis-totals.R`, `R/analysis-totals-helpers.R`
+- `R/analysis-freqs.R`, `R/analysis-freqs-helpers.R`
+- `R/analysis-ratios.R`, `R/analysis-ratios-helpers.R`
+- `R/analysis-quantiles.R`, `R/analysis-quantiles-helpers.R`
+- `tests/testthat/test-analysis-helpers.R`
+
+## Changes
+
+- refactor(analysis): share the two-phase and replicate variance helpers of
+  the cell functions
+
 ## Checks
 
 - Old against new on 9,207 calls of the five functions (Taylor, replicate,
