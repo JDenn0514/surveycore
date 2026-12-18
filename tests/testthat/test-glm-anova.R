@@ -1004,6 +1004,41 @@ test_that("get_anova() comparison errors on row-identifier mismatch (A-12)", {
   )
 })
 
+test_that("get_anova() comparison row mismatch keeps the comparison hint", {
+  # The sequential and the comparison path share one guard; each passes its
+  # own "i" bullet. The sequential hint is pinned by the snapshot below.
+  d <- .anova_taylor()
+  d@data$y3_missing <- d@data$y3
+  d@data$y3_missing[1:20] <- NA
+  fit_s <- survey_glm(d, y1 ~ y2)
+  fit_b <- survey_glm(d, y1 ~ y2 + y3_missing)
+  expect_error(
+    get_anova(list(fit_s, fit_b), method = "Wald"),
+    regexp = "Comparison requires the two fits to cover the same rows.",
+    fixed = TRUE,
+    class = "surveycore_error_n_mismatch"
+  )
+})
+
+test_that("get_anova() comparison missing fit_ keeps the comparison hint", {
+  # The sequential hint is pinned by its snapshot; this pins the other one.
+  d <- .anova_taylor()
+  fit_s <- survey_glm(d, y1 ~ y2)
+  fit_b <- S7::set_props(survey_glm(d, y1 ~ y2 + y3), fit_ = NULL)
+  expect_error(
+    get_anova(list(fit_s, fit_b)),
+    regexp = "Comparison mode (both LRT and Wald) needs",
+    fixed = TRUE,
+    class = "surveycore_error_lrt_requires_fit_object"
+  )
+  expect_error(
+    get_anova(list(fit_s, fit_b)),
+    regexp = "Re-fit the model(s) in the current R session.",
+    fixed = TRUE,
+    class = "surveycore_error_lrt_requires_fit_object"
+  )
+})
+
 test_that("get_anova() sequential LRT errors on a row count mismatch (A-12)", {
   # Only the last term has NAs, so dropping it refits on 20 more rows.
   d <- .anova_taylor()
