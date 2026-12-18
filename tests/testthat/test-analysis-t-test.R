@@ -1235,3 +1235,43 @@ test_that("print.survey_pairwise shows variable label when label is set", {
   expect_length(by_line, 1L)
   expect_true(grepl("Three-level group", by_line))
 })
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Column not found: class and call
+# ═══════════════════════════════════════════════════════════════════════════
+
+test_that("get_t_test() refuses an x that is not a column, with its call", {
+  d <- .make_ttest_design()
+  cnd <- expect_error(
+    get_t_test(d, no_such_col, by = grp2),
+    class = "surveycore_error_wrong_variable_count"
+  )
+  expect_identical(rlang::call_name(cnd$call), "get_t_test")
+})
+
+test_that("get_t_test() refuses a by that is not a column, with its call", {
+  d <- .make_ttest_design()
+  cnd <- expect_error(
+    get_t_test(d, outcome, by = no_such_col),
+    class = "surveycore_error_wrong_variable_count"
+  )
+  expect_identical(rlang::call_name(cnd$call), "get_t_test")
+})
+
+test_that("get_pairwise() refuses an x that is not a column, with its call", {
+  d <- .make_ttest_design()
+  cnd <- expect_error(
+    get_pairwise(d, no_such_col, by = grp3),
+    class = "surveycore_error_wrong_variable_count"
+  )
+  expect_identical(rlang::call_name(cnd$call), "get_pairwise")
+})
+
+test_that("get_pairwise() refuses a by that is not a column, with its call", {
+  d <- .make_ttest_design()
+  cnd <- expect_error(
+    get_pairwise(d, outcome, by = no_such_col),
+    class = "surveycore_error_wrong_variable_count"
+  )
+  expect_identical(rlang::call_name(cnd$call), "get_pairwise")
+})

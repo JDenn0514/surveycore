@@ -10,7 +10,8 @@
 #   .extract_me_estimates()     — ME-path estimate extraction
 #   .diffs_is_ref_row(), .diffs_is_comparison_row(), .diffs_same_group()
 #                               — NA-safe row predicates for the builder
-#   .build_diffs_output()       — unified output row builder
+#   .build_diffs_output()       — unified output row builder; its steps are
+#                                 the .diffs_*() helpers that follow it
 
 # -- .stars_pval() ------------------------------------------------------------
 #
@@ -311,7 +312,9 @@
 # Unified replacement for the duplicated non-group and grouped branches of
 # Steps 12-17 in get_diffs(). Builds reference and treatment rows, checks
 # cell sizes, adjusts p-values, computes stars and pct_change, and assembles
-# the final col_vecs + groups_df.
+# the final col_vecs + groups_df. Each step is one helper below; the helpers
+# take the data inputs as one list (`ctx`) and the display options as another
+# (`opts`).
 #
 # @param result Named list from .extract_clean_estimates() or
 #   .extract_me_estimates().
@@ -354,143 +357,206 @@
   variance,
   n_weighted
 ) {
+  ctx <- list(
+    design = design,
+    treats_name = treats_name,
+    group_names = group_names,
+    ref_level = ref_level,
+    used_rows = used_rows,
+    wt_all = wt_all
+  )
+  opts <- list(
+    show_means = show_means,
+    use_marginaleffects = use_marginaleffects,
+    pval_adj = pval_adj,
+    show_pct_change = show_pct_change,
+    suppress_mean = suppress_mean,
+    min_cell_n = min_cell_n,
+    variance = variance,
+    n_weighted = n_weighted
+  )
   has_group <- length(group_names) > 0L
 
-  # Determine unique group combinations to iterate over.
-  # When no groups, use a single-row sentinel (NULL marks no group filtering).
-  if (!has_group) {
-    # One implicit group — treat entire dataset as one combo
-    unique_group_combos <- NULL
-    n_combos <- 1L
-  } else {
-    unique_group_combos <- unique(
-      result$result_groups[, group_names, drop = FALSE]
-    )
-    n_combos <- nrow(unique_group_combos)
+  # The unique group combinations to iterate over. NULL when there is no
+  # group: the whole data set is then one implicit combination.
+  combos <- NULL
+  if (has_group) {
+    combos <- unique(result$result_groups[, group_names, drop = FALSE])
   }
 
+  rows <- .diffs_collect_rows(result, ctx, combos, opts)
+  .diffs_warn_rows(rows$all_rows, min_cell_n)
+  if (!is.null(pval_adj)) {
+    rows$all_rows <- .diffs_adjust_rows(rows, combos, ctx, opts)
+  }
+  ref_means <- NULL
+  if (show_pct_change && !suppress_mean) {
+    ref_means <- .diffs_ref_means(result, rows, combos, ctx, opts)
+  }
+  all_rows <- .diffs_stars_pct(rows, combos, ctx, ref_means)
+
+  groups_df <- data.frame()
+  if (has_group) {
+    groups_df <- do.call(rbind, rows$all_group_rows)
+    rownames(groups_df) <- NULL
+  }
+
+  list(
+    col_vecs = .diffs_col_vecs(all_rows, treats_name, opts),
+    groups_df = groups_df,
+    se = .diffs_pluck(all_rows, "se", double(1L))
+  )
+}
+
+# -- .build_diffs_output() helpers --------------------------------------------
+#
+# `ctx` is the list .build_diffs_output() builds from its data inputs:
+# design, treats_name, group_names, ref_level, used_rows, wt_all. `opts` is
+# the list it builds from its display options. `combos` is the data frame of
+# unique group combinations, or NULL when there is no group. `gc` is one
+# combination: a one-row data frame, or NULL when there is no group.
+
+# .diffs_pluck(): one field of every row, as a vector of `type`.
+.diffs_pluck <- function(all_rows, field, type) {
+  vapply(all_rows, function(r) r[[field]], type)
+}
+
+# .diffs_n_combos(): the number of group combinations; 1 with no group.
+.diffs_n_combos <- function(combos) {
+  if (is.null(combos)) 1L else nrow(combos)
+}
+
+# .diffs_combo(): combination `gi` as a one-row data frame; NULL with no
+# group.
+.diffs_combo <- function(combos, gi) {
+  if (is.null(combos)) NULL else combos[gi, , drop = FALSE]
+}
+
+# .diffs_level_mask(): the rows of design@data that the fit used, at one
+# treatment level, inside one group combination. `n` and `n_weighted`
+# count these rows.
+.diffs_level_mask <- function(ctx, level, gc) {
+  data <- ctx$design@data
+  mask <- ctx$used_rows &
+    (data[[ctx$treats_name]] == level) &
+    !is.na(data[[ctx$treats_name]])
+  for (gn in ctx$group_names) {
+    mask <- mask &
+      !is.na(data[[gn]]) &
+      (data[[gn]] == gc[[gn]])
+  }
+  mask
+}
+
+# .diffs_pred_match(): the rows of preds_df (ME path) for the reference
+# level inside one group combination.
+.diffs_pred_match <- function(preds_df, ctx, gc) {
+  pred_match <- preds_df[[ctx$treats_name]] == ctx$ref_level
+  for (gn in ctx$group_names) {
+    pred_match <- pred_match &
+      (preds_df[[gn]] == gc[[gn]])
+  }
+  pred_match
+}
+
+# .diffs_ref_row_mean(): the mean column of the reference row.
+.diffs_ref_row_mean <- function(result, ctx, gc, opts) {
+  if (opts$suppress_mean) {
+    return(NA_real_)
+  }
+  if (!opts$use_marginaleffects) {
+    return(result$reference_mean)
+  }
+  if (is.null(result$preds_df)) {
+    # nocov start
+    # Defensive: ME path with show_means=TRUE, suppress_mean=FALSE, but
+    # preds_df=NULL. Not reachable via the public API (preds_df is NULL
+    # iff suppress_mean=TRUE), but guards against internal state changes.
+    return(NA_real_)
+    # nocov end
+  }
+  pred_match <- .diffs_pred_match(result$preds_df, ctx, gc)
+  result$preds_df$estimate[pred_match][[1L]]
+}
+
+# .diffs_ref_row(): the reference row of one group combination.
+.diffs_ref_row <- function(result, ctx, gc, opts) {
+  ref_mask <- .diffs_level_mask(ctx, ctx$ref_level, gc)
+  list(
+    level = ctx$ref_level,
+    estimate = 0,
+    mean = .diffs_ref_row_mean(result, ctx, gc, opts),
+    n = as.integer(sum(ref_mask)),
+    n_weighted = sum(ctx$wt_all[ref_mask], na.rm = TRUE),
+    se = NA_real_,
+    ci_low = NA_real_,
+    ci_high = NA_real_,
+    p_value = NA_real_,
+    stars = ""
+  )
+}
+
+# .diffs_treat_idx(): the indices into result$result_levels that belong to
+# one group combination; all of them with no group.
+.diffs_treat_idx <- function(result, ctx, gc) {
+  if (length(ctx$group_names) == 0L) {
+    return(seq_along(result$result_levels))
+  }
+  group_match <- rep(TRUE, nrow(result$result_groups))
+  for (gn in ctx$group_names) {
+    group_match <- group_match &
+      (result$result_groups[[gn]] == gc[[gn]])
+  }
+  which(group_match)
+}
+
+# .diffs_treat_row(): the row for treatment estimate `i`.
+.diffs_treat_row <- function(result, i, ctx, gc) {
+  lvl <- result$result_levels[[i]]
+  lvl_mask <- .diffs_level_mask(ctx, lvl, gc)
+  list(
+    level = lvl,
+    estimate = result$result_estimates[[i]],
+    mean = if (!is.null(result$result_means)) {
+      result$result_means[[i]]
+    } else {
+      NA_real_
+    },
+    n = as.integer(sum(lvl_mask)),
+    n_weighted = sum(ctx$wt_all[lvl_mask], na.rm = TRUE),
+    se = result$result_ses[[i]],
+    ci_low = result$result_ci_lows[[i]],
+    ci_high = result$result_ci_highs[[i]],
+    p_value = result$result_p_values[[i]],
+    stars = ""
+  )
+}
+
+# .diffs_collect_rows(): every output row, combination by combination: the
+# reference row first (when opts$show_means), then the treatment rows.
+# all_group_rows holds each row's group combination; an empty data frame
+# with no group.
+.diffs_collect_rows <- function(result, ctx, combos, opts) {
   all_rows <- list()
   all_group_rows <- list()
-
-  for (gi in seq_len(n_combos)) {
-    if (has_group) {
-      gc <- unique_group_combos[gi, , drop = FALSE]
-    } else {
-      gc <- NULL
+  for (gi in seq_len(.diffs_n_combos(combos))) {
+    gc <- .diffs_combo(combos, gi)
+    group_row <- if (is.null(gc)) data.frame() else gc
+    if (opts$show_means) {
+      all_rows <- c(all_rows, list(.diffs_ref_row(result, ctx, gc, opts)))
+      all_group_rows <- c(all_group_rows, list(group_row))
     }
-
-    # ── Reference row ────────────────────────────────────────────────────────
-    if (show_means) {
-      ref_mask <- used_rows &
-        (design@data[[treats_name]] == ref_level) &
-        !is.na(design@data[[treats_name]])
-      if (has_group) {
-        for (gn in group_names) {
-          ref_mask <- ref_mask &
-            !is.na(design@data[[gn]]) &
-            (design@data[[gn]] == gc[[gn]])
-        }
-      }
-      ref_n <- sum(ref_mask)
-      ref_nw <- sum(wt_all[ref_mask], na.rm = TRUE)
-
-      # Reference group mean
-      if (suppress_mean) {
-        ref_mean <- NA_real_
-      } else if (!use_marginaleffects) {
-        ref_mean <- result$reference_mean
-      } else if (!is.null(result$preds_df)) {
-        pred_match <- result$preds_df[[treats_name]] == ref_level
-        if (has_group) {
-          for (gn in group_names) {
-            pred_match <- pred_match &
-              (result$preds_df[[gn]] == gc[[gn]])
-          }
-        }
-        ref_mean <- result$preds_df$estimate[pred_match][[1L]]
-      } else {
-        # nocov start
-        # Defensive: ME path with show_means=TRUE, suppress_mean=FALSE, but
-        # preds_df=NULL. Not reachable via the public API (preds_df is NULL
-        # iff suppress_mean=TRUE), but guards against internal state changes.
-        ref_mean <- NA_real_
-        # nocov end
-      }
-
-      ref_row <- list(
-        level = ref_level,
-        estimate = 0,
-        mean = ref_mean,
-        n = as.integer(ref_n),
-        n_weighted = ref_nw,
-        se = NA_real_,
-        ci_low = NA_real_,
-        ci_high = NA_real_,
-        p_value = NA_real_,
-        stars = ""
-      )
-      all_rows <- c(all_rows, list(ref_row))
-      if (has_group) {
-        all_group_rows <- c(all_group_rows, list(gc))
-      } else {
-        all_group_rows <- c(all_group_rows, list(data.frame()))
-      }
-    }
-
-    # ── Treatment rows ───────────────────────────────────────────────────────
-    if (has_group) {
-      # Find indices in result that match this group combo
-      group_match <- rep(TRUE, nrow(result$result_groups))
-      for (gn in group_names) {
-        group_match <- group_match &
-          (result$result_groups[[gn]] == gc[[gn]])
-      }
-      treat_idx <- which(group_match)
-    } else {
-      treat_idx <- seq_along(result$result_levels)
-    }
-
-    for (i in treat_idx) {
-      lvl <- result$result_levels[[i]]
-      lvl_mask <- used_rows &
-        (design@data[[treats_name]] == lvl) &
-        !is.na(design@data[[treats_name]])
-      if (has_group) {
-        for (gn in group_names) {
-          lvl_mask <- lvl_mask &
-            !is.na(design@data[[gn]]) &
-            (design@data[[gn]] == gc[[gn]])
-        }
-      }
-      lvl_n <- sum(lvl_mask)
-      lvl_nw <- sum(wt_all[lvl_mask], na.rm = TRUE)
-
-      treat_row <- list(
-        level = lvl,
-        estimate = result$result_estimates[[i]],
-        mean = if (!is.null(result$result_means)) {
-          result$result_means[[i]]
-        } else {
-          NA_real_
-        },
-        n = as.integer(lvl_n),
-        n_weighted = lvl_nw,
-        se = result$result_ses[[i]],
-        ci_low = result$result_ci_lows[[i]],
-        ci_high = result$result_ci_highs[[i]],
-        p_value = result$result_p_values[[i]],
-        stars = ""
-      )
-      all_rows <- c(all_rows, list(treat_row))
-      if (has_group) {
-        all_group_rows <- c(all_group_rows, list(gc))
-      } else {
-        all_group_rows <- c(all_group_rows, list(data.frame()))
-      }
+    for (i in .diffs_treat_idx(result, ctx, gc)) {
+      all_rows <- c(all_rows, list(.diffs_treat_row(result, i, ctx, gc)))
+      all_group_rows <- c(all_group_rows, list(group_row))
     }
   }
+  list(all_rows = all_rows, all_group_rows = all_group_rows)
+}
 
-  # ── NA-estimate warning ───────────────────────────────────────────────────
+# .diffs_warn_rows(): the NA-estimate warning, then one small-cell warning
+# per row under min_cell_n.
+.diffs_warn_rows <- function(all_rows, min_cell_n) {
   na_est_levels <- unique(vapply(
     Filter(function(r) is.na(r$estimate), all_rows),
     function(r) r$level,
@@ -512,7 +578,6 @@
     )
   }
 
-  # ── Small-cell warnings ───────────────────────────────────────────────────
   for (r in all_rows) {
     if (!is.na(r$n) && r$n > 0L && r$n < min_cell_n) {
       cli::cli_warn(
@@ -526,241 +591,201 @@
       )
     }
   }
+  invisible(NULL)
+}
 
-  # ── P-value adjustment ────────────────────────────────────────────────────
-  if (!is.null(pval_adj)) {
-    if (!has_group) {
-      # Global adjustment across all non-reference rows
-      comp_idx <- which(
-        vapply(all_rows, .diffs_is_comparison_row, logical(1L))
-      )
-      if (length(comp_idx) > 0L) {
-        pvals <- vapply(all_rows[comp_idx], function(r) r$p_value, double(1L))
-        adj_pvals <- stats::p.adjust(pvals, method = pval_adj)
-        for (j in seq_along(comp_idx)) {
-          all_rows[[comp_idx[[j]]]]$p_value <- adj_pvals[[j]]
-        }
-      }
-    } else {
-      # Within-group adjustment
-      for (gi in seq_len(n_combos)) {
-        gc_adj <- unique_group_combos[gi, , drop = FALSE]
-        comp_idx <- integer(0)
-        for (ri in seq_along(all_rows)) {
-          if (
-            .diffs_is_comparison_row(all_rows[[ri]]) &&
-              .diffs_same_group(all_group_rows[[ri]], gc_adj, group_names)
-          ) {
-            comp_idx <- c(comp_idx, ri)
-          }
-        }
-        if (length(comp_idx) > 0L) {
-          pvals <- vapply(
-            all_rows[comp_idx],
-            function(r) r$p_value,
-            double(1L)
+# .diffs_in_combo(): for each row, whether its group combination is `gc`.
+# Every row is TRUE with no group.
+.diffs_in_combo <- function(all_group_rows, gc, group_names) {
+  vapply(
+    all_group_rows,
+    .diffs_same_group,
+    logical(1L),
+    combo = gc,
+    group_names = group_names
+  )
+}
+
+# .diffs_adjust_idx(): adjust the p-values of the rows at comp_idx together.
+.diffs_adjust_idx <- function(all_rows, comp_idx, pval_adj) {
+  if (length(comp_idx) == 0L) {
+    return(all_rows)
+  }
+  pvals <- .diffs_pluck(all_rows[comp_idx], "p_value", double(1L))
+  adj_pvals <- stats::p.adjust(pvals, method = pval_adj)
+  for (j in seq_along(comp_idx)) {
+    all_rows[[comp_idx[[j]]]]$p_value <- adj_pvals[[j]]
+  }
+  all_rows
+}
+
+# .diffs_adjust_rows(): adjust the comparison rows' p-values, across all
+# rows with no group and within each group combination otherwise. Reference
+# rows and NA-estimate rows are left out.
+.diffs_adjust_rows <- function(rows, combos, ctx, opts) {
+  all_rows <- rows$all_rows
+  is_comp <- vapply(all_rows, .diffs_is_comparison_row, logical(1L))
+  if (is.null(combos)) {
+    return(.diffs_adjust_idx(all_rows, which(is_comp), opts$pval_adj))
+  }
+  for (gi in seq_len(nrow(combos))) {
+    in_gc <- .diffs_in_combo(
+      rows$all_group_rows,
+      .diffs_combo(combos, gi),
+      ctx$group_names
+    )
+    all_rows <- .diffs_adjust_idx(
+      all_rows,
+      which(is_comp & in_gc),
+      opts$pval_adj
+    )
+  }
+  all_rows
+}
+
+# .diffs_ref_is_zero(): TRUE for a reference mean too close to 0 to divide
+# by; FALSE for NA.
+.diffs_ref_is_zero <- function(ref_mean) {
+  !is.na(ref_mean) && abs(ref_mean) < .Machine$double.eps * 100
+}
+
+# .diffs_combo_ref_mean(): the reference mean of one group combination, for
+# pct_change. The mean of the combination's reference row when there is one
+# (show_means = TRUE). Otherwise the fallback: result$reference_mean on the
+# clean path, and the preds_df row of the reference level on the ME path.
+.diffs_combo_ref_mean <- function(result, rows, gc, ctx, opts) {
+  ref_hit <- which(
+    vapply(rows$all_rows, .diffs_is_ref_row, logical(1L)) &
+      .diffs_in_combo(rows$all_group_rows, gc, ctx$group_names)
+  )
+  ref_mean_val <- NA_real_
+  if (length(ref_hit) > 0L) {
+    ref_mean_val <- rows$all_rows[[ref_hit[[1L]]]]$mean
+  }
+  if (!is.na(ref_mean_val)) {
+    return(ref_mean_val)
+  }
+
+  if (!opts$use_marginaleffects && !is.null(result$reference_mean)) {
+    ref_mean_val <- result$reference_mean
+  } else if (opts$use_marginaleffects && !is.null(result$preds_df)) {
+    pred_match <- .diffs_pred_match(result$preds_df, ctx, gc)
+    matched <- result$preds_df$estimate[pred_match]
+    if (length(matched) > 0L) {
+      ref_mean_val <- matched[[1L]]
+    }
+  }
+  ref_mean_val
+}
+
+# .diffs_ref_means(): the reference mean of every group combination, as a
+# list. Warns once per combination whose reference mean is 0.
+.diffs_ref_means <- function(result, rows, combos, ctx, opts) {
+  n_combos <- .diffs_n_combos(combos)
+  ref_mean_per_combo <- vector("list", n_combos)
+  for (gi in seq_len(n_combos)) {
+    ref_mean_per_combo[[gi]] <- .diffs_combo_ref_mean(
+      result,
+      rows,
+      .diffs_combo(combos, gi),
+      ctx,
+      opts
+    )
+  }
+
+  for (rmv in ref_mean_per_combo) {
+    if (.diffs_ref_is_zero(rmv)) {
+      cli::cli_warn(
+        c(
+          "!" = paste0(
+            "Reference group mean is 0; ",
+            "percentage change is undefined."
           )
-          adj_pvals <- stats::p.adjust(pvals, method = pval_adj)
-          for (j in seq_along(comp_idx)) {
-            all_rows[[comp_idx[[j]]]]$p_value <- adj_pvals[[j]]
-          }
-        }
-      }
+        ),
+        class = "surveycore_warning_pct_change_zero_ref"
+      )
     }
   }
+  ref_mean_per_combo
+}
 
-  # ── Stars and pct_change ──────────────────────────────────────────────────
-  #
-  # For pct_change we need the reference mean per group combo. When
-  # show_means = TRUE, it's the mean field of the reference row. When
-  # show_means = FALSE and show_pct_change = TRUE and !suppress_mean, obtain
-  # the fallback ref_mean:
-  #   - clean path: result$reference_mean directly
-  #   - ME path:   filter preds_df to the ref_level row (+ group match)
-  #
-  # Build a per-combo ref_mean lookup.
-  if (show_pct_change && !suppress_mean) {
-    ref_mean_per_combo <- vector("list", n_combos)
-    for (gi in seq_len(n_combos)) {
-      if (has_group) {
-        gc_pct <- unique_group_combos[gi, , drop = FALSE]
-      } else {
-        gc_pct <- NULL
-      }
-
-      # Try to find from existing rows (show_means = TRUE)
-      ref_mean_val <- NA_real_
-      for (ri in seq_along(all_rows)) {
-        if (
-          .diffs_is_ref_row(all_rows[[ri]]) &&
-            .diffs_same_group(all_group_rows[[ri]], gc_pct, group_names)
-        ) {
-          ref_mean_val <- all_rows[[ri]]$mean
-          break
-        }
-      }
-
-      # Fallback when show_means = FALSE
-      if (is.na(ref_mean_val)) {
-        if (!use_marginaleffects && !is.null(result$reference_mean)) {
-          ref_mean_val <- result$reference_mean
-        } else if (use_marginaleffects && !is.null(result$preds_df)) {
-          pred_match <- result$preds_df[[treats_name]] == ref_level
-          if (has_group) {
-            for (gn in group_names) {
-              pred_match <- pred_match &
-                (result$preds_df[[gn]] == gc_pct[[gn]])
-            }
-          }
-          matched <- result$preds_df$estimate[pred_match]
-          if (length(matched) > 0L) {
-            ref_mean_val <- matched[[1L]]
-          }
-        }
-      }
-      ref_mean_per_combo[[gi]] <- ref_mean_val
-    }
-
-    # Emit zero-ref warnings once per combo
-    for (gi in seq_len(n_combos)) {
-      rmv <- ref_mean_per_combo[[gi]]
-      ref_is_zero <- !is.na(rmv) &&
-        abs(rmv) < .Machine$double.eps * 100
-      if (ref_is_zero) {
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              "Reference group mean is 0; ",
-              "percentage change is undefined."
-            )
-          ),
-          class = "surveycore_warning_pct_change_zero_ref"
-        )
-      }
+# .diffs_combo_index(): the index of the first group combination that
+# matches a row's group values; 1 with no group.
+.diffs_combo_index <- function(group_row, combos, group_names) {
+  if (is.null(combos)) {
+    return(1L)
+  }
+  combo_idx <- NA_integer_
+  for (gi in seq_len(nrow(combos))) {
+    if (.diffs_same_group(group_row, .diffs_combo(combos, gi), group_names)) {
+      combo_idx <- gi
+      break
     }
   }
+  combo_idx
+}
 
-  # Apply stars and pct_change to each row
+# .diffs_pct_change(): a row's estimate over its reference mean. NA for a
+# reference row, an NA-estimate row, and an NA or zero reference mean.
+.diffs_pct_change <- function(r, ref_mean_g) {
+  if (!.diffs_is_comparison_row(r)) {
+    NA_real_
+  } else if (!is.na(ref_mean_g) && !.diffs_ref_is_zero(ref_mean_g)) {
+    r$estimate / ref_mean_g
+  } else {
+    NA_real_
+  }
+}
+
+# .diffs_stars_pct(): set each row's stars from its p-value, and its
+# pct_change when ref_means is not NULL. Returns the rows.
+.diffs_stars_pct <- function(rows, combos, ctx, ref_means) {
+  all_rows <- rows$all_rows
   for (i in seq_along(all_rows)) {
     r <- all_rows[[i]]
     all_rows[[i]]$stars <- .stars_pval(r$p_value)
-
-    if (show_pct_change && !suppress_mean) {
-      # Determine which combo this row belongs to
-      if (has_group) {
-        combo_idx <- NA_integer_
-        for (gi in seq_len(n_combos)) {
-          gc_row <- unique_group_combos[gi, , drop = FALSE]
-          if (.diffs_same_group(all_group_rows[[i]], gc_row, group_names)) {
-            combo_idx <- gi
-            break
-          }
-        }
-        ref_mean_g <- ref_mean_per_combo[[combo_idx]]
-      } else {
-        ref_mean_g <- ref_mean_per_combo[[1L]]
-      }
-
-      ref_g_is_zero <- !is.na(ref_mean_g) &&
-        abs(ref_mean_g) < .Machine$double.eps * 100
-
-      if (!.diffs_is_comparison_row(r)) {
-        all_rows[[i]]$pct_change <- NA_real_
-      } else if (!is.na(ref_mean_g) && !ref_g_is_zero) {
-        all_rows[[i]]$pct_change <- r$estimate / ref_mean_g
-      } else {
-        all_rows[[i]]$pct_change <- NA_real_
-      }
+    if (!is.null(ref_means)) {
+      combo_idx <- .diffs_combo_index(
+        rows$all_group_rows[[i]],
+        combos,
+        ctx$group_names
+      )
+      ref_mean_g <- ref_means[[combo_idx]]
+      all_rows[[i]]$pct_change <- .diffs_pct_change(r, ref_mean_g)
     }
   }
+  all_rows
+}
 
-  # ── Assemble col_vecs ────────────────────────────────────────────────────
+# .diffs_col_vecs(): the output columns, in output order.
+.diffs_col_vecs <- function(all_rows, treats_name, opts) {
+  show_var <- function(v) !is.null(opts$variance) && v %in% opts$variance
+
   col_vecs <- list()
-
-  col_vecs[[treats_name]] <- vapply(
-    all_rows,
-    function(r) r$level,
-    character(1L)
-  )
-  col_vecs[["estimate"]] <- vapply(
-    all_rows,
-    function(r) r$estimate,
-    double(1L)
-  )
-
-  if (show_pct_change && !suppress_mean) {
+  col_vecs[[treats_name]] <- .diffs_pluck(all_rows, "level", character(1L))
+  col_vecs[["estimate"]] <- .diffs_pluck(all_rows, "estimate", double(1L))
+  if (opts$show_pct_change && !opts$suppress_mean) {
     col_vecs[["pct_change"]] <- vapply(
       all_rows,
       function(r) r$pct_change %||% NA_real_,
       double(1L)
     )
   }
-
-  if (show_means && !suppress_mean) {
-    col_vecs[["mean"]] <- vapply(
-      all_rows,
-      function(r) r$mean,
-      double(1L)
-    )
+  if (opts$show_means && !opts$suppress_mean) {
+    col_vecs[["mean"]] <- .diffs_pluck(all_rows, "mean", double(1L))
   }
-
-  col_vecs[["n"]] <- vapply(
-    all_rows,
-    function(r) r$n,
-    integer(1L)
-  )
-
-  if (n_weighted) {
-    col_vecs[["n_weighted"]] <- vapply(
-      all_rows,
-      function(r) r$n_weighted,
-      double(1L)
-    )
+  col_vecs[["n"]] <- .diffs_pluck(all_rows, "n", integer(1L))
+  if (opts$n_weighted) {
+    col_vecs[["n_weighted"]] <- .diffs_pluck(all_rows, "n_weighted", double(1L))
   }
-
-  if (!is.null(variance) && "se" %in% variance) {
-    col_vecs[["se"]] <- vapply(
-      all_rows,
-      function(r) r$se,
-      double(1L)
-    )
+  if (show_var("se")) {
+    col_vecs[["se"]] <- .diffs_pluck(all_rows, "se", double(1L))
   }
-
-  if (!is.null(variance) && "ci" %in% variance) {
-    col_vecs[["ci_low"]] <- vapply(
-      all_rows,
-      function(r) r$ci_low,
-      double(1L)
-    )
-    col_vecs[["ci_high"]] <- vapply(
-      all_rows,
-      function(r) r$ci_high,
-      double(1L)
-    )
+  if (show_var("ci")) {
+    col_vecs[["ci_low"]] <- .diffs_pluck(all_rows, "ci_low", double(1L))
+    col_vecs[["ci_high"]] <- .diffs_pluck(all_rows, "ci_high", double(1L))
   }
-
-  col_vecs[["p_value"]] <- vapply(
-    all_rows,
-    function(r) r$p_value,
-    double(1L)
-  )
-  col_vecs[["stars"]] <- vapply(
-    all_rows,
-    function(r) r$stars,
-    character(1L)
-  )
-
-  # ── Assemble groups_df ────────────────────────────────────────────────────
-  if (has_group) {
-    groups_df <- do.call(rbind, all_group_rows)
-    rownames(groups_df) <- NULL
-  } else {
-    groups_df <- data.frame()
-  }
-
-  list(
-    col_vecs = col_vecs,
-    groups_df = groups_df,
-    se = vapply(all_rows, function(r) r$se, double(1L))
-  )
+  col_vecs[["p_value"]] <- .diffs_pluck(all_rows, "p_value", double(1L))
+  col_vecs[["stars"]] <- .diffs_pluck(all_rows, "stars", character(1L))
+  col_vecs
 }

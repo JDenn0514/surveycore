@@ -2,7 +2,10 @@
 #
 # Design-based two-sample t-test and all-pairs pairwise comparisons.
 # Exported functions: get_t_test(), get_pairwise()
-# Internal helpers: .enumerate_pairs(), .t_test_row(), .abort_by_one_level()
+# Internal helpers: .enumerate_pairs(), .t_test_row(), .abort_by_one_level(),
+#   .check_col_found(), .resolve_by_factor(), .t_test_check_cell(),
+#   .t_test_fit_cell(), .t_test_cell(), .t_test_empty_row(),
+#   .t_test_col_labels()
 # Shared helpers: analysis-helpers.R, analysis-diffs-helpers.R (.stars_pval)
 
 # ── .enumerate_pairs() ────────────────────────────────────────────────────────
@@ -55,8 +58,14 @@
 # ── .abort_by_one_level() ─────────────────────────────────────────────────────
 
 # Refuse a by variable with fewer than 2 active levels (#461). `gv_str`
-# names the group stratum, or is NULL for the whole domain.
-.abort_by_one_level <- function(by_name, n_active, gv_str = NULL) {
+# names the group stratum, or is NULL for the whole domain. `call` is the
+# frame the error names: get_t_test() or get_pairwise().
+.abort_by_one_level <- function(
+  by_name,
+  n_active,
+  gv_str = NULL,
+  call = rlang::caller_env()
+) {
   msg_x <- paste0(
     "{.arg by} ({.field {by_name}}) must have at least 2 active ",
     "groups, not {n_active}."
@@ -67,8 +76,361 @@
   cli::cli_abort(
     c("x" = msg_x),
     class = "surveycore_error_by_one_level",
-    call = rlang::caller_env()
+    call = call
   )
+}
+
+# ── .check_col_found() ────────────────────────────────────────────────────────
+
+# Refuse a column name that is not in the design data. `arg` is the argument
+# name the message shows ("x" or "by"). `call` is the frame the error names.
+.check_col_found <- function(design, col_name, arg, call) {
+  # rlang::ensym() captures any bare name without evaluating it, so a name
+  # that is not a column reaches this check.
+  if (!col_name %in% names(design@data)) {
+    cli::cli_abort(
+      c(
+        "x" = "{.arg {arg}} must select exactly one column.",
+        "i" = "Column {.field {col_name}} not found in design data."
+      ),
+      class = "surveycore_error_wrong_variable_count",
+      call = call
+    )
+  }
+  invisible(TRUE)
+}
+
+# ── .resolve_by_factor() ──────────────────────────────────────────────────────
+
+# Check that the `by` column exists, and coerce a non-factor `by` column to a
+# factor with sorted levels and a warning. Returns the design with the
+# coerced column; a factor column is left as it is. `call` is the frame the
+# not-found error names.
+.resolve_by_factor <- function(design, by_name, call) {
+  .check_col_found(design, by_name, "by", call)
+  by_col <- design@data[[by_name]]
+  if (is.factor(by_col)) {
+    return(design)
+  }
+  if (is.ordered(by_col)) {
+    # nocov start
+    # Defensive: ordered() satisfies is.factor() so this branch is unreachable.
+    by_col <- factor(as.character(by_col), levels = levels(by_col))
+    # nocov end
+  } else {
+    # character, integer, logical: coerce and warn
+    lvls <- sort(unique(by_col[!is.na(by_col)]))
+    by_col <- factor(by_col, levels = lvls)
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "{.field {by_name}} coerced to factor. ",
+          "Level order: {.val {levels(by_col)}}."
+        )
+      ),
+      class = "surveycore_warning_by_coerced"
+    )
+  }
+  design@data[[by_name]] <- by_col
+  design
+}
+
+# ── .t_test_check_cell() ──────────────────────────────────────────────────────
+
+# Refuse a by level with no non-NA observation in one cell, then warn once
+# for each by level under min_cell_n. Every empty-level check runs before
+# any warning.
+#
+# @param by_active The by column at the cell's active rows (group member,
+#   non-NA x, non-NA by).
+# @param active_levels_here The by levels present in the cell, NA x rows
+#   included, so a level whose x values are all NA counts as empty.
+# @param gv_str The group stratum, as "g1 = v1, g2 = v2", or NULL.
+.t_test_check_cell <- function(
+  by_active,
+  active_levels_here,
+  by_name,
+  gv_str,
+  min_cell_n,
+  call
+) {
+  n_by_level <- vapply(
+    active_levels_here,
+    function(lv) sum(by_active == lv, na.rm = TRUE),
+    integer(1L),
+    USE.NAMES = FALSE
+  )
+  for (k in seq_along(active_levels_here)) {
+    lv <- active_levels_here[[k]]
+    n_lv <- n_by_level[[k]]
+    if (n_lv == 0L) {
+      if (is.null(gv_str)) {
+        cli::cli_abort(
+          c(
+            "x" = paste0(
+              "Level {.field {lv}} of {.arg by} ",
+              "({.field {by_name}}) has no non-NA observations. ",
+              "Cannot compute t-test."
+            )
+          ),
+          class = "surveycore_error_by_empty_cell",
+          call = call
+        )
+      } else {
+        cli::cli_abort(
+          c(
+            "x" = paste0(
+              "In group stratum {.val {gv_str}}, level {.field {lv}} ",
+              "of {.arg by} ({.field {by_name}}) has no non-NA ",
+              "observations."
+            )
+          ),
+          class = "surveycore_error_by_empty_cell",
+          call = call
+        )
+      }
+    }
+  }
+  # Small-cell warning (only if n > 0)
+  for (n_lv in n_by_level) {
+    if (n_lv > 0L && n_lv < min_cell_n) {
+      cli::cli_warn(
+        c(
+          "!" = paste0(
+            "1 cell has fewer than {min_cell_n} unweighted observations. ",
+            "Estimates in these cells may be unreliable for public ",
+            "reporting (AAPOR guidance)."
+          )
+        ),
+        class = "surveycore_warning_small_cell"
+      )
+    }
+  }
+  invisible(TRUE)
+}
+
+# ── .t_test_fit_cell() ────────────────────────────────────────────────────────
+
+# Fit x ~ by on one cell and return the t-test statistics: estimate, mean_a,
+# mean_b, se, ci_low, ci_high, t_stat, df, p_value.
+#
+# The by factor is restricted to the active levels (those present in the
+# cell) so model.matrix produces exactly 2 columns: when the full data has
+# more than 2 levels but the cell has 2, model.matrix does not drop the
+# others itself. The domain is the group, NA rows included: survey_glm()
+# drops the rows with NA itself. A replicate design's df counts them, as
+# survey::svyttest() does through svyglm() (#399).
+.t_test_fit_cell <- function(
+  design,
+  x_name,
+  by_name,
+  group_mask,
+  active_levels_here,
+  conf_level,
+  call
+) {
+  design_g <- design
+  design_g@data[[SURVEYCORE_DOMAIN_COL]] <- group_mask
+  design_g@data[[by_name]] <- factor(
+    design_g@data[[by_name]],
+    levels = active_levels_here
+  )
+
+  fit <- rlang::inject(survey_glm(
+    !!rlang::sym(x_name) ~ !!rlang::sym(by_name),
+    design = design_g,
+    family = stats::gaussian()
+  ))
+
+  # The model must have exactly 2 coefficients
+  n_coef <- length(stats::coef(fit))
+  if (n_coef != 2L) {
+    n_active_grps <- n_coef - 1L
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg by} ({.field {by_name}}) must produce exactly 2 active ",
+          "groups, not {n_active_grps}. Filter the design to 2 groups with ",
+          "{.fn surveytidy::filter}, or use {.fn get_pairwise} for k > 2 ",
+          "groups."
+        )
+      ),
+      class = "surveycore_error_by_not_two_levels",
+      call = call
+    )
+  }
+
+  beta <- stats::coef(fit) # length 2: [intercept, slope]
+  vcov_mat <- fit@vcov # 2x2 design-based sandwich covariance
+
+  se_val <- sqrt(vcov_mat[2L, 2L])
+  t_stat_val <- beta[2L] / se_val
+  df_val <- max(1, fit@degf - 1L)
+  t_crit <- stats::qt((1 + conf_level) / 2, df = df_val)
+
+  list(
+    estimate = beta[2L],
+    mean_a = beta[1L],
+    mean_b = beta[1L] + beta[2L],
+    se = se_val,
+    ci_low = beta[2L] - t_crit * se_val,
+    ci_high = beta[2L] + t_crit * se_val,
+    t_stat = t_stat_val,
+    df = df_val,
+    p_value = 2 * stats::pt(-abs(t_stat_val), df = df_val)
+  )
+}
+
+# ── .t_test_cell() ────────────────────────────────────────────────────────────
+
+# Run the t-test on one cell of get_t_test(): the whole domain, or one group
+# stratum.
+#
+# @param group_mask Logical, one per row of design@data: the cell's rows.
+# @param gv_str The group stratum, as "g1 = v1, g2 = v2", or NULL.
+# @param opts List: conf_level, min_cell_n, variance, label_values.
+# @param call The frame the errors name.
+# @return List: row (a one-row data.frame from .t_test_row()), and level_a,
+#   level_b (the raw by levels, before label_values).
+.t_test_cell <- function(
+  design,
+  x_name,
+  by_name,
+  group_mask,
+  gv_str,
+  opts,
+  call
+) {
+  by_col <- design@data[[by_name]]
+  # Rows in the group with non-NA x and non-NA by
+  active_mask <- group_mask &
+    !is.na(design@data[[x_name]]) &
+    !is.na(by_col)
+  # Active by-levels from group membership + non-NA by (not requiring
+  # non-NA x). This detects empty cells from NA x rows too.
+  active_levels_here <- levels(droplevels(by_col[group_mask & !is.na(by_col)]))
+
+  .t_test_check_cell(
+    by_col[active_mask],
+    active_levels_here,
+    by_name,
+    gv_str,
+    opts$min_cell_n,
+    call
+  )
+  # A by with one active level, such as a one-row domain, has no second
+  # group to compare (#461).
+  if (length(active_levels_here) < 2L) {
+    .abort_by_one_level(by_name, length(active_levels_here), gv_str, call)
+  }
+
+  cell_stats <- .t_test_fit_cell(
+    design,
+    x_name,
+    by_name,
+    group_mask,
+    active_levels_here,
+    opts$conf_level,
+    call
+  )
+
+  # Active factor levels in order, and their counts
+  fac_levels <- levels(droplevels(by_col[active_mask]))
+  level_a_val <- fac_levels[1L]
+  level_b_val <- fac_levels[2L]
+  cell_stats$n_a <- as.integer(sum(
+    by_col[active_mask] == level_a_val,
+    na.rm = TRUE
+  ))
+  cell_stats$n_b <- as.integer(sum(
+    by_col[active_mask] == level_b_val,
+    na.rm = TRUE
+  ))
+
+  # label_values for level_a / level_b
+  tmp_df <- data.frame(val = c(level_a_val, level_b_val))
+  names(tmp_df) <- by_name
+  converted_levels <- .apply_group_labels(
+    tmp_df,
+    by_name,
+    design,
+    opts$label_values
+  )[[1L]]
+  cell_stats$level_a <- as.character(converted_levels[[1L]])
+  cell_stats$level_b <- as.character(converted_levels[[2L]])
+
+  list(
+    row = .t_test_row(cell_stats, opts$variance),
+    level_a = level_a_val,
+    level_b = level_b_val
+  )
+}
+
+# ── .t_test_empty_row() ───────────────────────────────────────────────────────
+
+# The 0-row get_t_test() result: the group columns of `combos`, then the
+# t-test columns, with the same names and types as a full result.
+.t_test_empty_row <- function(combos, variance) {
+  empty_stats <- list(
+    level_a = character(),
+    level_b = character(),
+    estimate = double(),
+    mean_a = double(),
+    mean_b = double(),
+    n_a = integer(),
+    n_b = integer(),
+    se = double(),
+    ci_low = double(),
+    ci_high = double(),
+    t_stat = double(),
+    df = double(),
+    p_value = double()
+  )
+  cbind(combos, .t_test_row(empty_stats, variance))
+}
+
+# ── .t_test_col_labels() ──────────────────────────────────────────────────────
+
+# Attach the column-level "label" attributes of a get_t_test() or
+# get_pairwise() result. Group columns take their variable label, or their
+# name. `p_label` is the p_value label: "P-Value", or "P-Value (holm)" and
+# the like for get_pairwise().
+.t_test_col_labels <- function(result, design, by_name, group_vars, p_label) {
+  by_label <- design@metadata@variable_labels[[by_name]]
+  if (is.null(by_label) || identical(by_label, "")) {
+    by_label <- by_name
+  }
+
+  col_labels <- list(
+    level_a = paste0(by_label, " (A)"),
+    level_b = paste0(by_label, " (B)"),
+    estimate = "Difference (B \u2212 A)",
+    mean_a = "Mean (A)",
+    mean_b = "Mean (B)",
+    n_a = "N (A)",
+    n_b = "N (B)",
+    se = "Std. Error",
+    std.error = "Std. Error",
+    ci_low = "Low CI",
+    conf.low = "Low CI",
+    ci_high = "High CI",
+    conf.high = "High CI",
+    t_stat = "t",
+    df = "df",
+    parameter = "df",
+    p_value = p_label,
+    p.value = p_label,
+    stars = ""
+  )
+  for (nm in names(result)) {
+    if (nm %in% group_vars) {
+      gl <- design@metadata@variable_labels[[nm]]
+      attr(result[[nm]], "label") <- if (!is.null(gl)) gl else nm
+    } else if (!is.null(col_labels[[nm]])) {
+      attr(result[[nm]], "label") <- col_labels[[nm]]
+    }
+  }
+  result
 }
 
 
@@ -205,19 +567,7 @@ get_t_test <- function(
 
   # Step 4: Resolve x
   x_name <- rlang::as_name(rlang::ensym(x))
-  if (!x_name %in% names(design@data)) {
-    # nocov start
-    # Defensive: rlang::ensym() captures the bare column name; if it's not in
-    # the data frame, R's NSE would have already failed at the call site.
-    cli::cli_abort(
-      c(
-        "x" = "{.arg x} must select exactly one column.",
-        "i" = "Column {.field {x_name}} not found in design data."
-      ),
-      class = "surveycore_error_wrong_variable_count"
-    )
-    # nocov end
-  }
+  .check_col_found(design, x_name, "x", rlang::current_env())
 
   # Step 5: Validate x is numeric
   x_col_check <- design@data[[x_name]]
@@ -235,41 +585,7 @@ get_t_test <- function(
 
   # Step 6: Resolve by; coerce to factor (warn if needed)
   by_name <- rlang::as_name(rlang::ensym(by))
-  if (!by_name %in% names(design@data)) {
-    # nocov start
-    # Defensive: same reasoning as the x-not-found branch above.
-    cli::cli_abort(
-      c(
-        "x" = "{.arg by} must select exactly one column.",
-        "i" = "Column {.field {by_name}} not found in design data."
-      ),
-      class = "surveycore_error_wrong_variable_count"
-    )
-    # nocov end
-  }
-  by_col <- design@data[[by_name]]
-  if (!is.factor(by_col)) {
-    if (is.ordered(by_col)) {
-      # nocov start
-      # Defensive: ordered() satisfies is.factor() so this branch is unreachable.
-      by_col <- factor(as.character(by_col), levels = levels(by_col))
-      # nocov end
-    } else {
-      # character, integer, logical: coerce and warn
-      lvls <- sort(unique(by_col[!is.na(by_col)]))
-      by_col <- factor(by_col, levels = lvls)
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{.field {by_name}} coerced to factor. ",
-            "Level order: {.val {levels(by_col)}}."
-          )
-        ),
-        class = "surveycore_warning_by_coerced"
-      )
-    }
-    design@data[[by_name]] <- by_col
-  }
+  design <- .resolve_by_factor(design, by_name, rlang::current_env())
 
   # Step 7: Resolve group variables
   group_quo <- rlang::enquo(group)
@@ -316,226 +632,50 @@ get_t_test <- function(
     meta_level_b <- domain_levels[[2L]]
   }
 
+  cell_opts <- list(
+    conf_level = conf_level,
+    min_cell_n = min_cell_n,
+    variance = variance,
+    label_values = label_values
+  )
   for (i in seq_len(n_cells)) {
-    # Build active_mask: group membership AND non-NA x AND non-NA by
     if (length(group_vars) == 0L) {
       group_mask <- domain_mask_full
-      group_vals <- NULL
+      gv_str <- NULL
     } else {
-      combo_row <- combos[i, , drop = FALSE]
-      group_mask <- .cell_mask(
-        group_rows[[i]],
-        nrow(design@data)
-      )
-      group_vals <- as.character(unlist(combo_row))
+      group_mask <- .cell_mask(group_rows[[i]], nrow(design@data))
+      group_vals <- as.character(unlist(combos[i, , drop = FALSE]))
+      gv_str <- paste(group_vars, group_vals, sep = " = ", collapse = ", ")
     }
-    active_mask <- group_mask &
-      !is.na(design@data[[x_name]]) &
-      !is.na(design@data[[by_name]])
-
-    # Step 9b: Empty-cell check FIRST, then small-cell warning
-    by_col_active <- design@data[[by_name]]
-    # Compute active by-levels from group membership + non-NA by (not requiring
-    # non-NA x). This ensures we detect empty cells from NA x rows too.
-    by_group_mask <- group_mask & !is.na(design@data[[by_name]])
-    active_levels_here <- levels(droplevels(by_col_active[by_group_mask]))
-
-    for (lv in active_levels_here) {
-      n_lv <- sum(by_col_active[active_mask] == lv, na.rm = TRUE)
-      if (n_lv == 0L) {
-        if (is.null(group_vals)) {
-          cli::cli_abort(
-            c(
-              "x" = paste0(
-                "Level {.field {lv}} of {.arg by} ",
-                "({.field {by_name}}) has no non-NA observations. ",
-                "Cannot compute t-test."
-              )
-            ),
-            class = "surveycore_error_by_empty_cell"
-          )
-        } else {
-          gv_str <- paste(
-            group_vars,
-            group_vals,
-            sep = " = ",
-            collapse = ", "
-          )
-          cli::cli_abort(
-            c(
-              "x" = paste0(
-                "In group stratum {.val {gv_str}}, level {.field {lv}} ",
-                "of {.arg by} ({.field {by_name}}) has no non-NA ",
-                "observations."
-              )
-            ),
-            class = "surveycore_error_by_empty_cell"
-          )
-        }
-      }
-    }
-    # Small-cell warning (only if n > 0)
-    for (lv in active_levels_here) {
-      n_lv <- sum(by_col_active[active_mask] == lv, na.rm = TRUE)
-      if (n_lv > 0L && n_lv < min_cell_n) {
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              "1 cell has fewer than {min_cell_n} unweighted observations. ",
-              "Estimates in these cells may be unreliable for public ",
-              "reporting (AAPOR guidance)."
-            )
-          ),
-          class = "surveycore_warning_small_cell"
-        )
-      }
-    }
-
-    # A by with one active level, such as a one-row domain, has no second
-    # group to compare (#461).
-    if (length(active_levels_here) < 2L) {
-      gv_str <- if (!is.null(group_vals)) {
-        paste(group_vars, group_vals, sep = " = ", collapse = ", ")
-      }
-      .abort_by_one_level(by_name, length(active_levels_here), gv_str)
-    }
-
-    # Step 9c: Fit survey_glm with domain mask
-    # Restrict by-factor to only the active levels (those present in domain
-    # rows) so model.matrix produces exactly 2 columns. This is necessary when
-    # the full data has more than 2 factor levels but the domain mask restricts
-    # to 2 active levels — model.matrix does not drop levels automatically.
-    design_g <- design
-    # The domain is the group, NA rows included: survey_glm() drops the rows
-    # with NA itself. A replicate design's df counts them, as
-    # survey::svyttest() does through svyglm() (#399).
-    design_g@data[[SURVEYCORE_DOMAIN_COL]] <- group_mask
-    design_g@data[[by_name]] <- factor(
-      design_g@data[[by_name]],
-      levels = active_levels_here
-    )
-
-    fit <- rlang::inject(survey_glm(
-      !!rlang::sym(x_name) ~ !!rlang::sym(by_name),
-      design = design_g,
-      family = stats::gaussian()
-    ))
-
-    # Step 9d: Verify model has exactly 2 coefficients
-    n_coef <- length(stats::coef(fit))
-    if (n_coef != 2L) {
-      n_active_grps <- n_coef - 1L
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.arg by} ({.field {by_name}}) must produce exactly 2 active ",
-            "groups, not {n_active_grps}. Filter the design to 2 groups with ",
-            "{.fn surveytidy::filter}, or use {.fn get_pairwise} for k > 2 ",
-            "groups."
-          )
-        ),
-        class = "surveycore_error_by_not_two_levels"
-      )
-    }
-
-    # Step 9e: Extract statistics
-    beta <- stats::coef(fit) # length 2: [intercept, slope]
-    V <- fit@vcov # 2x2 design-based sandwich covariance
-
-    se_val <- sqrt(V[2L, 2L])
-    t_stat_val <- beta[2L] / se_val
-    df_val <- max(1, fit@degf - 1L)
-    p_value_val <- 2 * stats::pt(-abs(t_stat_val), df = df_val)
-
-    ci_low_val <- beta[2L] -
-      stats::qt((1 + conf_level) / 2, df = df_val) * se_val
-    ci_high_val <- beta[2L] +
-      stats::qt((1 + conf_level) / 2, df = df_val) * se_val
-
-    # Step 9f: Group means and counts
-    mean_a_val <- beta[1L]
-    mean_b_val <- beta[1L] + beta[2L]
-
-    # Active factor levels in order
-    fac_levels <- levels(droplevels(design@data[[by_name]][active_mask]))
-    level_a_val <- fac_levels[1L]
-    level_b_val <- fac_levels[2L]
-
-    n_a_val <- as.integer(sum(
-      by_col_active[active_mask] == level_a_val,
-      na.rm = TRUE
-    ))
-    n_b_val <- as.integer(sum(
-      by_col_active[active_mask] == level_b_val,
-      na.rm = TRUE
-    ))
-
-    # Step 9g: Handle label_values for level_a / level_b
-    tmp_df <- data.frame(val = c(level_a_val, level_b_val))
-    names(tmp_df) <- by_name
-    converted_levels <- .apply_group_labels(
-      tmp_df,
-      by_name,
+    cell <- .t_test_cell(
       design,
-      label_values
-    )[[1L]]
-    level_a_out <- as.character(converted_levels[[1L]])
-    level_b_out <- as.character(converted_levels[[2L]])
-
-    # Assemble row
-    row_df <- .t_test_row(
-      list(
-        level_a = level_a_out,
-        level_b = level_b_out,
-        estimate = beta[2L],
-        mean_a = mean_a_val,
-        mean_b = mean_b_val,
-        n_a = n_a_val,
-        n_b = n_b_val,
-        se = se_val,
-        ci_low = ci_low_val,
-        ci_high = ci_high_val,
-        t_stat = t_stat_val,
-        df = df_val,
-        p_value = p_value_val
-      ),
-      variance
+      x_name,
+      by_name,
+      group_mask,
+      gv_str,
+      cell_opts,
+      rlang::current_env()
     )
 
     # Attach group columns if active
     if (length(group_vars) > 0L) {
       combo_row_clean <- combos[i, , drop = FALSE]
       rownames(combo_row_clean) <- NULL
-      all_rows[[i]] <- cbind(combo_row_clean, row_df)
+      all_rows[[i]] <- cbind(combo_row_clean, cell$row)
     } else {
-      all_rows[[i]] <- row_df
+      all_rows[[i]] <- cell$row
     }
     # Store raw levels for .meta (use first stratum only)
     if (i == 1L) {
-      meta_level_a <- level_a_val
-      meta_level_b <- level_b_val
+      meta_level_a <- cell$level_a
+      meta_level_b <- cell$level_b
     }
   }
 
   # Step 10: Stack rows. With no cell, the result is the 0-row frame of the
   # same columns and types.
   if (n_cells == 0L) {
-    empty_stats <- list(
-      level_a = character(),
-      level_b = character(),
-      estimate = double(),
-      mean_a = double(),
-      mean_b = double(),
-      n_a = integer(),
-      n_b = integer(),
-      se = double(),
-      ci_low = double(),
-      ci_high = double(),
-      t_stat = double(),
-      df = double(),
-      p_value = double()
-    )
-    all_rows <- list(cbind(combos, .t_test_row(empty_stats, variance)))
+    all_rows <- list(.t_test_empty_row(combos, variance))
   }
   result <- do.call(rbind, all_rows)
   rownames(result) <- NULL
@@ -557,12 +697,10 @@ get_t_test <- function(
 
   # Step 13: Apply decimals
   if (!is.null(decimals)) {
-    for (j in seq_along(result)) {
-      if (is.double(result[[j]])) result[[j]] <- round(result[[j]], decimals)
-    }
+    result <- .apply_decimals(result, decimals)
   }
 
-  # Step 14: Apply name_style
+  # Step 14: Apply name_style and column-level labels
   result_class <- c(
     "survey_t_test",
     "survey_result",
@@ -572,42 +710,7 @@ get_t_test <- function(
   )
   class(result) <- result_class
   result <- .apply_name_style(result, name_style, exclude = NULL)
-
-  # Attach column-level label attributes
-  by_label <- design@metadata@variable_labels[[by_name]]
-  if (is.null(by_label) || identical(by_label, "")) {
-    by_label <- by_name
-  }
-
-  col_labels <- list(
-    level_a = paste0(by_label, " (A)"),
-    level_b = paste0(by_label, " (B)"),
-    estimate = "Difference (B \u2212 A)",
-    mean_a = "Mean (A)",
-    mean_b = "Mean (B)",
-    n_a = "N (A)",
-    n_b = "N (B)",
-    se = "Std. Error",
-    std.error = "Std. Error",
-    ci_low = "Low CI",
-    conf.low = "Low CI",
-    ci_high = "High CI",
-    conf.high = "High CI",
-    t_stat = "t",
-    df = "df",
-    parameter = "df",
-    p_value = "P-Value",
-    p.value = "P-Value",
-    stars = ""
-  )
-  for (nm in names(result)) {
-    if (nm %in% group_vars) {
-      gl <- design@metadata@variable_labels[[nm]]
-      attr(result[[nm]], "label") <- if (!is.null(gl)) gl else nm
-    } else if (!is.null(col_labels[[nm]])) {
-      attr(result[[nm]], "label") <- col_labels[[nm]]
-    }
-  }
+  result <- .t_test_col_labels(result, design, by_name, group_vars, "P-Value")
 
   # Step 15: Assemble .meta
   by_meta <- .extract_var_meta(design, by_name)
@@ -834,58 +937,15 @@ get_pairwise <- function(
 
   # Step 4: Resolve x
   x_name <- rlang::as_name(rlang::ensym(x))
-  if (!x_name %in% names(design@data)) {
-    # nocov start
-    # Defensive: same reasoning as the x-not-found branch in get_t_test().
-    cli::cli_abort(
-      c(
-        "x" = "{.arg x} must select exactly one column.",
-        "i" = "Column {.field {x_name}} not found in design data."
-      ),
-      class = "surveycore_error_wrong_variable_count"
-    )
-    # nocov end
-  }
+  .check_col_found(design, x_name, "x", rlang::current_env())
 
   # 4a: Compute domain mask once before pair loop
   domain_mask <- .apply_domain(design)
 
   # Step 5: Resolve by; coerce to factor; compute active levels
   by_name <- rlang::as_name(rlang::ensym(by))
-  if (!by_name %in% names(design@data)) {
-    # nocov start
-    # Defensive: same reasoning as the by-not-found branch in get_t_test().
-    cli::cli_abort(
-      c(
-        "x" = "{.arg by} must select exactly one column.",
-        "i" = "Column {.field {by_name}} not found in design data."
-      ),
-      class = "surveycore_error_wrong_variable_count"
-    )
-    # nocov end
-  }
+  design <- .resolve_by_factor(design, by_name, rlang::current_env())
   by_col <- design@data[[by_name]]
-  if (!is.factor(by_col)) {
-    if (is.ordered(by_col)) {
-      # nocov start
-      # Defensive: ordered() satisfies is.factor() so this branch is unreachable.
-      by_col <- factor(as.character(by_col), levels = levels(by_col))
-      # nocov end
-    } else {
-      lvls <- sort(unique(by_col[!is.na(by_col)]))
-      by_col <- factor(by_col, levels = lvls)
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{.field {by_name}} coerced to factor. ",
-            "Level order: {.val {levels(by_col)}}."
-          )
-        ),
-        class = "surveycore_warning_by_coerced"
-      )
-    }
-    design@data[[by_name]] <- by_col
-  }
 
   # Active levels: those with >= 1 non-NA observation after domain mask.
   # Use as.integer() + tabulate with explicit nbins to match nlevels(by_col),
@@ -896,15 +956,7 @@ get_pairwise <- function(
   active_levels <- levels(by_col)[counts_per_level > 0L]
   n_active <- length(active_levels)
   if (n_active < 2L) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.arg by} ({.field {by_name}}) must have at least 2 active ",
-          "groups, not {n_active}."
-        )
-      ),
-      class = "surveycore_error_by_one_level"
-    )
+    .abort_by_one_level(by_name, n_active)
   }
 
   # Step 6: Capture group quosure for forwarding
@@ -1001,9 +1053,7 @@ get_pairwise <- function(
 
   # Step 13: Apply decimals
   if (!is.null(decimals)) {
-    for (j in seq_along(result)) {
-      if (is.double(result[[j]])) result[[j]] <- round(result[[j]], decimals)
-    }
+    result <- .apply_decimals(result, decimals)
   }
 
   # Step 14: Apply name_style and column-level labels
@@ -1016,41 +1066,13 @@ get_pairwise <- function(
   )
   class(result) <- result_class
   result <- .apply_name_style(result, name_style, exclude = NULL)
-
-  by_label <- design@metadata@variable_labels[[by_name]]
-  if (is.null(by_label) || identical(by_label, "")) {
-    by_label <- by_name
-  }
-
-  col_labels <- list(
-    level_a = paste0(by_label, " (A)"),
-    level_b = paste0(by_label, " (B)"),
-    estimate = "Difference (B \u2212 A)",
-    mean_a = "Mean (A)",
-    mean_b = "Mean (B)",
-    n_a = "N (A)",
-    n_b = "N (B)",
-    se = "Std. Error",
-    std.error = "Std. Error",
-    ci_low = "Low CI",
-    conf.low = "Low CI",
-    ci_high = "High CI",
-    conf.high = "High CI",
-    t_stat = "t",
-    df = "df",
-    parameter = "df",
-    p_value = paste0("P-Value (", pval_adj, ")"),
-    p.value = paste0("P-Value (", pval_adj, ")"),
-    stars = ""
+  result <- .t_test_col_labels(
+    result,
+    design,
+    by_name,
+    group_vars,
+    paste0("P-Value (", pval_adj, ")")
   )
-  for (nm in names(result)) {
-    if (nm %in% group_vars) {
-      gl <- design@metadata@variable_labels[[nm]]
-      attr(result[[nm]], "label") <- if (!is.null(gl)) gl else nm
-    } else if (!is.null(col_labels[[nm]])) {
-      attr(result[[nm]], "label") <- col_labels[[nm]]
-    }
-  }
 
   # Step 15: Assemble .meta
   by_meta <- .extract_var_meta(design, by_name)
