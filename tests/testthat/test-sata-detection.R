@@ -173,6 +173,26 @@ test_that("classify_question_type() group numbers are sequential by first appear
   expect_identical(result$group, c(1L, 2L, 1L, 2L))
 })
 
+test_that("classify_question_type() numbers unset-preface groups in order", {
+  df <- data.frame(p = 1:3, q = 1:3, r = 1:3, s = 1:3)
+  df <- set_question_preface(df, q = "Shared", s = "Shared")
+
+  # Order: NA, Shared, NA, Shared — each NA takes the next number
+  result <- classify_question_type(df, p, q, r, s)
+  expect_identical(result$group, c(1L, 2L, 3L, 2L))
+  expect_identical(result$type, c("single", "battery", "single", "battery"))
+})
+
+test_that("classify_question_type() gives each empty preface its own group", {
+  df <- data.frame(p = 1:3, q = 1:3, r = 1:3)
+  df <- set_question_preface(df, p = "", q = "", r = "")
+
+  result <- classify_question_type(df, p, q, r)
+  expect_identical(result$group, c(1L, 2L, 3L))
+  expect_identical(result$type, c("single", "single", "single"))
+  expect_identical(result$question_preface, c("", "", ""))
+})
+
 # ── classify_question_type() — error paths ────────────────────────────────────
 
 test_that("classify_question_type() errors when no variables provided", {

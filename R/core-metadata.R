@@ -293,40 +293,36 @@
   )
 }
 
-# .format_list_result(result_list, format, fn_name)
+# .format_list_result(result_list, format, fn_name, cols, call)
 # Converts a named list of vectors to "list" or "data_frame" format.
 # "named_vector" is rejected with surveycore_error_format_invalid since vector
 # content cannot be collapsed into a flat named vector.
+#
+# The "data_frame" form has one row per (variable, code) pair. `cols` names
+# its second and third columns: the element names and the codes.
+# extract_val_labels() uses label / value; extract_missing_codes() uses
+# description / code.
 .format_list_result <- function(
   result_list,
   format,
   fn_name,
+  cols = c("label", "value"),
   call = rlang::caller_env()
 ) {
-  valid_formats <- c("list", "data_frame")
-  if (!format %in% valid_formats) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.fn {fn_name}} received an invalid {.arg format} ",
-          "value {.val {format}}."
-        ),
-        "i" = "{.arg format} must be one of {.val {valid_formats}}."
-      ),
-      call = call,
-      class = "surveycore_error_format_invalid"
-    )
-  }
+  .check_extractor_format(format, fn_name, c("list", "data_frame"), call)
 
   if (format == "list") {
     return(result_list)
   }
 
-  # data_frame: one row per (variable, code) pair
-  empty_out <- tibble::tibble(
-    variable = character(0L),
-    label = character(0L),
-    value = character(0L)
+  out_names <- c("variable", cols)
+  empty_out <- stats::setNames(
+    tibble::tibble(
+      variable = character(0L),
+      label = character(0L),
+      value = character(0L)
+    ),
+    out_names
   )
 
   if (length(result_list) == 0L) {
@@ -343,10 +339,13 @@
     } else {
       rep(NA_character_, length(vec))
     }
-    tibble::tibble(
-      variable = var_name,
-      label = lbl,
-      value = as.character(vec)
+    stats::setNames(
+      tibble::tibble(
+        variable = var_name,
+        label = lbl,
+        value = as.character(vec)
+      ),
+      out_names
     )
   })
   rows <- rows[!vapply(rows, is.null, logical(1L))]
@@ -458,6 +457,108 @@
 }
 
 
+# ── Per-variable metadata storage ─────────────────────────────────────────────
+
+# A survey object keeps per-variable metadata in a slot of @metadata, keyed by
+# variable name. A data frame keeps it in one attribute on each column. This
+# table pairs each slot with its column attribute.
+.metadata_attr_names <- c(
+  variable_labels = "label",
+  value_labels = "labels",
+  question_prefaces = "question_preface",
+  notes = "note",
+  universe = "universe",
+  missing_codes = "missing_codes",
+  var_extra = "var_extra",
+  sata = "sata",
+  higher_is = "higher_is",
+  reverse_coded = "reverse_coded"
+)
+
+# .get_var_meta(x, slot, var)
+# Reads one variable's entry of one metadata slot: from the @metadata slot of
+# a survey object, or from the column attribute of a data frame. NULL when
+# nothing is stored.
+.get_var_meta <- function(x, slot, var) {
+  if (S7::S7_inherits(x, survey_base)) {
+    S7::prop(x@metadata, slot)[[var]]
+  } else {
+    attr(x[[var]], .metadata_attr_names[[slot]], exact = TRUE)
+  }
+}
+
+# .set_var_meta(x, slot, var, value)
+# Writes one variable's entry of one metadata slot and returns x. A NULL value
+# removes the entry (the slot element or the column attribute).
+.set_var_meta <- function(x, slot, var, value) {
+  if (S7::S7_inherits(x, survey_base)) {
+    meta <- x@metadata
+    entries <- S7::prop(meta, slot)
+    entries[[var]] <- value
+    S7::prop(meta, slot) <- entries
+    x@metadata <- meta
+  } else {
+    attr(x[[var]], .metadata_attr_names[[slot]]) <- value
+  }
+  x
+}
+
+# .select_var_names(x, ..., error_call)
+# The extractor variable selection: every column of x when ... is empty, else
+# the tidyselect selection. `error_call` must be the frame of the exported
+# function, so a bad selection names that function in its error header.
+.select_var_names <- function(x, ..., error_call = rlang::caller_env()) {
+  if (...length() == 0L) {
+    return(.get_data_cols(x))
+  }
+  names(tidyselect::eval_select(
+    rlang::expr(c(...)),
+    data = .get_data_for_select(x),
+    error_call = error_call
+  ))
+}
+
+# .read_var_meta(x, var_names, slot)
+# Named list of one slot's entries for var_names. NULL for each variable with
+# nothing stored.
+.read_var_meta <- function(x, var_names, slot) {
+  stats::setNames(
+    lapply(var_names, function(v) .get_var_meta(x, slot, v)),
+    var_names
+  )
+}
+
+# .extract_scalar_meta(x, ..., slot, col_name, fn_name, format, fill, call,
+#                      error_call)
+# The body of the four scalar extractors: extract_var_label(),
+# extract_question_preface(), extract_var_note() and extract_universe().
+# `call` is the caller of the exported function (condition headers);
+# `error_call` is the frame of the exported function (tidyselect errors).
+.extract_scalar_meta <- function(
+  x,
+  ...,
+  slot,
+  col_name,
+  fn_name,
+  format,
+  fill,
+  call,
+  error_call
+) {
+  .check_extractor_fill(fill, fn_name, call)
+  .check_extractor_format(
+    format,
+    fn_name,
+    c("named_vector", "list", "data_frame"),
+    call
+  )
+  .check_is_survey_or_df(x, call = call)
+  var_names <- .select_var_names(x, ..., error_call = error_call)
+  result_list <- .read_var_meta(x, var_names, slot)
+  .format_scalar_result(result_list, format, col_name, fill)
+}
+
+
 #' Extract Variable Labels
 #'
 #' Returns variable labels for one or more variables in a survey design object
@@ -497,34 +598,18 @@
 #' @export
 extract_var_label <- function(x, ..., format = "named_vector", fill = NULL) {
   call <- rlang::caller_env()
-  fn_name <- "extract_var_label"
-  .check_extractor_fill(fill, fn_name, call)
-  .check_extractor_format(
-    format,
-    fn_name,
-    c("named_vector", "list", "data_frame"),
-    call
+  error_call <- rlang::current_env()
+  .extract_scalar_meta(
+    x,
+    ...,
+    slot = "variable_labels",
+    col_name = "label",
+    fn_name = "extract_var_label",
+    format = format,
+    fill = fill,
+    call = call,
+    error_call = error_call
   )
-  .check_is_survey_or_df(x, call = call)
-  var_names <- if (...length() == 0L) {
-    .get_data_cols(x)
-  } else {
-    names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  }
-  result_list <- stats::setNames(
-    lapply(var_names, function(v) {
-      if (S7::S7_inherits(x, survey_base)) {
-        x@metadata@variable_labels[[v]]
-      } else {
-        attr(x[[v]], "label", exact = TRUE)
-      }
-    }),
-    var_names
-  )
-  .format_scalar_result(result_list, format, "label", fill)
 }
 
 
@@ -570,28 +655,12 @@ extract_val_labels <- function(x, ..., format = "list", fill = NULL) {
   .check_extractor_fill(fill, fn_name, call)
   .check_extractor_format(format, fn_name, c("list", "data_frame"), call)
   .check_is_survey_or_df(x, call = call)
-  var_names <- if (...length() == 0L) {
-    .get_data_cols(x)
-  } else {
-    names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  }
-  result_list <- stats::setNames(
-    lapply(var_names, function(v) {
-      if (S7::S7_inherits(x, survey_base)) {
-        x@metadata@value_labels[[v]]
-      } else {
-        attr(x[[v]], "labels", exact = TRUE)
-      }
-    }),
-    var_names
-  )
+  var_names <- .select_var_names(x, ...)
+  result_list <- .read_var_meta(x, var_names, "value_labels")
   if (is.null(fill)) {
     result_list <- result_list[!vapply(result_list, is.null, logical(1L))]
   }
-  .format_list_result(result_list, format, fn_name)
+  .format_list_result(result_list, format, fn_name, call = call)
 }
 
 
@@ -637,34 +706,18 @@ extract_question_preface <- function(
   fill = NULL
 ) {
   call <- rlang::caller_env()
-  fn_name <- "extract_question_preface"
-  .check_extractor_fill(fill, fn_name, call)
-  .check_extractor_format(
-    format,
-    fn_name,
-    c("named_vector", "list", "data_frame"),
-    call
+  error_call <- rlang::current_env()
+  .extract_scalar_meta(
+    x,
+    ...,
+    slot = "question_prefaces",
+    col_name = "preface",
+    fn_name = "extract_question_preface",
+    format = format,
+    fill = fill,
+    call = call,
+    error_call = error_call
   )
-  .check_is_survey_or_df(x, call = call)
-  var_names <- if (...length() == 0L) {
-    .get_data_cols(x)
-  } else {
-    names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  }
-  result_list <- stats::setNames(
-    lapply(var_names, function(v) {
-      if (S7::S7_inherits(x, survey_base)) {
-        x@metadata@question_prefaces[[v]]
-      } else {
-        attr(x[[v]], "question_preface", exact = TRUE)
-      }
-    }),
-    var_names
-  )
-  .format_scalar_result(result_list, format, "preface", fill)
 }
 
 
@@ -705,34 +758,18 @@ extract_question_preface <- function(
 #' @export
 extract_var_note <- function(x, ..., format = "named_vector", fill = NULL) {
   call <- rlang::caller_env()
-  fn_name <- "extract_var_note"
-  .check_extractor_fill(fill, fn_name, call)
-  .check_extractor_format(
-    format,
-    fn_name,
-    c("named_vector", "list", "data_frame"),
-    call
+  error_call <- rlang::current_env()
+  .extract_scalar_meta(
+    x,
+    ...,
+    slot = "notes",
+    col_name = "note",
+    fn_name = "extract_var_note",
+    format = format,
+    fill = fill,
+    call = call,
+    error_call = error_call
   )
-  .check_is_survey_or_df(x, call = call)
-  var_names <- if (...length() == 0L) {
-    .get_data_cols(x)
-  } else {
-    names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  }
-  result_list <- stats::setNames(
-    lapply(var_names, function(v) {
-      if (S7::S7_inherits(x, survey_base)) {
-        x@metadata@notes[[v]]
-      } else {
-        attr(x[[v]], "note", exact = TRUE)
-      }
-    }),
-    var_names
-  )
-  .format_scalar_result(result_list, format, "note", fill)
 }
 
 
@@ -774,34 +811,18 @@ extract_var_note <- function(x, ..., format = "named_vector", fill = NULL) {
 #' @export
 extract_universe <- function(x, ..., format = "named_vector", fill = NULL) {
   call <- rlang::caller_env()
-  fn_name <- "extract_universe"
-  .check_extractor_fill(fill, fn_name, call)
-  .check_extractor_format(
-    format,
-    fn_name,
-    c("named_vector", "list", "data_frame"),
-    call
+  error_call <- rlang::current_env()
+  .extract_scalar_meta(
+    x,
+    ...,
+    slot = "universe",
+    col_name = "universe",
+    fn_name = "extract_universe",
+    format = format,
+    fill = fill,
+    call = call,
+    error_call = error_call
   )
-  .check_is_survey_or_df(x, call = call)
-  var_names <- if (...length() == 0L) {
-    .get_data_cols(x)
-  } else {
-    names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  }
-  result_list <- stats::setNames(
-    lapply(var_names, function(v) {
-      if (S7::S7_inherits(x, survey_base)) {
-        x@metadata@universe[[v]]
-      } else {
-        attr(x[[v]], "universe", exact = TRUE)
-      }
-    }),
-    var_names
-  )
-  .format_scalar_result(result_list, format, "universe", fill)
 }
 
 
@@ -849,64 +870,20 @@ extract_missing_codes <- function(x, ..., format = "list", fill = NULL) {
   .check_extractor_fill(fill, fn_name, call)
   .check_extractor_format(format, fn_name, c("list", "data_frame"), call)
   .check_is_survey_or_df(x, call = call)
-  var_names <- if (...length() == 0L) {
-    .get_data_cols(x)
-  } else {
-    names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  }
-  result_list <- stats::setNames(
-    lapply(var_names, function(v) {
-      if (S7::S7_inherits(x, survey_base)) {
-        x@metadata@missing_codes[[v]]
-      } else {
-        attr(x[[v]], "missing_codes", exact = TRUE)
-      }
-    }),
-    var_names
-  )
+  var_names <- .select_var_names(x, ...)
+  result_list <- .read_var_meta(x, var_names, "missing_codes")
   if (is.null(fill)) {
     result_list <- result_list[!vapply(result_list, is.null, logical(1L))]
   }
-  if (format == "list") {
-    return(result_list)
-  }
   # data_frame: long format with variable / description / code columns
   # (different column names from extract_val_labels data_frame)
-  result_list_nonnull <- result_list[
-    !vapply(result_list, is.null, logical(1L))
-  ]
-  empty_out <- tibble::tibble(
-    variable = character(0L),
-    description = character(0L),
-    code = character(0L)
+  .format_list_result(
+    result_list,
+    format,
+    fn_name,
+    cols = c("description", "code"),
+    call = call
   )
-  if (length(result_list_nonnull) == 0L) {
-    return(empty_out)
-  }
-  rows <- lapply(names(result_list_nonnull), function(var_name) {
-    vec <- result_list_nonnull[[var_name]]
-    if (is.null(vec) || length(vec) == 0L) {
-      return(NULL)
-    }
-    desc <- if (!is.null(names(vec))) {
-      names(vec)
-    } else {
-      rep(NA_character_, length(vec))
-    }
-    tibble::tibble(
-      variable = var_name,
-      description = desc,
-      code = as.character(vec)
-    )
-  })
-  rows <- rows[!vapply(rows, is.null, logical(1L))]
-  if (length(rows) == 0L) {
-    return(empty_out)
-  }
-  dplyr::bind_rows(rows)
 }
 
 
@@ -960,24 +937,8 @@ extract_var_extra <- function(x, ..., format = "list", fill = NULL) {
   .check_extractor_fill(fill, fn_name, call)
   .check_extractor_format(format, fn_name, c("list", "data_frame"), call)
   .check_is_survey_or_df(x, call = call)
-  var_names <- if (...length() == 0L) {
-    .get_data_cols(x)
-  } else {
-    names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  }
-  result_list <- stats::setNames(
-    lapply(var_names, function(v) {
-      if (S7::S7_inherits(x, survey_base)) {
-        x@metadata@var_extra[[v]]
-      } else {
-        attr(x[[v]], "var_extra", exact = TRUE)
-      }
-    }),
-    var_names
-  )
+  var_names <- .select_var_names(x, ...)
+  result_list <- .read_var_meta(x, var_names, "var_extra")
 
   if (format == "list") {
     if (is.null(fill)) {
@@ -1077,38 +1038,21 @@ extract_metadata <- function(x, ..., fill = NULL) {
     )
   }
   .check_is_survey_or_df(x, call = call)
-  var_names <- if (...length() == 0L) {
-    .get_data_cols(x)
-  } else {
-    names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  }
+  var_names <- .select_var_names(x, ...)
+  # A data frame has no transformation record, so its entry is always list().
+  is_survey <- S7::S7_inherits(x, survey_base)
   result <- stats::setNames(
     lapply(var_names, function(v) {
-      if (S7::S7_inherits(x, survey_base)) {
-        t <- x@metadata@transformations[[v]]
-        list(
-          variable_label = x@metadata@variable_labels[[v]],
-          value_labels = x@metadata@value_labels[[v]],
-          question_preface = x@metadata@question_prefaces[[v]],
-          note = x@metadata@notes[[v]],
-          universe = x@metadata@universe[[v]],
-          missing_codes = x@metadata@missing_codes[[v]],
-          transformations = if (is.null(t)) list() else t
-        )
-      } else {
-        list(
-          variable_label = attr(x[[v]], "label", exact = TRUE),
-          value_labels = attr(x[[v]], "labels", exact = TRUE),
-          question_preface = attr(x[[v]], "question_preface", exact = TRUE),
-          note = attr(x[[v]], "note", exact = TRUE),
-          universe = attr(x[[v]], "universe", exact = TRUE),
-          missing_codes = attr(x[[v]], "missing_codes", exact = TRUE),
-          transformations = list()
-        )
-      }
+      t <- if (is_survey) x@metadata@transformations[[v]] else NULL
+      list(
+        variable_label = .get_var_meta(x, "variable_labels", v),
+        value_labels = .get_var_meta(x, "value_labels", v),
+        question_preface = .get_var_meta(x, "question_prefaces", v),
+        note = .get_var_meta(x, "notes", v),
+        universe = .get_var_meta(x, "universe", v),
+        missing_codes = .get_var_meta(x, "missing_codes", v),
+        transformations = if (is.null(t)) list() else t
+      )
     }),
     var_names
   )
@@ -1250,7 +1194,7 @@ extract_metadata <- function(x, ..., fill = NULL) {
   if (rlang::is_symbol(expr)) {
     return(rlang::as_string(expr))
   }
-  if (is.character(expr) && length(expr) == 1L && !is.na(expr)) {
+  if (.is_one_string(expr)) {
     return(expr)
   }
   cli::cli_abort(
@@ -2318,6 +2262,104 @@ extract_field_dates <- function(x) {
   invisible(NULL)
 }
 
+# .warn_setter_var_not_found(var_name, call)
+# The unified setters' warning for a named variable that is not a column of x.
+.warn_setter_var_not_found <- function(var_name, call) {
+  cli::cli_warn(
+    c(
+      "!" = paste0(
+        "Variable {.field {var_name}} not found in ",
+        "{.arg x} and was skipped."
+      )
+    ),
+    class = "surveycore_warning_var_not_found",
+    call = call
+  )
+}
+
+# .wrap_single_vector(variable, content)
+# Convention 3 bare-vector exception for set_val_labels() and
+# set_missing_codes(): wraps an atomic vector in a list when `variable` has
+# length 1 and `content` is not already a list.
+.wrap_single_vector <- function(variable, content) {
+  if (
+    !is.null(variable) &&
+      length(variable) == 1L &&
+      !is.null(content) &&
+      !is.list(content) &&
+      is.atomic(content)
+  ) {
+    return(list(content))
+  }
+  content
+}
+
+# .apply_setter_pairs(x, pairs, slot, check_content, call)
+# The write loop of six unified setters. For each name in `pairs`: warn and
+# skip a name that is not a column of x, run check_content(x, var_name,
+# content), then store the content in `slot`. Returns x.
+#
+# The loop runs by name, so `pairs[[var_name]]` gives the FIRST value of a
+# name repeated in one call. set_var_extra() keeps the LAST value and has its
+# own loop; do not route it through here.
+.apply_setter_pairs <- function(x, pairs, slot, check_content, call) {
+  all_cols <- .get_data_cols(x)
+  for (var_name in names(pairs)) {
+    content <- pairs[[var_name]]
+    if (!var_name %in% all_cols) {
+      .warn_setter_var_not_found(var_name, call)
+      next
+    }
+    check_content(x, var_name, content)
+    x <- .set_var_meta(x, slot, var_name, content)
+  }
+  x
+}
+
+# .set_scalar_meta(x, dots, variable, content, content_arg_name, fn_name,
+#                  slot, call)
+# Parse and write for the four scalar setters: set_var_label(),
+# set_question_preface(), set_var_note() and set_universe().
+.set_scalar_meta <- function(
+  x,
+  dots,
+  variable,
+  content,
+  content_arg_name,
+  fn_name,
+  slot,
+  call
+) {
+  pairs <- .parse_setter_input(
+    dots = dots,
+    variable = variable,
+    content = content,
+    content_arg_name = content_arg_name,
+    content_type = "scalar",
+    fn_name = fn_name,
+    call = call
+  )
+  .apply_setter_pairs(
+    x,
+    pairs,
+    slot,
+    function(x, var_name, content) {
+      .validate_scalar_content(content, var_name, call)
+    },
+    call
+  )
+}
+
+# .is_old_positional_call(dot_quos)
+# TRUE for the old positional setter form set_var_label(x, var, content):
+# exactly two unnamed `...` elements, the first a bare symbol.
+.is_old_positional_call <- function(dot_quos) {
+  nms <- names(dot_quos)
+  length(dot_quos) == 2L &&
+    (is.null(nms) || (!nzchar(nms[[1L]]) && !nzchar(nms[[2L]]))) &&
+    rlang::quo_is_symbol(dot_quos[[1L]])
+}
+
 
 #' Set Variable Label(s)
 #'
@@ -2375,14 +2417,7 @@ set_var_label <- function(x, ..., variable = NULL, label = NULL) {
 
   # Detect old positional form: set_var_label(x, bare_symbol, "string")
   dot_quos <- rlang::enquos(...)
-  nms <- names(dot_quos)
-  if (
-    length(dot_quos) == 2L &&
-      (is.null(nms) ||
-        (!nzchar(if (!is.null(nms[[1L]])) nms[[1L]] else "") &&
-          !nzchar(if (!is.null(nms[[2L]])) nms[[2L]] else ""))) &&
-      rlang::quo_is_symbol(dot_quos[[1L]])
-  ) {
+  if (.is_old_positional_call(dot_quos)) {
     val2 <- tryCatch(rlang::eval_tidy(dot_quos[[2L]]), error = function(e) NULL)
     if (is.character(val2) && length(val2) == 1L) {
       var_nm2 <- rlang::as_name(dot_quos[[1L]])
@@ -2405,39 +2440,16 @@ set_var_label <- function(x, ..., variable = NULL, label = NULL) {
   }
 
   dots <- rlang::list2(...)
-  pairs <- .parse_setter_input(
-    dots = dots,
+  x <- .set_scalar_meta(
+    x,
+    dots,
     variable = variable,
     content = label,
     content_arg_name = "label",
-    content_type = "scalar",
     fn_name = "set_var_label",
+    slot = "variable_labels",
     call = call
   )
-
-  all_cols <- .get_data_cols(x)
-  for (var_name in names(pairs)) {
-    content <- pairs[[var_name]]
-    if (!var_name %in% all_cols) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Variable {.field {var_name}} not found in ",
-            "{.arg x} and was skipped."
-          )
-        ),
-        class = "surveycore_warning_var_not_found",
-        call = call
-      )
-      next
-    }
-    .validate_scalar_content(content, var_name, call)
-    if (S7::S7_inherits(x, survey_base)) {
-      x@metadata@variable_labels[[var_name]] <- content
-    } else {
-      attr(x[[var_name]], "label") <- content
-    }
-  }
   invisible(x)
 }
 
@@ -2486,17 +2498,7 @@ set_val_labels <- function(x, ..., variable = NULL, labels = NULL) {
   call <- rlang::caller_env()
   .check_is_survey_or_df(x, call = call)
 
-  # Convention 3 bare-vector exception: wrap scalar atomic vector in a list
-  # when length(variable) == 1 and labels is not already a list.
-  if (
-    !is.null(variable) &&
-      length(variable) == 1L &&
-      !is.null(labels) &&
-      !is.list(labels) &&
-      is.atomic(labels)
-  ) {
-    labels <- list(labels)
-  }
+  labels <- .wrap_single_vector(variable, labels)
 
   dots <- rlang::list2(...)
   pairs <- .parse_setter_input(
@@ -2509,46 +2511,28 @@ set_val_labels <- function(x, ..., variable = NULL, labels = NULL) {
     call = call
   )
 
-  all_cols <- .get_data_cols(x)
-  for (var_name in names(pairs)) {
-    content <- pairs[[var_name]]
-    if (!var_name %in% all_cols) {
-      cli::cli_warn(
+  check_labels <- function(x, var_name, content) {
+    if (is.null(content)) {
+      return(invisible(NULL))
+    }
+    if (is.null(names(content)) || any(!nzchar(names(content)))) {
+      cli::cli_abort(
         c(
-          "!" = paste0(
-            "Variable {.field {var_name}} not found in ",
-            "{.arg x} and was skipped."
-          )
+          "x" = "{.arg labels} must be a fully named vector.",
+          "i" = "All elements must have names."
         ),
-        class = "surveycore_warning_var_not_found",
+        class = "surveycore_error_labels_unnamed",
         call = call
       )
-      next
     }
-    if (!is.null(content)) {
-      if (is.null(names(content)) || any(!nzchar(names(content)))) {
-        cli::cli_abort(
-          c(
-            "x" = "{.arg labels} must be a fully named vector.",
-            "i" = "All elements must have names."
-          ),
-          class = "surveycore_error_labels_unnamed",
-          call = call
-        )
-      }
-      var_data <- if (S7::S7_inherits(x, survey_base)) {
-        x@data[[var_name]]
-      } else {
-        x[[var_name]]
-      }
-      .validate_val_labels(var_data, content, var_name = var_name)
-    }
-    if (S7::S7_inherits(x, survey_base)) {
-      x@metadata@value_labels[[var_name]] <- content
+    var_data <- if (S7::S7_inherits(x, survey_base)) {
+      x@data[[var_name]]
     } else {
-      attr(x[[var_name]], "labels") <- content
+      x[[var_name]]
     }
+    .validate_val_labels(var_data, content, var_name = var_name)
   }
+  x <- .apply_setter_pairs(x, pairs, "value_labels", check_labels, call)
   invisible(x)
 }
 
@@ -2587,39 +2571,16 @@ set_question_preface <- function(x, ..., variable = NULL, preface = NULL) {
   .check_is_survey_or_df(x, call = call)
 
   dots <- rlang::list2(...)
-  pairs <- .parse_setter_input(
-    dots = dots,
+  x <- .set_scalar_meta(
+    x,
+    dots,
     variable = variable,
     content = preface,
     content_arg_name = "preface",
-    content_type = "scalar",
     fn_name = "set_question_preface",
+    slot = "question_prefaces",
     call = call
   )
-
-  all_cols <- .get_data_cols(x)
-  for (var_name in names(pairs)) {
-    content <- pairs[[var_name]]
-    if (!var_name %in% all_cols) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Variable {.field {var_name}} not found in ",
-            "{.arg x} and was skipped."
-          )
-        ),
-        class = "surveycore_warning_var_not_found",
-        call = call
-      )
-      next
-    }
-    .validate_scalar_content(content, var_name, call)
-    if (S7::S7_inherits(x, survey_base)) {
-      x@metadata@question_prefaces[[var_name]] <- content
-    } else {
-      attr(x[[var_name]], "question_preface") <- content
-    }
-  }
   invisible(x)
 }
 
@@ -2659,39 +2620,16 @@ set_var_note <- function(x, ..., variable = NULL, note = NULL) {
   .check_is_survey_or_df(x, call = call)
 
   dots <- rlang::list2(...)
-  pairs <- .parse_setter_input(
-    dots = dots,
+  x <- .set_scalar_meta(
+    x,
+    dots,
     variable = variable,
     content = note,
     content_arg_name = "note",
-    content_type = "scalar",
     fn_name = "set_var_note",
+    slot = "notes",
     call = call
   )
-
-  all_cols <- .get_data_cols(x)
-  for (var_name in names(pairs)) {
-    content <- pairs[[var_name]]
-    if (!var_name %in% all_cols) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Variable {.field {var_name}} not found in ",
-            "{.arg x} and was skipped."
-          )
-        ),
-        class = "surveycore_warning_var_not_found",
-        call = call
-      )
-      next
-    }
-    .validate_scalar_content(content, var_name, call)
-    if (S7::S7_inherits(x, survey_base)) {
-      x@metadata@notes[[var_name]] <- content
-    } else {
-      attr(x[[var_name]], "note") <- content
-    }
-  }
   invisible(x)
 }
 
@@ -2731,39 +2669,16 @@ set_universe <- function(x, ..., variable = NULL, universe = NULL) {
   .check_is_survey_or_df(x, call = call)
 
   dots <- rlang::list2(...)
-  pairs <- .parse_setter_input(
-    dots = dots,
+  x <- .set_scalar_meta(
+    x,
+    dots,
     variable = variable,
     content = universe,
     content_arg_name = "universe",
-    content_type = "scalar",
     fn_name = "set_universe",
+    slot = "universe",
     call = call
   )
-
-  all_cols <- .get_data_cols(x)
-  for (var_name in names(pairs)) {
-    content <- pairs[[var_name]]
-    if (!var_name %in% all_cols) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Variable {.field {var_name}} not found in ",
-            "{.arg x} and was skipped."
-          )
-        ),
-        class = "surveycore_warning_var_not_found",
-        call = call
-      )
-      next
-    }
-    .validate_scalar_content(content, var_name, call)
-    if (S7::S7_inherits(x, survey_base)) {
-      x@metadata@universe[[var_name]] <- content
-    } else {
-      attr(x[[var_name]], "universe") <- content
-    }
-  }
   invisible(x)
 }
 
@@ -2804,17 +2719,7 @@ set_missing_codes <- function(x, ..., variable = NULL, codes = NULL) {
   call <- rlang::caller_env()
   .check_is_survey_or_df(x, call = call)
 
-  # Convention 3 bare-vector exception: wrap atomic vector in a list
-  # when length(variable) == 1 and codes is not already a list.
-  if (
-    !is.null(variable) &&
-      length(variable) == 1L &&
-      !is.null(codes) &&
-      !is.list(codes) &&
-      is.atomic(codes)
-  ) {
-    codes <- list(codes)
-  }
+  codes <- .wrap_single_vector(variable, codes)
 
   dots <- rlang::list2(...)
   pairs <- .parse_setter_input(
@@ -2827,22 +2732,7 @@ set_missing_codes <- function(x, ..., variable = NULL, codes = NULL) {
     call = call
   )
 
-  all_cols <- .get_data_cols(x)
-  for (var_name in names(pairs)) {
-    content <- pairs[[var_name]]
-    if (!var_name %in% all_cols) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Variable {.field {var_name}} not found in ",
-            "{.arg x} and was skipped."
-          )
-        ),
-        class = "surveycore_warning_var_not_found",
-        call = call
-      )
-      next
-    }
+  check_codes <- function(x, var_name, content) {
     if (!is.null(content) && is.list(content)) {
       cli::cli_abort(
         c(
@@ -2862,12 +2752,8 @@ set_missing_codes <- function(x, ..., variable = NULL, codes = NULL) {
         call = call
       )
     }
-    if (S7::S7_inherits(x, survey_base)) {
-      x@metadata@missing_codes[[var_name]] <- content
-    } else {
-      attr(x[[var_name]], "missing_codes") <- content
-    }
   }
+  x <- .apply_setter_pairs(x, pairs, "missing_codes", check_codes, call)
   invisible(x)
 }
 
@@ -2930,6 +2816,20 @@ set_missing_codes <- function(x, ..., variable = NULL, codes = NULL) {
   invisible(NULL)
 }
 
+# .is_unwrapped_extra(dots_len, variable, extra)
+# TRUE when a Convention 3 call names one variable and passes `extra` as a
+# named list of length 1: the payload almost certainly lacks its outer list.
+# A correctly wrapped payload is an UNNAMED length-1 outer list.
+.is_unwrapped_extra <- function(dots_len, variable, extra) {
+  dots_len == 0L &&
+    !is.null(variable) &&
+    length(variable) == 1L &&
+    is.list(extra) &&
+    length(extra) == 1L &&
+    !is.null(names(extra)) &&
+    nzchar(names(extra)[[1L]])
+}
+
 
 #' Set Variable Extension Slot Payload(s)
 #'
@@ -2979,16 +2879,7 @@ set_var_extra <- function(x, ..., variable = NULL, extra = NULL) {
   # wrap. Checked before .parse_setter_input() so it fires ahead of the
   # generic mismatched-lengths check. A correctly wrapped payload is an
   # UNNAMED length-1 outer list, so it never matches this guard.
-  dots_len <- ...length()
-  if (
-    dots_len == 0L &&
-      !is.null(variable) &&
-      length(variable) == 1L &&
-      is.list(extra) &&
-      length(extra) == 1L &&
-      !is.null(names(extra)) &&
-      nzchar(names(extra)[[1L]])
-  ) {
+  if (.is_unwrapped_extra(...length(), variable, extra)) {
     cli::cli_abort(
       c(
         "x" = paste0(
@@ -3028,26 +2919,128 @@ set_var_extra <- function(x, ..., variable = NULL, extra = NULL) {
     var_name <- pair_names[[i]]
     content <- pairs[[i]]
     if (!var_name %in% all_cols) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Variable {.field {var_name}} not found in ",
-            "{.arg x} and was skipped."
-          )
-        ),
-        class = "surveycore_warning_var_not_found",
-        call = call
-      )
+      .warn_setter_var_not_found(var_name, call)
       next
     }
     .validate_var_extra_content(content, var_name, call)
-    if (S7::S7_inherits(x, survey_base)) {
-      x@metadata@var_extra[[var_name]] <- content
-    } else {
-      attr(x[[var_name]], "var_extra") <- content
-    }
+    x <- .set_var_meta(x, "var_extra", var_name, content)
   }
   invisible(x)
+}
+
+
+# ── Flag-style variable resolution ────────────────────────────────────────────
+
+# set_sata(), set_reverse_coded(), extract_higher_is(),
+# extract_reverse_coded() and classify_question_type() take variables either
+# as tidyselect `...` or as a character vector in `variable`, never both. The
+# helpers below hold that resolution. Each function passes its own condition
+# classes, so every class stays a string literal at its call site.
+
+# .abort_flag_ambiguous(class, call)
+# Both `...` and `variable` were given. set_higher_is() calls this too.
+.abort_flag_ambiguous <- function(class, call) {
+  cli::cli_abort(
+    c(
+      "x" = paste0(
+        "Provide variable names via {.arg ...} or via ",
+        "{.arg variable}, not both."
+      )
+    ),
+    class = class,
+    call = call
+  )
+}
+
+# .abort_flag_no_vars(fn_name, class, call)
+# Neither `...` nor a non-empty `variable` was given to a function that needs
+# at least one variable. set_higher_is() calls this too.
+.abort_flag_no_vars <- function(fn_name, class, call) {
+  cli::cli_abort(
+    c("x" = "{.fn {fn_name}} requires at least one variable name."),
+    class = class,
+    call = call
+  )
+}
+
+# .resolve_flag_vars(x, ..., variable, fn_name, ambiguous_class,
+#                    no_vars_class, call, error_call)
+# Returns the variable names to act on.
+#   - `...` given: the tidyselect selection; `error_call` names the exported
+#     function in a tidyselect error.
+#   - `variable` given: its names that are columns of x, with one warning that
+#     lists the names that are not.
+#   - neither given: an error of class `no_vars_class`, or every column of x
+#     when `no_vars_class` is NULL (the two extractors).
+# A `variable` of length 0 is the same as no `variable` when `no_vars_class`
+# is given.
+.resolve_flag_vars <- function(
+  x,
+  ...,
+  variable,
+  fn_name,
+  ambiguous_class,
+  no_vars_class = NULL,
+  call,
+  error_call = rlang::caller_env()
+) {
+  dots_used <- ...length() > 0L
+  var_used <- !is.null(variable)
+
+  if (dots_used && var_used) {
+    .abort_flag_ambiguous(ambiguous_class, call)
+  }
+  needs_vars <- !is.null(no_vars_class)
+  if (needs_vars && !dots_used && (!var_used || length(variable) == 0L)) {
+    .abort_flag_no_vars(fn_name, no_vars_class, call)
+  }
+
+  all_cols <- .get_data_cols(x)
+  if (dots_used) {
+    return(.select_var_names(x, ..., error_call = error_call))
+  }
+  if (!var_used) {
+    return(all_cols)
+  }
+  missing <- setdiff(variable, all_cols)
+  if (length(missing) > 0L) {
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "{length(missing)} variable{?s} not found in {.arg x}",
+          " and {?was/were} skipped: {.field {missing}}."
+        )
+      ),
+      class = "surveycore_warning_var_not_found",
+      call = call
+    )
+  }
+  intersect(variable, all_cols)
+}
+
+# .check_flag_value(value, arg_name, class, call)
+# The flag argument of set_sata() and set_reverse_coded() must be TRUE or
+# FALSE.
+.check_flag_value <- function(value, arg_name, class, call) {
+  if (!is.logical(value) || length(value) != 1L || is.na(value)) {
+    cli::cli_abort(
+      c("x" = "{.arg {arg_name}} must be {.code TRUE} or {.code FALSE}."),
+      class = class,
+      call = call
+    )
+  }
+  invisible(NULL)
+}
+
+# .set_logical_flag(x, var_names, slot, value)
+# Stores TRUE in `slot` for each variable when value is TRUE; removes the
+# entry when value is FALSE. Returns x.
+.set_logical_flag <- function(x, var_names, slot, value) {
+  stored <- if (isTRUE(value)) TRUE else NULL
+  for (v in var_names) {
+    x <- .set_var_meta(x, slot, v, stored)
+  }
+  x
 }
 
 
@@ -3104,74 +3097,18 @@ set_sata <- function(x, ..., variable = NULL, sata = TRUE) {
   call <- rlang::caller_env()
   .check_is_survey_or_df(x, call = call)
 
-  if (!is.logical(sata) || length(sata) != 1L || is.na(sata)) {
-    cli::cli_abort(
-      c("x" = "{.arg sata} must be {.code TRUE} or {.code FALSE}."),
-      class = "surveycore_error_sata_not_logical",
-      call = call
-    )
-  }
+  .check_flag_value(sata, "sata", "surveycore_error_sata_not_logical", call)
 
-  dots_used <- ...length() > 0L
-  var_used <- !is.null(variable)
-
-  if (dots_used && var_used) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "Provide variable names via {.arg ...} or via ",
-          "{.arg variable}, not both."
-        )
-      ),
-      class = "surveycore_error_sata_ambiguous_input",
-      call = call
-    )
-  }
-
-  if (!dots_used && (!var_used || length(variable) == 0L)) {
-    cli::cli_abort(
-      c("x" = "{.fn set_sata} requires at least one variable name."),
-      class = "surveycore_error_sata_no_vars",
-      call = call
-    )
-  }
-
-  all_cols <- .get_data_cols(x)
-
-  if (dots_used) {
-    var_names <- names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  } else {
-    missing <- setdiff(variable, all_cols)
-    if (length(missing) > 0L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{length(missing)} variable{?s} not found in {.arg x}",
-            " and {?was/were} skipped: {.field {missing}}."
-          )
-        ),
-        class = "surveycore_warning_var_not_found",
-        call = call
-      )
-    }
-    var_names <- intersect(variable, all_cols)
-  }
-
-  for (v in var_names) {
-    if (S7::S7_inherits(x, survey_base)) {
-      if (isTRUE(sata)) {
-        x@metadata@sata[[v]] <- TRUE
-      } else {
-        x@metadata@sata[[v]] <- NULL
-      }
-    } else {
-      attr(x[[v]], "sata") <- if (isTRUE(sata)) TRUE else NULL
-    }
-  }
-
+  var_names <- .resolve_flag_vars(
+    x,
+    ...,
+    variable = variable,
+    fn_name = "set_sata",
+    ambiguous_class = "surveycore_error_sata_ambiguous_input",
+    no_vars_class = "surveycore_error_sata_no_vars",
+    call = call
+  )
+  x <- .set_logical_flag(x, var_names, "sata", sata)
   invisible(x)
 }
 
@@ -3236,26 +3173,12 @@ extract_sata <- function(x, ..., format = "named_vector", fill = FALSE) {
     call
   )
 
-  var_names <- if (...length() == 0L) {
-    .get_data_cols(x)
-  } else {
-    names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  }
+  var_names <- .select_var_names(x, ...)
 
   result <- stats::setNames(
     vapply(
       var_names,
-      function(v) {
-        raw <- if (S7::S7_inherits(x, survey_base)) {
-          x@metadata@sata[[v]]
-        } else {
-          attr(x[[v]], "sata", exact = TRUE)
-        }
-        isTRUE(raw)
-      },
+      function(v) isTRUE(.get_var_meta(x, "sata", v)),
       logical(1L)
     ),
     var_names
@@ -3318,23 +3241,14 @@ set_higher_is <- function(x, ..., variable = NULL, direction = NULL) {
   var_used <- !is.null(variable)
 
   if (dots_used && var_used) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "Provide variable names via {.arg ...} or via ",
-          "{.arg variable}, not both."
-        )
-      ),
-      class = "surveycore_error_higher_is_ambiguous_input",
-      call = call
-    )
+    .abort_flag_ambiguous("surveycore_error_higher_is_ambiguous_input", call)
   }
 
   if (!dots_used && !var_used) {
-    cli::cli_abort(
-      c("x" = "{.fn set_higher_is} requires at least one variable name."),
-      class = "surveycore_error_higher_is_no_vars",
-      call = call
+    .abort_flag_no_vars(
+      "set_higher_is",
+      "surveycore_error_higher_is_no_vars",
+      call
     )
   }
 
@@ -3397,11 +3311,7 @@ set_higher_is <- function(x, ..., variable = NULL, direction = NULL) {
         call = call
       )
     }
-    if (S7::S7_inherits(x, survey_base)) {
-      x@metadata@higher_is[[v]] <- val
-    } else {
-      attr(x[[v]], "higher_is") <- val
-    }
+    x <- .set_var_meta(x, "higher_is", v, val)
   }
 
   invisible(x)
@@ -3443,57 +3353,18 @@ extract_higher_is <- function(x, ..., variable = NULL) {
   call <- rlang::caller_env()
   .check_is_survey_or_df(x, call = call)
 
-  dots_used <- ...length() > 0L
-  var_used <- !is.null(variable)
-
-  if (dots_used && var_used) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "Provide variable names via {.arg ...} or via ",
-          "{.arg variable}, not both."
-        )
-      ),
-      class = "surveycore_error_higher_is_ambiguous_input",
-      call = call
-    )
-  }
-
-  all_cols <- .get_data_cols(x)
-
-  if (dots_used) {
-    var_names <- names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  } else if (var_used) {
-    missing <- setdiff(variable, all_cols)
-    if (length(missing) > 0L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{length(missing)} variable{?s} not found in {.arg x}",
-            " and {?was/were} skipped: {.field {missing}}."
-          )
-        ),
-        class = "surveycore_warning_var_not_found",
-        call = call
-      )
-    }
-    var_names <- intersect(variable, all_cols)
-  } else {
-    var_names <- all_cols
-  }
+  var_names <- .resolve_flag_vars(
+    x,
+    ...,
+    variable = variable,
+    fn_name = "extract_higher_is",
+    ambiguous_class = "surveycore_error_higher_is_ambiguous_input",
+    call = call
+  )
 
   out <- vapply(
     var_names,
-    function(v) {
-      if (S7::S7_inherits(x, survey_base)) {
-        x@metadata@higher_is[[v]] %||% NA_character_
-      } else {
-        attr(x[[v]], "higher_is", exact = TRUE) %||% NA_character_
-      }
-    },
+    function(v) .get_var_meta(x, "higher_is", v) %||% NA_character_,
     character(1L)
   )
 
@@ -3551,74 +3422,23 @@ set_reverse_coded <- function(x, ..., variable = NULL, reverse_coded = TRUE) {
   call <- rlang::caller_env()
   .check_is_survey_or_df(x, call = call)
 
-  if (
-    !is.logical(reverse_coded) ||
-      length(reverse_coded) != 1L ||
-      is.na(reverse_coded)
-  ) {
-    cli::cli_abort(
-      c("x" = "{.arg reverse_coded} must be {.code TRUE} or {.code FALSE}."),
-      class = "surveycore_error_reverse_coded_not_logical",
-      call = call
-    )
-  }
+  .check_flag_value(
+    reverse_coded,
+    "reverse_coded",
+    "surveycore_error_reverse_coded_not_logical",
+    call
+  )
 
-  dots_used <- ...length() > 0L
-  var_used <- !is.null(variable)
-
-  if (dots_used && var_used) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "Provide variable names via {.arg ...} or via ",
-          "{.arg variable}, not both."
-        )
-      ),
-      class = "surveycore_error_reverse_coded_ambiguous_input",
-      call = call
-    )
-  }
-
-  if (!dots_used && (!var_used || length(variable) == 0L)) {
-    cli::cli_abort(
-      c("x" = "{.fn set_reverse_coded} requires at least one variable name."),
-      class = "surveycore_error_reverse_coded_no_vars",
-      call = call
-    )
-  }
-
-  all_cols <- .get_data_cols(x)
-
-  if (dots_used) {
-    var_names <- names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  } else {
-    missing <- setdiff(variable, all_cols)
-    if (length(missing) > 0L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{length(missing)} variable{?s} not found in {.arg x}",
-            " and {?was/were} skipped: {.field {missing}}."
-          )
-        ),
-        class = "surveycore_warning_var_not_found",
-        call = call
-      )
-    }
-    var_names <- intersect(variable, all_cols)
-  }
-
-  for (v in var_names) {
-    if (S7::S7_inherits(x, survey_base)) {
-      x@metadata@reverse_coded[[v]] <- if (isTRUE(reverse_coded)) TRUE else NULL
-    } else {
-      attr(x[[v]], "reverse_coded") <- if (isTRUE(reverse_coded)) TRUE else NULL
-    }
-  }
-
+  var_names <- .resolve_flag_vars(
+    x,
+    ...,
+    variable = variable,
+    fn_name = "set_reverse_coded",
+    ambiguous_class = "surveycore_error_reverse_coded_ambiguous_input",
+    no_vars_class = "surveycore_error_reverse_coded_no_vars",
+    call = call
+  )
+  x <- .set_logical_flag(x, var_names, "reverse_coded", reverse_coded)
   invisible(x)
 }
 
@@ -3656,57 +3476,18 @@ extract_reverse_coded <- function(x, ..., variable = NULL) {
   call <- rlang::caller_env()
   .check_is_survey_or_df(x, call = call)
 
-  dots_used <- ...length() > 0L
-  var_used <- !is.null(variable)
-
-  if (dots_used && var_used) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "Provide variable names via {.arg ...} or via ",
-          "{.arg variable}, not both."
-        )
-      ),
-      class = "surveycore_error_reverse_coded_ambiguous_input",
-      call = call
-    )
-  }
-
-  all_cols <- .get_data_cols(x)
-
-  if (dots_used) {
-    var_names <- names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  } else if (var_used) {
-    missing <- setdiff(variable, all_cols)
-    if (length(missing) > 0L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{length(missing)} variable{?s} not found in {.arg x}",
-            " and {?was/were} skipped: {.field {missing}}."
-          )
-        ),
-        class = "surveycore_warning_var_not_found",
-        call = call
-      )
-    }
-    var_names <- intersect(variable, all_cols)
-  } else {
-    var_names <- all_cols
-  }
+  var_names <- .resolve_flag_vars(
+    x,
+    ...,
+    variable = variable,
+    fn_name = "extract_reverse_coded",
+    ambiguous_class = "surveycore_error_reverse_coded_ambiguous_input",
+    call = call
+  )
 
   out <- vapply(
     var_names,
-    function(v) {
-      if (S7::S7_inherits(x, survey_base)) {
-        isTRUE(x@metadata@reverse_coded[[v]])
-      } else {
-        isTRUE(attr(x[[v]], "reverse_coded", exact = TRUE))
-      }
-    },
+    function(v) isTRUE(.get_var_meta(x, "reverse_coded", v)),
     logical(1L)
   )
 
@@ -3775,57 +3556,15 @@ classify_question_type <- function(x, ..., variable = NULL) {
   call <- rlang::caller_env()
   .check_is_survey_or_df(x, call = call)
 
-  dots_used <- ...length() > 0L
-  var_used <- !is.null(variable)
-
-  if (dots_used && var_used) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "Provide variable names via {.arg ...} or via ",
-          "{.arg variable}, not both."
-        )
-      ),
-      class = "surveycore_error_detect_ambiguous_input",
-      call = call
-    )
-  }
-
-  if (!dots_used && (!var_used || length(variable) == 0L)) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.fn classify_question_type} requires at least one variable name."
-        )
-      ),
-      class = "surveycore_error_detect_no_vars",
-      call = call
-    )
-  }
-
-  all_cols <- .get_data_cols(x)
-
-  if (dots_used) {
-    var_names <- names(tidyselect::eval_select(
-      rlang::expr(c(...)),
-      data = .get_data_for_select(x)
-    ))
-  } else {
-    missing <- setdiff(variable, all_cols)
-    if (length(missing) > 0L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{length(missing)} variable{?s} not found in {.arg x}",
-            " and {?was/were} skipped: {.field {missing}}."
-          )
-        ),
-        class = "surveycore_warning_var_not_found",
-        call = call
-      )
-    }
-    var_names <- intersect(variable, all_cols)
-  }
+  var_names <- .resolve_flag_vars(
+    x,
+    ...,
+    variable = variable,
+    fn_name = "classify_question_type",
+    ambiguous_class = "surveycore_error_detect_ambiguous_input",
+    no_vars_class = "surveycore_error_detect_no_vars",
+    call = call
+  )
 
   empty_out <- tibble::tibble(
     variable = character(0L),
@@ -3838,15 +3577,10 @@ classify_question_type <- function(x, ..., variable = NULL) {
   }
 
   # Extract preface + sata for each requested variable
-  is_survey <- S7::S7_inherits(x, survey_base)
   prefaces <- vapply(
     var_names,
     function(v) {
-      raw <- if (is_survey) {
-        x@metadata@question_prefaces[[v]]
-      } else {
-        attr(x[[v]], "question_preface", exact = TRUE)
-      }
+      raw <- .get_var_meta(x, "question_prefaces", v)
       if (is.null(raw) || !is.character(raw) || length(raw) == 0L) {
         NA_character_
       } else {
@@ -3857,39 +3591,21 @@ classify_question_type <- function(x, ..., variable = NULL) {
   )
   sata_flags <- vapply(
     var_names,
-    function(v) {
-      raw <- if (is_survey) {
-        x@metadata@sata[[v]]
-      } else {
-        attr(x[[v]], "sata", exact = TRUE)
-      }
-      isTRUE(raw)
-    },
+    function(v) isTRUE(.get_var_meta(x, "sata", v)),
     logical(1L)
   )
 
   # Group numbering: sequential by first appearance of each non-NA preface.
   # Variables with NA preface each get their own unique group (one row each).
   # Variables that share a non-NA preface share a group number.
-  group_ids <- integer(length(var_names))
-  preface_to_group <- list()
-  next_group <- 1L
-  for (i in seq_along(var_names)) {
-    p <- prefaces[[i]]
-    if (is.na(p)) {
-      group_ids[[i]] <- next_group
-      next_group <- next_group + 1L
-    } else {
-      existing <- preface_to_group[[p]]
-      if (is.null(existing)) {
-        preface_to_group[[p]] <- next_group
-        group_ids[[i]] <- next_group
-        next_group <- next_group + 1L
-      } else {
-        group_ids[[i]] <- existing
-      }
-    }
-  }
+  # `key` is the position of each preface's first appearance; an NA preface
+  # gets a negative key of its own, so it never shares a group. An empty
+  # preface "" gets its own group too: the name-keyed lookup this replaced
+  # could never find "" again, and the grouping is kept as it was.
+  key <- match(prefaces, prefaces)
+  own_group <- is.na(prefaces) | !nzchar(prefaces)
+  key[own_group] <- -which(own_group)
+  group_ids <- match(key, unique(key))
 
   # Classify each group
   types <- character(length(var_names))
