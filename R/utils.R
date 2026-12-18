@@ -660,7 +660,7 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   if (is.null(arg) || identical(arg, choices)) {
     return(choices[[1L]])
   }
-  if (is.character(arg) && length(arg) == 1L && !is.na(arg)) {
+  if (.is_one_string(arg)) {
     i <- pmatch(arg, choices, nomatch = 0L)
     if (i > 0L) {
       return(choices[[i]])
@@ -1387,7 +1387,7 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 
   coerced <- if (is_date_key) {
     .coerce_field_date(value)
-  } else if (is.character(value) && length(value) == 1L && !is.na(value)) {
+  } else if (.is_one_string(value)) {
     value
   } else {
     NULL
@@ -1618,8 +1618,7 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
 # ── .build_cluster_matrices() ───────────────────────────────────────────────
 #
 # Build the clusters, strata, and FPC matrices needed by the multi-stage
-# Taylor variance engine (.svy_recvar / .svy_multistage). Generalizes the
-# single-stage logic from .taylor_build_inputs() to k >= 1 stages.
+# Taylor variance engine (.svy_recvar / .svy_multistage) for k >= 1 stages.
 #
 # Called from the Taylor and two-phase variance code, the analysis helpers,
 # glm.R and core-constructors.R, so it lives in utils.R (code-style.md).
@@ -1767,6 +1766,69 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
     strata_mat = strata_mat,
     fpcs = fpcs
   )
+}
+
+
+# ── Pair variance helpers ────────────────────────────────────────────────────
+#
+# Shared by .vcov_pair_taylor(), .vcov_pair_replicate() and
+# .vcov_pair_twophase(), which give get_corr(), get_covariance() and
+# get_variance() the moments (Var(X), Cov(X, Y), Var(Y)) of a pair and their
+# 3x3 meta-vcov.
+
+# The pair domain of `x` and `y`: the 0/1 mask (the domain and, with
+# na.rm = TRUE, the rows where both values are present), its row count and
+# its weight total.
+#' @noRd
+# nolint next: object_name_linter.
+.pair_domain <- function(x, y, w, domain, na.rm) {
+  mask <- if (na.rm) domain * as.numeric(!is.na(x) & !is.na(y)) else domain
+  list(mask = mask, n = as.integer(sum(mask)), w_d = sum(w * mask))
+}
+
+# Weighted moments of a pair over the pair domain: the means, the centred
+# values (0 where mask is 0) and Var(X), Cov(X, Y), Var(Y). `mask` is the
+# n-length 0/1 pair mask on a full route, or the scalar 1 when `w`, `x`
+# and `y` hold the pair rows only. Multiplying by 1 changes no value, so
+# both calls give the same moments.
+#' @noRd
+.pair_moments <- function(w, x, y, mask, w_d) {
+  xbar <- sum(w * mask * x) / w_d
+  ybar <- sum(w * mask * y) / w_d
+  cx <- mask * (x - xbar)
+  cy <- mask * (y - ybar)
+  list(
+    a = sum(w * cx^2) / w_d,
+    b = sum(w * cx * cy) / w_d,
+    c = sum(w * cy^2) / w_d,
+    cx = cx,
+    cy = cy
+  )
+}
+
+# Linearized influence of (Var(X), Cov(X, Y), Var(Y)):
+#   infl_j_i = w_i * mask_i * (score_i - estimand_j) / w_d
+#' @noRd
+.pair_influence <- function(w, mask, m, w_d) {
+  cbind(
+    a = w * mask * (m$cx^2 - m$a) / w_d,
+    b = w * mask * (m$cx * m$cy - m$b) / w_d,
+    c = w * mask * (m$cy^2 - m$c) / w_d
+  )
+}
+
+# The list a .vcov_pair_*() function returns. `sigma` defaults to the all-NA
+# 3x3 meta-vcov of a pair with too few rows or no usable replicate.
+#' @noRd
+.pair_result <- function(
+  a,
+  b,
+  c,
+  n,
+  n_weighted,
+  sigma = matrix(NA_real_, 3L, 3L)
+) {
+  list(a = a, b = b, c = c, sigma = sigma, n = n, n_weighted = n_weighted)
 }
 
 
@@ -2079,188 +2141,226 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
     return(invisible(TRUE))
   }
   in_ph2 <- data[[subset_var]] %in% TRUE
+  .validate_phase2_ids(phase2_vars$ids, data, in_ph2, call)
+  .validate_phase2_strata(
+    phase2_vars$strata,
+    data,
+    in_ph2,
+    strata2_na_phase1_ok,
+    call
+  )
+  .validate_phase2_fpc(phase2_vars, data, in_ph2, call)
+  invisible(TRUE)
+}
 
-  ids2_var <- phase2_vars$ids
-  if (!is.null(ids2_var) && ids2_var %in% names(data)) {
-    n_na <- sum(is.na(data[[ids2_var]][in_ph2]))
-    if (n_na > 0L) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.arg ids2} column {.field {ids2_var}} has {n_na} ",
-            "{.code NA} value{?s} in phase 2 rows."
-          ),
-          "i" = "Every phase 2 row needs a phase 2 cluster.",
-          "v" = paste0(
-            "Remove or replace the phase 2 rows where ",
-            "{.field {ids2_var}} is {.code NA}."
-          )
-        ),
-        class = "surveycore_error_ids_na",
-        call = call
-      )
-    }
+# The ids2 check of .validate_phase2_fpc_strata(): no NA in phase 2 rows.
+#' @noRd
+.validate_phase2_ids <- function(ids2_var, data, in_ph2, call) {
+  if (is.null(ids2_var) || !ids2_var %in% names(data)) {
+    return(invisible(TRUE))
   }
-
-  strata2_var <- phase2_vars$strata
-  if (!is.null(strata2_var) && strata2_var %in% names(data)) {
-    strata2 <- data[[strata2_var]]
-    na_rows <- is.na(strata2)
-    if (strata2_na_phase1_ok) {
-      na_rows <- na_rows & in_ph2
-    }
-    n_na <- sum(na_rows)
-    if (n_na > 0L) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.arg strata2} column {.field {strata2_var}} has {n_na} ",
-            "{.code NA} value{?s}."
-          ),
-          "i" = paste0(
-            "Every row needs a phase 2 stratum, phase 1-only rows ",
-            "included."
-          ),
-          "v" = paste0(
-            "Remove or replace the rows where ",
-            "{.field {strata2_var}} is {.code NA}."
-          )
+  n_na <- sum(is.na(data[[ids2_var]][in_ph2]))
+  if (n_na > 0L) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg ids2} column {.field {ids2_var}} has {n_na} ",
+          "{.code NA} value{?s} in phase 2 rows."
         ),
-        class = "surveycore_error_strata_na",
-        call = call
-      )
-    }
-
-    # survey::twophase(): "Some phase-2 strata have zero sampling fraction".
-    # An NA left on a phase 1-only row under strata2_na_phase1_ok is not a
-    # stratum.
-    empty <- setdiff(
-      as.character(unique(strata2[!is.na(strata2)])),
-      as.character(unique(strata2[in_ph2]))
-    )
-    if (length(empty) > 0L) {
-      n_empty <- length(empty)
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.arg strata2} column {.field {strata2_var}} has {n_empty} ",
-            "strat{?um/a} with no phase 2 row: {.val {utils::head(empty, 5L)}}."
-          ),
-          "i" = paste0(
-            "Each phase 2 stratum needs a phase 2 row to represent its ",
-            "phase 1 rows."
-          ),
-          "v" = "Merge each empty stratum into one that holds phase 2 rows."
-        ),
-        class = "surveycore_error_phase2_stratum_empty",
-        call = call
-      )
-    }
-  }
-
-  fpc2_var <- phase2_vars$fpc
-  if (!is.null(fpc2_var) && fpc2_var %in% names(data)) {
-    .validate_design_col_numeric(
-      fpc2_var,
-      "fpc2",
-      "surveycore_error_fpc_not_numeric",
-      data,
+        "i" = "Every phase 2 row needs a phase 2 cluster.",
+        "v" = paste0(
+          "Remove or replace the phase 2 rows where ",
+          "{.field {ids2_var}} is {.code NA}."
+        )
+      ),
+      class = "surveycore_error_ids_na",
       call = call
     )
-    fpc2 <- data[[fpc2_var]][in_ph2]
-    n_na <- sum(is.na(fpc2))
-    if (n_na > 0L) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.arg fpc2} column {.field {fpc2_var}} has {n_na} ",
-            "{.code NA} value{?s} in phase 2 rows."
-          ),
-          "i" = "Every phase 2 row needs a population size or a fraction.",
-          "v" = paste0(
-            "Remove or replace the phase 2 rows where ",
-            "{.field {fpc2_var}} is {.code NA}."
-          )
+  }
+  invisible(TRUE)
+}
+
+# The strata2 checks of .validate_phase2_fpc_strata(): no NA (on phase 2
+# rows only under strata2_na_phase1_ok) and no stratum without a phase 2
+# row.
+#' @noRd
+.validate_phase2_strata <- function(
+  strata2_var,
+  data,
+  in_ph2,
+  strata2_na_phase1_ok,
+  call
+) {
+  if (is.null(strata2_var) || !strata2_var %in% names(data)) {
+    return(invisible(TRUE))
+  }
+  strata2 <- data[[strata2_var]]
+  na_rows <- is.na(strata2)
+  if (strata2_na_phase1_ok) {
+    na_rows <- na_rows & in_ph2
+  }
+  n_na <- sum(na_rows)
+  if (n_na > 0L) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg strata2} column {.field {strata2_var}} has {n_na} ",
+          "{.code NA} value{?s}."
         ),
-        class = "surveycore_error_fpc_na",
-        call = call
-      )
+        "i" = paste0(
+          "Every row needs a phase 2 stratum, phase 1-only rows ",
+          "included."
+        ),
+        "v" = paste0(
+          "Remove or replace the rows where ",
+          "{.field {strata2_var}} is {.code NA}."
+        )
+      ),
+      class = "surveycore_error_strata_na",
+      call = call
+    )
+  }
+
+  # survey::twophase(): "Some phase-2 strata have zero sampling fraction".
+  # An NA left on a phase 1-only row under strata2_na_phase1_ok is not a
+  # stratum.
+  empty <- setdiff(
+    as.character(unique(strata2[!is.na(strata2)])),
+    as.character(unique(strata2[in_ph2]))
+  )
+  if (length(empty) > 0L) {
+    n_empty <- length(empty)
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg strata2} column {.field {strata2_var}} has {n_empty} ",
+          "strat{?um/a} with no phase 2 row: {.val {utils::head(empty, 5L)}}."
+        ),
+        "i" = paste0(
+          "Each phase 2 stratum needs a phase 2 row to represent its ",
+          "phase 1 rows."
+        ),
+        "v" = "Merge each empty stratum into one that holds phase 2 rows."
+      ),
+      class = "surveycore_error_phase2_stratum_empty",
+      call = call
+    )
+  }
+  invisible(TRUE)
+}
+
+# The fpc2 checks of .validate_phase2_fpc_strata() on phase 2 rows:
+# numeric, no NA, positive, not a mix of fractions and population sizes,
+# and no population below its stratum's phase 2 unit count. The unit count
+# reads ids2 and strata2 from `phase2_vars`.
+#' @noRd
+.validate_phase2_fpc <- function(phase2_vars, data, in_ph2, call) {
+  fpc2_var <- phase2_vars$fpc
+  if (is.null(fpc2_var) || !fpc2_var %in% names(data)) {
+    return(invisible(TRUE))
+  }
+  ids2_var <- phase2_vars$ids
+  strata2_var <- phase2_vars$strata
+  .validate_design_col_numeric(
+    fpc2_var,
+    "fpc2",
+    "surveycore_error_fpc_not_numeric",
+    data,
+    call = call
+  )
+  fpc2 <- data[[fpc2_var]][in_ph2]
+  n_na <- sum(is.na(fpc2))
+  if (n_na > 0L) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg fpc2} column {.field {fpc2_var}} has {n_na} ",
+          "{.code NA} value{?s} in phase 2 rows."
+        ),
+        "i" = "Every phase 2 row needs a population size or a fraction.",
+        "v" = paste0(
+          "Remove or replace the phase 2 rows where ",
+          "{.field {fpc2_var}} is {.code NA}."
+        )
+      ),
+      class = "surveycore_error_fpc_na",
+      call = call
+    )
+  }
+  n_bad <- sum(fpc2 <= 0)
+  if (n_bad > 0L) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg fpc2} column {.field {fpc2_var}} has {n_bad} ",
+          "non-positive value{?s} in phase 2 rows."
+        ),
+        "i" = paste0(
+          "{.arg fpc2} must be population sizes (> 1) or sampling ",
+          "fractions (0 < f \u2264 1)."
+        ),
+        "v" = paste0(
+          "Remove or replace the phase 2 rows where {.field {fpc2_var}} ",
+          "is 0 or negative."
+        )
+      ),
+      class = "surveycore_error_fpc_nonpositive",
+      call = call
+    )
+  }
+  if (any(fpc2 > 1) && any(fpc2 < 1)) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg fpc2} column {.field {fpc2_var}} mixes values above 1 ",
+          "(population sizes) and below 1 (sampling fractions) in phase 2 ",
+          "rows."
+        ),
+        "i" = "A column holds population sizes or fractions, not both.",
+        "v" = paste0(
+          "Use population sizes in every phase 2 row, or sampling ",
+          "fractions in every phase 2 row."
+        )
+      ),
+      class = "surveycore_error_fpc_ambiguous",
+      call = call
+    )
+  }
+
+  # Population sizes: each must be at least the stratum's phase 2 unit
+  # count, the ids2 clusters or the rows. survey::as.fpc(): "FPC implies
+  # >100% sampling in some strata".
+  if (any(fpc2 > 1)) {
+    stratum <- if (is.null(strata2_var)) {
+      rep("1", sum(in_ph2))
+    } else {
+      as.character(data[[strata2_var]][in_ph2])
     }
-    n_bad <- sum(fpc2 <= 0)
+    unit <- if (is.null(ids2_var)) {
+      seq_len(sum(in_ph2))
+    } else {
+      as.character(data[[ids2_var]][in_ph2])
+    }
+    n_units <- tapply(unit, stratum, function(u) length(unique(u)))
+    n_bad <- sum(fpc2 < n_units[stratum])
     if (n_bad > 0L) {
       cli::cli_abort(
         c(
           "x" = paste0(
-            "{.arg fpc2} column {.field {fpc2_var}} has {n_bad} ",
-            "non-positive value{?s} in phase 2 rows."
+            "{.arg fpc2} column {.field {fpc2_var}} is below the phase 2 ",
+            "unit count of its stratum in {n_bad} phase 2 row{?s}."
           ),
           "i" = paste0(
-            "{.arg fpc2} must be population sizes (> 1) or sampling ",
-            "fractions (0 < f \u2264 1)."
+            "A population size must be at least the number of phase 2 ",
+            "units sampled from it."
           ),
           "v" = paste0(
-            "Remove or replace the phase 2 rows where {.field {fpc2_var}} ",
-            "is 0 or negative."
+            "Give each stratum's population size in {.field {fpc2_var}}."
           )
         ),
-        class = "surveycore_error_fpc_nonpositive",
+        class = "surveycore_error_fpc_smaller_than_n",
         call = call
       )
-    }
-    if (any(fpc2 > 1) && any(fpc2 < 1)) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.arg fpc2} column {.field {fpc2_var}} mixes values above 1 ",
-            "(population sizes) and below 1 (sampling fractions) in phase 2 ",
-            "rows."
-          ),
-          "i" = "A column holds population sizes or fractions, not both.",
-          "v" = paste0(
-            "Use population sizes in every phase 2 row, or sampling ",
-            "fractions in every phase 2 row."
-          )
-        ),
-        class = "surveycore_error_fpc_ambiguous",
-        call = call
-      )
-    }
-
-    # Population sizes: each must be at least the stratum's phase 2 unit
-    # count, the ids2 clusters or the rows. survey::as.fpc(): "FPC implies
-    # >100% sampling in some strata".
-    if (any(fpc2 > 1)) {
-      stratum <- if (is.null(strata2_var)) {
-        rep("1", sum(in_ph2))
-      } else {
-        as.character(data[[strata2_var]][in_ph2])
-      }
-      unit <- if (is.null(ids2_var)) {
-        seq_len(sum(in_ph2))
-      } else {
-        as.character(data[[ids2_var]][in_ph2])
-      }
-      n_units <- tapply(unit, stratum, function(u) length(unique(u)))
-      n_bad <- sum(fpc2 < n_units[stratum])
-      if (n_bad > 0L) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "{.arg fpc2} column {.field {fpc2_var}} is below the phase 2 ",
-              "unit count of its stratum in {n_bad} phase 2 row{?s}."
-            ),
-            "i" = paste0(
-              "A population size must be at least the number of phase 2 ",
-              "units sampled from it."
-            ),
-            "v" = paste0(
-              "Give each stratum's population size in {.field {fpc2_var}}."
-            )
-          ),
-          class = "surveycore_error_fpc_smaller_than_n",
-          call = call
-        )
-      }
     }
   }
   invisible(TRUE)
