@@ -416,19 +416,20 @@
 
 # ── .expand_level_indicators() ────────────────────────────────────────────────
 #
-# Step 5b of get_totals(): expand a categorical x into one 0/1 indicator
-# column per level. A level total is the total of its indicator (matches
-# survey::svytotal() on a factor). The indicators are written to temporary
-# columns so every design class reuses the numeric .total_cell() path
-# unchanged.
+# Step 5b of get_totals(): the levels of a categorical x, each with one 0/1
+# indicator. A level total is the total of its indicator (matches
+# survey::svytotal() on a factor). This step raises the conditions and finds
+# the levels; .add_level_columns() writes the indicators to temporary
+# columns for the per-cell path, so every design class reuses the numeric
+# .total_cell() path unchanged. The cell engine reads the levels from x
+# itself and writes no column.
 #
 # Aborts with surveycore_error_all_na when every domain value is NA under
 # na.rm = FALSE; warns with surveycore_warning_all_na_totals when na.rm = TRUE
 # leaves no level.
 #
-# @return Named list: design (with the indicator columns added), levels
-#   (the .get_levels() levels), cols (the indicator column names), vl_map
-#   (the .value_label_map() map).
+# @return Named list: levels (the .get_levels() levels), cols (the indicator
+#   column names), vl_map (the .value_label_map() map).
 .expand_level_indicators <- function(
   design,
   x_name,
@@ -467,27 +468,33 @@
   }
   vl_map <- .value_label_map(x_meta$value_labels, x_col)
   ind_cols <- paste0("..surveycore_level_", seq_along(x_levels), "..")
+  list(levels = x_levels, cols = ind_cols, vl_map = vl_map)
+}
+
+# The per-cell path's half of step 5b: write one 0/1 indicator column per
+# level of `ind` (the .expand_level_indicators() list) to design@data.
+.add_level_columns <- function(design, x_col, ind) {
   ind_data <- design@data
-  for (li in seq_along(x_levels)) {
-    lvl <- x_levels[[li]]
-    ind_data[[ind_cols[[li]]]] <- if (is.na(lvl)) {
+  for (li in seq_along(ind$levels)) {
+    lvl <- ind$levels[[li]]
+    ind_data[[ind$cols[[li]]]] <- if (is.na(lvl)) {
       as.numeric(is.na(x_col))
     } else {
       as.numeric(!is.na(x_col) & x_col == lvl)
     }
   }
   design@data <- ind_data
-  list(design = design, levels = x_levels, cols = ind_cols, vl_map = vl_map)
+  design
 }
 
 # ── .total_cells() ────────────────────────────────────────────────────────────
 #
 # The cell step of get_totals(), the `compute` of .run_cells(): one total
-# per cell (per cell and level for a categorical x), then the Taylor SE
-# step. Taylor cells skip their own variance call; the SE step fills their
-# SE from one stacked .svy_recvar() call over every live cell, which also
-# gives the .vcov matrix. The SE step runs before any post-loop condition,
-# so a lonely-PSU abort fires there.
+# per cell (per cell and level for a categorical x). A categorical x first
+# goes through step 5b (.expand_level_indicators()), which raises its
+# conditions. Then the cell engine (.cell_engine_setup() in
+# analysis-helpers.R) computes every cell in one pass when it covers the
+# call; otherwise .total_cells_by_cell() runs one cell at a time.
 #
 # @param cells   The .group_cells_or_all() list.
 # @param design  A survey design object.
@@ -496,9 +503,9 @@
 # @param x_meta  The .extract_var_meta() list of x, or NULL.
 # @param na.rm, label_values  As in get_totals().
 # @param call    The get_totals() frame, for errors.
-# @return Named list: cell, small_ns (from .cell_loop()); focal (the level
-#   display of each row; categorical x only), total, se, se_srs, n,
-#   n_weighted, joint, and v (the .taylor_se_step() matrix, or NULL).
+# @return Named list: cell, small_ns; focal (the level display of each row;
+#   categorical x only), total, se, se_srs, n, n_weighted, joint, and v (the
+#   vcov matrix; NULL on the per-cell path off the Taylor route).
 .total_cells <- function(
   cells,
   design,
@@ -510,9 +517,8 @@
   label_values,
   call = rlang::caller_env()
 ) {
-  no_variable <- is.null(x_name)
-  is_categorical <- !no_variable && !is.numeric(x_col)
-  if (is_categorical) {
+  ind <- NULL
+  if (!is.null(x_name) && !is.numeric(x_col)) {
     ind <- .expand_level_indicators(
       design,
       x_name,
@@ -522,7 +528,162 @@
       na.rm,
       call = call
     )
-    design <- ind$design
+  }
+  keep <- if (!is.null(x_name)) !is.na(x_col)
+  # A categorical x with no level gives no row; the per-cell path builds the
+  # empty columns.
+  no_level <- !is.null(ind) && length(ind$levels) == 0L
+  eng <- if (!no_level) .cell_engine_setup(design, cells, keep, na.rm)
+  out <- if (!is.null(eng)) {
+    .total_cells_engine(
+      eng,
+      x_col,
+      ind,
+      label_values,
+      cells$min_cell_n,
+      call = call
+    )
+  }
+  out %||%
+    .total_cells_by_cell(
+      cells,
+      design,
+      x_name,
+      x_col,
+      ind,
+      na.rm,
+      label_values,
+      call = call
+    )
+}
+
+# ── .total_cells_engine() ─────────────────────────────────────────────────────
+#
+# Every cell's total on the cell engine. Numeric x: one total per cell, the
+# influence value w * x. No x: the population size, x = 1. Categorical x:
+# one total per cell and level, the influence value w * indicator; the rows
+# come cell by cell, levels in .get_levels() order. Returns NULL, before any
+# condition, when a value or an influence value is not finite.
+#
+# @param eng         The .cell_engine_setup() list.
+# @param x_col       The column (full length), or NULL.
+# @param ind         The .expand_level_indicators() list, or NULL.
+# @param label_values, min_cell_n  As in get_totals().
+# @return NULL, or the .total_cells() list. As on the per-cell path, a cell
+#   with no rows or a weight total that is not positive gets an NA total, n
+#   0 and n_weighted 0; a level row's n counts the rows at that level and
+#   its n_weighted is its total; the population size has no n.
+.total_cells_engine <- function(
+  eng,
+  x_col,
+  ind,
+  label_values,
+  min_cell_n,
+  call = rlang::caller_env()
+) {
+  G <- eng$G
+  g <- eng$g
+  if (!is.null(ind)) {
+    k <- length(ind$levels)
+    lvl <- match(x_col[eng$rows], ind$levels)
+    y <- outer(lvl, seq_len(k), `==`) * 1
+  } else {
+    k <- 1L
+    y <- if (is.null(x_col)) rep(1, length(g)) else as.double(x_col[eng$rows])
+    y <- matrix(y, ncol = 1L)
+  }
+  if (!all(is.finite(y))) {
+    return(NULL)
+  }
+  # One output row per (cell, column), cell by cell
+  live <- rep(eng$live, each = k)
+  est <- as.vector(t(.cell_engine_sums(eng$w * y, g, G)))
+  if (eng$route == "taylor") {
+    infl <- eng$w * y
+    if (!all(is.finite(infl))) {
+      return(NULL)
+    }
+    var <- .cell_engine_taylor_se(
+      eng,
+      .cell_engine_psu_totals(eng, infl),
+      live,
+      call = call
+    )
+  } else if (is.null(ind)) {
+    theta <- .cell_engine_rep_sums(eng, y)[[1L]]
+    var <- .cell_engine_rep_se(eng, theta, est, live, call = call)
+  } else {
+    # Indicators: the sum of the replicate weights by (cell, level)
+    theta <- .cell_engine_rep_sums(
+      eng,
+      ones = TRUE,
+      key = (g - 1L) * k + lvl,
+      K = G * k
+    )[[1L]]
+    var <- .cell_engine_rep_se(eng, theta, est, live, call = call)
+  }
+  N <- rep(eng$N_g, each = k)
+  srs <- as.vector(t(.cell_engine_srs_var(eng, y)))
+  out <- list(
+    cell = rep(seq_len(G), each = k),
+    small_ns = integer(0),
+    focal = character(0),
+    total = ifelse(live, est, NA_real_),
+    se = var$se,
+    se_srs = ifelse(live, N * sqrt(srs), NA_real_),
+    n = integer(0),
+    n_weighted = ifelse(live, N, 0),
+    joint = NULL,
+    v = var$v
+  )
+  if (!is.null(ind)) {
+    out$n <- as.vector(t(.cell_engine_sums(y, g, G)))
+    out$n <- as.integer(out$n)
+    out$n_weighted <- ifelse(live, est, 0)
+    out$focal <- vapply(
+      ind$levels,
+      .level_display,
+      character(1L),
+      vl_map = ind$vl_map,
+      label_values = label_values,
+      USE.NAMES = FALSE
+    )[rep(seq_len(k), G)]
+  } else if (!is.null(x_col)) {
+    out$n <- ifelse(eng$live, eng$n_g, 0L)
+  }
+  if (!is.null(x_col)) {
+    out$small_ns <- .cell_engine_small(out$n, min_cell_n)
+  }
+  out
+}
+
+# ── .total_cells_by_cell() ────────────────────────────────────────────────────
+#
+# The per-cell path of .total_cells(): one total per cell (per cell and
+# level), then the Taylor SE step. Taylor cells skip their own variance
+# call; the SE step fills their SE from one stacked .svy_recvar() call over
+# every live cell, which also gives the .vcov matrix. The SE step runs
+# before any post-loop condition, so a lonely-PSU abort fires there.
+#
+# @param ind  The .expand_level_indicators() list (categorical x), or NULL.
+# @return Named list: cell, small_ns (from .cell_loop()); focal, total, se,
+#   se_srs, n, n_weighted, joint, and v (the .taylor_se_step() matrix, or
+#   NULL).
+.total_cells_by_cell <- function(
+  cells,
+  design,
+  x_name,
+  x_col,
+  ind,
+  # nolint next: object_name_linter.
+  na.rm,
+  label_values,
+  call = rlang::caller_env()
+) {
+  no_variable <- is.null(x_name)
+  is_categorical <- !is.null(ind)
+  if (is_categorical) {
+    design <- .add_level_columns(design, x_col, ind)
     x_levels <- ind$levels
     ind_cols <- ind$cols
   } else {

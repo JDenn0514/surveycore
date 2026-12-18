@@ -466,11 +466,10 @@
 
 # ── .mean_cells() ─────────────────────────────────────────────────────────────
 #
-# The cell step of get_means(), the `compute` of .run_cells(): one mean per
-# cell, then the Taylor SE step. Taylor cells skip their own variance call;
-# the SE step fills their SE from one stacked .svy_recvar() call over every
-# live cell, which also gives the .vcov matrix. The SE step runs before any
-# post-loop condition, so a lonely-PSU abort fires there.
+# The cell step of get_means(), the `compute` of .run_cells(). The cell
+# engine (.cell_engine_setup() in analysis-helpers.R) computes every cell in
+# one pass when it covers the call; otherwise .mean_cells_by_cell() runs one
+# cell at a time.
 #
 # @param cells   The .group_cells_or_all() list.
 # @param design  A survey design object.
@@ -478,10 +477,97 @@
 # @param x_col   Its column.
 # @param na.rm   Logical.
 # @param call    The get_means() frame, for errors.
+# @return Named list: cell, small_ns; mean, se, se_srs, n, n_weighted, df
+#   (Inf unless the cell sets one), joint, and v (the vcov matrix; NULL on
+#   the per-cell path off the Taylor route).
+.mean_cells <- function(
+  cells,
+  design,
+  x_name,
+  x_col,
+  # nolint next: object_name_linter.
+  na.rm,
+  call = rlang::caller_env()
+) {
+  eng <- .cell_engine_setup(design, cells, !is.na(x_col), na.rm)
+  out <- if (!is.null(eng)) {
+    .mean_cells_engine(eng, x_col, cells$min_cell_n, call = call)
+  }
+  out %||% .mean_cells_by_cell(cells, design, x_name, x_col, na.rm, call = call)
+}
+
+# ── .mean_cells_engine() ──────────────────────────────────────────────────────
+#
+# Every cell's mean on the cell engine. The influence value of a row is
+# w * (y - ybar) / N in its cell. Returns NULL, before any condition, when a
+# value or an influence value is not finite.
+#
+# @param eng         The .cell_engine_setup() list.
+# @param x_col       The analysis column (full length).
+# @param min_cell_n  The small-cell threshold.
+# @return NULL, or the .mean_cells() list. A cell with no rows or a weight
+#   total that is not positive gets NA estimates, n 0 and n_weighted 0, as
+#   on the per-cell path.
+.mean_cells_engine <- function(
+  eng,
+  x_col,
+  min_cell_n,
+  call = rlang::caller_env()
+) {
+  y <- as.double(x_col[eng$rows])
+  if (!all(is.finite(y))) {
+    return(NULL)
+  }
+  g <- eng$g
+  live <- eng$live
+  N <- eng$N_g
+  ybar <- .cell_engine_sums(eng$w * y, g, eng$G)[, 1L] / N
+  if (eng$route == "taylor") {
+    infl <- eng$w * (y - ybar[g]) / N[g]
+    infl[!live[g]] <- 0
+    if (!all(is.finite(infl))) {
+      return(NULL)
+    }
+    var <- .cell_engine_taylor_se(
+      eng,
+      .cell_engine_psu_totals(eng, infl),
+      live,
+      call = call
+    )
+  } else {
+    tot <- .cell_engine_rep_sums(eng, y, ones = TRUE)
+    theta <- tot[[2L]] / tot[[1L]]
+    theta[!(tot[[1L]] > 0)] <- NA_real_
+    var <- .cell_engine_rep_se(eng, theta, ybar, live, call = call)
+  }
+  n <- ifelse(live, eng$n_g, 0L)
+  srs <- .cell_engine_srs_var(eng, y)[, 1L]
+  list(
+    cell = seq_len(eng$G),
+    small_ns = .cell_engine_small(n, min_cell_n),
+    mean = ifelse(live, ybar, NA_real_),
+    se = var$se,
+    se_srs = ifelse(live, sqrt(srs), NA_real_),
+    n = n,
+    n_weighted = ifelse(live, N, 0),
+    df = rep(Inf, eng$G),
+    joint = NULL,
+    v = var$v
+  )
+}
+
+# ── .mean_cells_by_cell() ─────────────────────────────────────────────────────
+#
+# The per-cell path of .mean_cells(): one mean per cell, then the Taylor SE
+# step. Taylor cells skip their own variance call; the SE step fills their
+# SE from one stacked .svy_recvar() call over every live cell, which also
+# gives the .vcov matrix. The SE step runs before any post-loop condition,
+# so a lonely-PSU abort fires there.
+#
 # @return Named list: cell, small_ns (from .cell_loop()); mean, se, se_srs,
 #   n, n_weighted, df (Inf unless the cell sets one), joint, and v (the
 #   .taylor_se_step() matrix, or NULL).
-.mean_cells <- function(
+.mean_cells_by_cell <- function(
   cells,
   design,
   x_name,

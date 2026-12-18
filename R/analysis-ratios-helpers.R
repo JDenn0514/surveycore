@@ -183,8 +183,123 @@
 
 # ── .ratio_cells() ────────────────────────────────────────────────────────────
 #
-# The cell step of get_ratios(), the `compute` of .run_cells(): one ratio
-# per cell, then the Taylor SE step.
+# The cell step of get_ratios(), the `compute` of .run_cells(). The cell
+# engine (.cell_engine_setup() in analysis-helpers.R) computes every cell in
+# one pass when it covers the call; otherwise .ratio_cells_by_cell() runs
+# one cell at a time.
+#
+# @param cells       The .group_cells_or_all() list.
+# @param design      A survey design object.
+# @param num_name, denom_name  Character(1). The two variables.
+# @param y_col, x_col  Their columns.
+# @param na.rm       Logical.
+# @param call        The get_ratios() frame, for errors.
+# @return Named list: cell, small_ns; ratio, se, se_srs, n, n_weighted,
+#   joint, and v (the vcov matrix; NULL on the per-cell path off the Taylor
+#   route).
+.ratio_cells <- function(
+  cells,
+  design,
+  num_name,
+  denom_name,
+  y_col,
+  x_col,
+  # nolint next: object_name_linter.
+  na.rm,
+  call = rlang::caller_env()
+) {
+  eng <- .cell_engine_setup(design, cells, !is.na(y_col) & !is.na(x_col), na.rm)
+  out <- if (!is.null(eng)) {
+    .ratio_cells_engine(eng, y_col, x_col, cells$min_cell_n, call = call)
+  }
+  out %||%
+    .ratio_cells_by_cell(
+      cells,
+      design,
+      num_name,
+      denom_name,
+      y_col,
+      x_col,
+      na.rm,
+      call = call
+    )
+}
+
+# ── .ratio_cells_engine() ─────────────────────────────────────────────────────
+#
+# Every cell's ratio on the cell engine. Taylor: the influence value of a
+# row is w * (y - ratio * x) / total_x in its cell. Replicate: the ratio of
+# the replicate totals, NA where the denominator total is 0.
+#
+# Returns NULL, before any condition, when a value or an influence value is
+# not finite, or when a cell's denominator total is zero: the per-cell path
+# then raises surveycore_error_ratio_zero_denominator in its own order
+# (after the cell's lonely-PSU checks on the Taylor route).
+#
+# @param eng         The .cell_engine_setup() list.
+# @param y_col, x_col  The numerator and denominator columns (full length).
+# @param min_cell_n  The small-cell threshold.
+# @return NULL, or the .ratio_cells() list. A cell with no rows or a weight
+#   total that is not positive gets NA estimates and an NA n_weighted; its n
+#   still counts its rows, as on the per-cell path.
+.ratio_cells_engine <- function(
+  eng,
+  y_col,
+  x_col,
+  min_cell_n,
+  call = rlang::caller_env()
+) {
+  y <- as.double(y_col[eng$rows])
+  x <- as.double(x_col[eng$rows])
+  if (!all(is.finite(y)) || !all(is.finite(x))) {
+    return(NULL)
+  }
+  g <- eng$g
+  live <- eng$live
+  sums <- .cell_engine_sums(cbind(eng$w * y, eng$w * x), g, eng$G)
+  total_y <- sums[, 1L]
+  total_x <- sums[, 2L]
+  if (any(live & total_x == 0)) {
+    return(NULL)
+  }
+  ratio <- total_y / total_x
+  z <- y - ratio[g] * x
+  if (eng$route == "taylor") {
+    infl <- eng$w * z / total_x[g]
+    infl[!live[g]] <- 0
+    if (!all(is.finite(infl))) {
+      return(NULL)
+    }
+    var <- .cell_engine_taylor_se(
+      eng,
+      .cell_engine_psu_totals(eng, infl),
+      live,
+      call = call
+    )
+  } else {
+    tot <- .cell_engine_rep_sums(eng, cbind(y, x))
+    theta <- tot[[1L]] / tot[[2L]]
+    theta[!(abs(tot[[2L]]) > 0)] <- NA_real_
+    var <- .cell_engine_rep_se(eng, theta, ratio, live, call = call)
+  }
+  srs <- .cell_engine_srs_var(eng, ifelse(live[g], z, 0))[, 1L]
+  list(
+    cell = seq_len(eng$G),
+    small_ns = .cell_engine_small(eng$n_g, min_cell_n),
+    ratio = ifelse(live, ratio, NA_real_),
+    se_srs = ifelse(live, eng$N_g * sqrt(srs) / abs(total_x), NA_real_),
+    n = eng$n_g,
+    n_weighted = ifelse(live, eng$N_g, NA_real_),
+    se = var$se,
+    joint = NULL,
+    v = var$v
+  )
+}
+
+# ── .ratio_cells_by_cell() ────────────────────────────────────────────────────
+#
+# The per-cell path of .ratio_cells(): one ratio per cell, then the Taylor
+# SE step.
 #
 # In each cell the denominator total comes first, with its own variance
 # call: on the Taylor route the lonely-PSU aborts fire there, before the
@@ -208,7 +323,7 @@
 # @param call        The get_ratios() frame, for errors.
 # @return Named list: cell, small_ns (from .cell_loop()); ratio, se, se_srs,
 #   n, n_weighted, joint, and v (the Taylor .joint_vcov() matrix, or NULL).
-.ratio_cells <- function(
+.ratio_cells_by_cell <- function(
   cells,
   design,
   num_name,
