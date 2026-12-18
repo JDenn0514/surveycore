@@ -2182,3 +2182,116 @@ test_that("get_corr() builds the Taylor cluster matrices once per call", {
   expect_identical(n_builds, 1L)
   expect_true(all(is.finite(result$r)))
 })
+
+# ---------------------------------------------------------------------------
+# Oracle — the pair variance on PSU totals and in one replicate product
+#
+# .vcov_pair_taylor() sums the pair's influence to PSU totals and
+# .vcov_pair_replicate() takes every replicate from one product. Each group
+# is a domain, so the oracle is svyvar() on subset() of the survey design,
+# with the delta-method SE of r = b / sqrt(a c) and its Fisher-z bounds
+# written out (svycontrast() cannot parse the names svyvar() gives on a
+# replicate design). The Taylor fixture has one stratum with a single PSU,
+# checked under each lonely.psu rule that gives a number.
+# ---------------------------------------------------------------------------
+
+.lonely_corr_frame <- function() {
+  df <- make_survey_data(n = 400L, n_psu = 40L, n_strata = 8L, seed = 611L)
+  s1 <- df$strata == sort(unique(df$strata))[[1L]]
+  df$psu[s1] <- df$psu[s1][[1L]]
+  df$grp <- rep(c("a", "b", "c"), length.out = nrow(df))
+  df
+}
+
+.corr_oracle_delta <- function(sv_design) {
+  s <- survey::svyvar(~ y1 + y2, sv_design)
+  est <- as.numeric(coef(s))[c(1L, 2L, 4L)]
+  sig <- as.matrix(vcov(s))[c(1L, 2L, 4L), c(1L, 2L, 4L)]
+  r <- est[[2L]] / sqrt(est[[1L]] * est[[3L]])
+  g <- c(
+    -r / (2 * est[[1L]]),
+    1 / sqrt(est[[1L]] * est[[3L]]),
+    -r / (2 * est[[3L]])
+  )
+  se <- sqrt(as.numeric(t(g) %*% sig %*% g))
+  se_z <- se / (1 - r^2)
+  z <- stats::qnorm(0.975)
+  list(
+    r = r,
+    se = se,
+    ci_low = tanh(atanh(r) - z * se_z),
+    ci_high = tanh(atanh(r) + z * se_z)
+  )
+}
+
+.expect_corr_oracle <- function(sc_est, sv, label) {
+  for (g in c("a", "b", "c")) {
+    o <- .corr_oracle_delta(subset(sv, grp == g))
+    i <- which(sc_est$grp == g)
+    lbl <- paste0(label, ", group ", g)
+    expect_equal(sc_est$r[[i]], o$r, tolerance = 1e-10, label = lbl)
+    expect_equal(sc_est$se[[i]], o$se, tolerance = 1e-8, label = lbl)
+    expect_equal(sc_est$ci_low[[i]], o$ci_low, tolerance = 1e-6, label = lbl)
+    expect_equal(sc_est$ci_high[[i]], o$ci_high, tolerance = 1e-6, label = lbl)
+  }
+}
+
+test_that("get_corr() Taylor domain SEs match survey per lonely.psu", {
+  skip_if_not_installed("survey")
+  df <- .lonely_corr_frame()
+  sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  sv <- survey::svydesign(
+    ids = ~psu,
+    weights = ~wt,
+    strata = ~strata,
+    nest = TRUE,
+    data = df
+  )
+  for (lp in c("remove", "adjust", "certainty")) {
+    withr::local_options(survey.lonely.psu = lp)
+    sc_est <- get_corr(
+      sc,
+      c(y1, y2),
+      group = grp,
+      variance = c("se", "ci"),
+      min_cell_n = 0L
+    )
+    .expect_corr_oracle(sc_est, sv, lp)
+  }
+})
+
+test_that("get_corr() bootstrap domain SEs match svrepdesign()", {
+  skip_if_not_installed("survey")
+  df <- make_survey_data(
+    n = 400L,
+    n_psu = 40L,
+    n_strata = 4L,
+    design = "replicate",
+    type = "bootstrap",
+    seed = 612L
+  )
+  df$grp <- rep(c("a", "b", "c"), length.out = nrow(df))
+  rc <- grep("^repwt_", names(df), value = TRUE)
+  sc <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::all_of(rc),
+    type = "bootstrap",
+    mse = TRUE
+  )
+  sv <- survey::svrepdesign(
+    weights = ~wt,
+    repweights = df[, rc],
+    type = "bootstrap",
+    mse = TRUE,
+    data = df
+  )
+  sc_est <- get_corr(
+    sc,
+    c(y1, y2),
+    group = grp,
+    variance = c("se", "ci"),
+    min_cell_n = 0L
+  )
+  .expect_corr_oracle(sc_est, sv, "bootstrap")
+})

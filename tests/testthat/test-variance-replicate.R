@@ -2177,3 +2177,183 @@ test_that("na_weights = 'allow' BRR SE matches survey on the remaining rows", {
   expect_equal(sc_mean$ci_low, confint(sv_mean)[1], tolerance = 1e-6)
   expect_equal(sc_mean$ci_high, confint(sv_mean)[2], tolerance = 1e-6)
 })
+
+# ---------------------------------------------------------------------------
+# .vcov_pair_replicate(): one product for all replicates against the loop
+#
+# .pair_rep_moments_product() gives every replicate's (Var(X), Cov(X,Y),
+# Var(Y)) from one crossprod(); .pair_rep_moments_loop() is the loop over
+# replicates it replaces. Both must give the same R x 3 matrix, with NA in
+# the same rows.
+# ---------------------------------------------------------------------------
+
+.pair_rep_both <- function(design, x_col, y_col, domain) {
+  data <- design@data
+  vars <- design@variables
+  w <- data[[vars$weights]]
+  x <- data[[x_col]]
+  y <- data[[y_col]]
+  mask <- domain * as.numeric(!is.na(x) & !is.na(y))
+  w_d <- sum(w * mask)
+  rows <- which(mask > 0)
+  m <- surveycore:::.pair_moments(w[rows], x[rows], y[rows], 1, w_d)
+  list(
+    product = surveycore:::.pair_rep_moments_product(
+      data,
+      vars$repweights,
+      rows,
+      m
+    ),
+    loop = surveycore:::.pair_rep_moments_loop(
+      as.matrix(data[, vars$repweights, drop = FALSE]),
+      mask,
+      ifelse(mask > 0, x, 0),
+      ifelse(mask > 0, y, 0)
+    )
+  )
+}
+
+.pair_rep_design <- function(type, seed = 501L, ...) {
+  df <- make_survey_data(
+    n = 300L,
+    n_psu = 30L,
+    n_strata = 3L,
+    design = "replicate",
+    type = type,
+    seed = seed
+  )
+  df$grp <- rep(c("a", "b", "c"), length.out = nrow(df))
+  rc <- grep("^repwt_", names(df), value = TRUE)
+  list(df = df, rc = rc)
+}
+
+test_that(".pair_rep_moments_product() equals the replicate loop per type", {
+  extra <- list(
+    BRR = list(),
+    bootstrap = list(),
+    JK1 = list(),
+    JKn = list(),
+    Fay = list(rho = 0.3)
+  )
+  for (ty in names(extra)) {
+    fx <- .pair_rep_design(ty)
+    args <- c(
+      list(fx$df, weights = quote(wt), repweights = fx$rc, type = ty),
+      extra[[ty]]
+    )
+    if (ty == "JKn") {
+      args$rscales <- rep(0.5, length(fx$rc))
+    }
+    sc <- do.call(as_survey_replicate, args)
+    for (dom in list(rep(1, 300L), as.numeric(fx$df$grp == "b"))) {
+      both <- .pair_rep_both(sc, "y1", "y2", dom)
+      expect_equal(both$product, both$loop, tolerance = 1e-10, label = ty)
+    }
+  }
+})
+
+test_that(".pair_rep_moments_product() gives NA where a weight sum is 0", {
+  fx <- .pair_rep_design("bootstrap", seed = 502L)
+  in_a <- fx$df$grp == "a"
+  for (v in fx$rc[c(2L, 5L)]) {
+    fx$df[[v]][in_a] <- 0
+  }
+  sc <- as_survey_replicate(
+    fx$df,
+    weights = wt,
+    repweights = tidyselect::all_of(fx$rc),
+    type = "bootstrap"
+  )
+  both <- .pair_rep_both(sc, "y1", "y3", as.numeric(in_a))
+  expect_identical(is.na(both$product), is.na(both$loop))
+  expect_identical(which(is.na(both$product[, 1L])), c(2L, 5L))
+  ok <- !is.na(both$loop)
+  expect_equal(both$product[ok], both$loop[ok], tolerance = 1e-10)
+})
+
+test_that(".pair_rep_moments_product() equals the loop, zero rep weights", {
+  # Base weights of 0 are refused at construction; replicate weights of 0
+  # are what a bootstrap draw that skips a PSU gives.
+  fx <- .pair_rep_design("bootstrap", seed = 503L)
+  for (v in fx$rc) {
+    fx$df[[v]][1:20] <- 0
+  }
+  sc <- as_survey_replicate(
+    fx$df,
+    weights = wt,
+    repweights = tidyselect::all_of(fx$rc),
+    type = "bootstrap"
+  )
+  both <- .pair_rep_both(sc, "y1", "y2", rep(1, 300L))
+  expect_equal(both$product, both$loop, tolerance = 1e-10)
+})
+
+test_that(".pair_rep_moments_product() returns NULL for a non-finite moment", {
+  fx <- .pair_rep_design("bootstrap", seed = 504L)
+  fx$df$y2[[9L]] <- Inf
+  sc <- as_survey_replicate(
+    fx$df,
+    weights = wt,
+    repweights = tidyselect::all_of(fx$rc),
+    type = "bootstrap"
+  )
+  both <- .pair_rep_both(sc, "y1", "y2", rep(1, 300L))
+  expect_null(both$product)
+})
+
+test_that(".vcov_pair_replicate() keeps the loop for an Inf value", {
+  fx <- .pair_rep_design("bootstrap", seed = 505L)
+  fx$df$y2[[9L]] <- Inf
+  sc <- as_survey_replicate(
+    fx$df,
+    weights = wt,
+    repweights = tidyselect::all_of(fx$rc),
+    type = "bootstrap"
+  )
+  out <- surveycore:::.vcov_pair_replicate(sc, "y1", "y2", rep(1, 300L))
+  # y2 holds Inf, so Var(X) is finite and Cov(X, Y), Var(Y) are not
+  expect_true(is.finite(out$a))
+  expect_false(is.finite(out$b))
+  expect_false(is.finite(out$c))
+  expect_true(all(is.na(out$sigma)))
+})
+
+test_that(".vcov_pair_replicate() keeps the loop for NA with na.rm = FALSE", {
+  fx <- .pair_rep_design("bootstrap", seed = 506L)
+  fx$df$y1[c(4L, 40L)] <- NA
+  sc <- as_survey_replicate(
+    fx$df,
+    weights = wt,
+    repweights = tidyselect::all_of(fx$rc),
+    type = "bootstrap"
+  )
+  out <- surveycore:::.vcov_pair_replicate(
+    sc,
+    "y1",
+    "y2",
+    rep(1, 300L),
+    na.rm = FALSE
+  )
+  # y1 holds NA, so Var(X) and Cov(X, Y) are NA; Var(Y) is not
+  expect_identical(c(out$a, out$b), rep(NA_real_, 2L))
+  expect_true(is.finite(out$c))
+  expect_identical(out$sigma, matrix(NA_real_, 3L, 3L))
+  expect_identical(out$n, 300L)
+})
+
+test_that(".vcov_pair_replicate() returns NA for an empty or all-NA domain", {
+  fx <- .pair_rep_design("bootstrap", seed = 507L)
+  fx$df$y3 <- NA_real_
+  sc <- as_survey_replicate(
+    fx$df,
+    weights = wt,
+    repweights = tidyselect::all_of(fx$rc),
+    type = "bootstrap"
+  )
+  all_na <- surveycore:::.vcov_pair_replicate(sc, "y1", "y3", rep(1, 300L))
+  empty <- surveycore:::.vcov_pair_replicate(sc, "y1", "y2", rep(0, 300L))
+  for (out in list(all_na, empty)) {
+    expect_identical(out$n, 0L)
+    expect_identical(out$sigma, matrix(NA_real_, 3L, 3L))
+  }
+})

@@ -2116,3 +2116,302 @@ test_that("fpc-only two-stage design matches svyby() by group [oracle]", {
   expect_equal(sc_mean$ci_low, unname(confint(sv_mean)[, 1]), tolerance = 1e-6)
   expect_equal(sc_mean$ci_high, unname(confint(sv_mean)[, 2]), tolerance = 1e-6)
 })
+
+# ---------------------------------------------------------------------------
+# .vcov_pair_taylor(): the PSU-total route against the n-length route
+#
+# The fast route sums the pair rows' influence to one total per stage-1 PSU
+# before .svy_onestage(). .pair_full_sigma() is the route it replaces,
+# written out: n-length influence (0 outside the pair domain) into
+# .svy_recvar(). Both must give the same 3 x 3 meta-vcov.
+# ---------------------------------------------------------------------------
+
+.pair_full_sigma <- function(design, x_col, y_col, domain, na_rm = TRUE) {
+  data <- design@data
+  w <- data[[design@variables$weights]]
+  x <- data[[x_col]]
+  y <- data[[y_col]]
+  mask <- if (na_rm) domain * as.numeric(!is.na(x) & !is.na(y)) else domain
+  w_d <- sum(w * mask)
+  x0 <- ifelse(mask > 0, x, 0)
+  y0 <- ifelse(mask > 0, y, 0)
+  cx <- mask * (x0 - sum(w * mask * x0) / w_d)
+  cy <- mask * (y0 - sum(w * mask * y0) / w_d)
+  a <- sum(w * cx^2) / w_d
+  b <- sum(w * cx * cy) / w_d
+  cc <- sum(w * cy^2) / w_d
+  infl <- cbind(
+    a = w * mask * (cx^2 - a) / w_d,
+    b = w * mask * (cx * cy - b) / w_d,
+    c = w * mask * (cy^2 - cc) / w_d
+  )
+  mats <- surveycore:::.build_cluster_matrices(data, design@variables)
+  surveycore:::.svy_recvar(
+    infl,
+    mats$clusters_mat,
+    mats$strata_mat,
+    mats$fpcs,
+    lonely.psu = getOption("survey.lonely.psu", "remove")
+  )
+}
+
+.pair_fast_sigma <- function(design, x_col, y_col, domain) {
+  mats <- surveycore:::.build_cluster_matrices(design@data, design@variables)
+  surveycore:::.vcov_pair_taylor(
+    design,
+    x_col,
+    y_col,
+    domain,
+    na.rm = TRUE,
+    mats = mats
+  )$sigma
+}
+
+# 400 rows, 8 strata; stratum 1 holds one PSU and y1 has 5 NA values. Sets
+# lonely.psu to "remove" for the calling block, since stratum 1 needs a rule.
+.pair_route_frame <- function() {
+  withr::local_options(
+    list(survey.lonely.psu = "remove"),
+    .local_envir = parent.frame()
+  )
+  df <- make_survey_data(n = 400L, n_psu = 40L, n_strata = 8L, seed = 401L)
+  s1 <- df$strata == sort(unique(df$strata))[[1L]]
+  df$psu[s1] <- df$psu[s1][[1L]]
+  df$y1[c(7L, 70L, 170L, 270L, 370L)] <- NA
+  df$grp <- rep(c("a", "b", "c", "d"), length.out = nrow(df))
+  df
+}
+
+test_that(".vcov_pair_taylor() PSU route equals the row route per lonely.psu", {
+  df <- .pair_route_frame()
+  sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  all_rows <- rep(1, nrow(df))
+  dom_a <- as.numeric(df$grp == "a")
+  for (lp in c("remove", "adjust", "certainty", "average")) {
+    withr::local_options(survey.lonely.psu = lp)
+    for (dom in list(all_rows, dom_a)) {
+      expect_identical(
+        .pair_fast_sigma(sc, "y1", "y2", dom),
+        .pair_full_sigma(sc, "y1", "y2", dom),
+        label = lp
+      )
+    }
+  }
+})
+
+test_that(".vcov_pair_taylor() PSU route keeps the lonely.psu = 'fail' error", {
+  df <- .pair_route_frame()
+  sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  withr::local_options(survey.lonely.psu = "fail")
+  expect_error(
+    .pair_fast_sigma(sc, "y1", "y2", rep(1, nrow(df))),
+    class = "surveycore_error_lonely_psu"
+  )
+})
+
+test_that(".vcov_pair_taylor() PSU totals equal the row route with an FPC", {
+  df <- .pair_route_frame()
+  sc <- as_survey(
+    df,
+    ids = psu,
+    weights = wt,
+    strata = strata,
+    fpc = fpc,
+    nest = TRUE
+  )
+  dom <- as.numeric(df$grp == "b")
+  expect_identical(
+    .pair_fast_sigma(sc, "y2", "y3", dom),
+    .pair_full_sigma(sc, "y2", "y3", dom)
+  )
+})
+
+test_that(".vcov_pair_taylor() PSU route equals rows with no ids or strata", {
+  df <- .pair_route_frame()
+  dom <- as.numeric(df$grp != "d")
+  designs <- list(
+    ids_only = as_survey(df, ids = psu, weights = wt),
+    strata_only = as_survey(df, weights = wt, strata = strata),
+    weights_only = as_survey(df, weights = wt)
+  )
+  for (nm in names(designs)) {
+    expect_identical(
+      .pair_fast_sigma(designs[[nm]], "y1", "y3", dom),
+      .pair_full_sigma(designs[[nm]], "y1", "y3", dom),
+      label = nm
+    )
+  }
+})
+
+test_that(".vcov_pair_taylor() PSU route names the meta-vcov a, b, c", {
+  df <- .pair_route_frame()
+  sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  sigma <- .pair_fast_sigma(sc, "y1", "y2", rep(1, nrow(df)))
+  expect_identical(dimnames(sigma), list(c("a", "b", "c"), c("a", "b", "c")))
+})
+
+test_that(".pair_psu_frame() refuses a PSU code found in two strata", {
+  # The constructors refuse such a design (surveycore_error_psu_multi_strata),
+  # so the input is built by hand.
+  mats <- list(
+    clusters_mat = matrix(c(1L, 1L, 2L, 2L), ncol = 1L),
+    strata_mat = matrix(c(1L, 2L, 2L, 2L), ncol = 1L),
+    fpcs = list(sampsize = matrix(c(1, 2, 2, 2), ncol = 1L), popsize = NULL)
+  )
+  expect_null(surveycore:::.pair_psu_frame(mats))
+})
+
+test_that(".pair_psu_frame() refuses a later stage with a population size", {
+  df <- make_survey_data(n = 200L, n_psu = 20L, n_ssu = 5L, seed = 402L)
+  sc <- as_survey(
+    df,
+    ids = c(psu, ssu),
+    weights = wt,
+    strata = strata,
+    fpc = c(fpc, fpc2),
+    nest = TRUE
+  )
+  mats <- surveycore:::.build_cluster_matrices(sc@data, sc@variables)
+  expect_null(surveycore:::.pair_psu_frame(mats))
+  # The row route then runs, and its result is today's
+  dom <- rep(1, nrow(df))
+  expect_identical(
+    .pair_fast_sigma(sc, "y1", "y2", dom),
+    .pair_full_sigma(sc, "y1", "y2", dom)
+  )
+})
+
+test_that(".pair_psu_frame() takes stage 1 of a multistage design", {
+  df <- make_survey_data(n = 200L, n_psu = 20L, n_ssu = 5L, seed = 403L)
+  sc <- as_survey(df, ids = c(psu, ssu), weights = wt, strata = strata)
+  mats <- surveycore:::.build_cluster_matrices(sc@data, sc@variables)
+  expect_false(is.null(surveycore:::.pair_psu_frame(mats)))
+  dom <- rep(1, nrow(df))
+  expect_identical(
+    .pair_fast_sigma(sc, "y1", "y2", dom),
+    .pair_full_sigma(sc, "y1", "y2", dom)
+  )
+})
+
+test_that(".pair_psu_frame() refuses an NA popsize or one varying by stratum", {
+  mats <- list(
+    clusters_mat = matrix(c(1L, 1L, 2L, 2L), ncol = 1L),
+    strata_mat = matrix(c(1L, 1L, 1L, 1L), ncol = 1L),
+    fpcs = list(
+      sampsize = matrix(2, 4L, 1L),
+      popsize = matrix(c(10, 12, 10, 10), ncol = 1L)
+    )
+  )
+  expect_null(surveycore:::.pair_psu_frame(mats))
+  # Constant within each PSU, different between the two PSUs of stratum 1
+  mats$fpcs$popsize <- matrix(c(10, 10, 12, 12), ncol = 1L)
+  expect_null(surveycore:::.pair_psu_frame(mats))
+  mats$fpcs$popsize <- matrix(c(10, 10, NA, NA), ncol = 1L)
+  expect_null(surveycore:::.pair_psu_frame(mats))
+  mats$fpcs$popsize <- matrix(10, 4L, 1L)
+  frame <- surveycore:::.pair_psu_frame(mats)
+  expect_identical(frame$popsize, c(10, 10))
+  expect_identical(frame$strata, c(1L, 1L))
+  expect_identical(frame$n_psu, 2L)
+})
+
+test_that(".vcov_pair_taylor() keeps the row route for a non-finite value", {
+  df <- .pair_route_frame()
+  df$y2[[11L]] <- Inf
+  sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  dom <- rep(1, nrow(df))
+  expect_identical(
+    .pair_fast_sigma(sc, "y1", "y2", dom),
+    .pair_full_sigma(sc, "y1", "y2", dom)
+  )
+})
+
+test_that(".vcov_pair_taylor() keeps the row route for NA with na.rm = FALSE", {
+  df <- .pair_route_frame()
+  sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  mats <- surveycore:::.build_cluster_matrices(sc@data, sc@variables)
+  out <- surveycore:::.vcov_pair_taylor(
+    sc,
+    "y1",
+    "y2",
+    rep(1, nrow(df)),
+    na.rm = FALSE,
+    mats = mats
+  )
+  # y1 holds NA, so Var(X) and Cov(X, Y) are NA; Var(Y) is not
+  expect_identical(c(out$a, out$b), rep(NA_real_, 2L))
+  expect_true(is.finite(out$c))
+  expect_identical(
+    out$sigma,
+    .pair_full_sigma(sc, "y1", "y2", rep(1, nrow(df)), na_rm = FALSE)
+  )
+  expect_identical(out$n, nrow(df))
+})
+
+test_that(".vcov_pair_taylor() returns NA for an empty or all-NA pair domain", {
+  df <- .pair_route_frame()
+  df$y3 <- NA_real_
+  sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  mats <- surveycore:::.build_cluster_matrices(sc@data, sc@variables)
+  all_na <- surveycore:::.vcov_pair_taylor(
+    sc,
+    "y1",
+    "y3",
+    rep(1, nrow(df)),
+    na.rm = TRUE,
+    mats = mats
+  )
+  empty <- surveycore:::.vcov_pair_taylor(
+    sc,
+    "y1",
+    "y2",
+    rep(0, nrow(df)),
+    na.rm = TRUE,
+    mats = mats
+  )
+  for (out in list(all_na, empty)) {
+    expect_identical(out$n, 0L)
+    expect_identical(c(out$a, out$b, out$c), rep(NA_real_, 3L))
+    expect_identical(out$sigma, matrix(NA_real_, 3L, 3L))
+  }
+})
+
+test_that(".vcov_pair_taylor() gives a PSU with no pair row a zero total", {
+  # Every row of one PSU is outside the domain, so the PSU enters the
+  # variance with a zero total, as it does on the row route.
+  df <- .pair_route_frame()
+  dom <- as.numeric(df$psu != df$psu[[200L]])
+  sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  expect_identical(
+    .pair_fast_sigma(sc, "y1", "y2", dom),
+    .pair_full_sigma(sc, "y1", "y2", dom)
+  )
+})
+
+test_that(".vcov_pair_taylor() keeps the row route, FPC varying in a stratum", {
+  # For such an FPC .svy_onestage() pairs per-PSU scales in row order with
+  # PSU totals in code order, so its result depends on the row order. The
+  # PSU-total route would pair them in code order and give another number;
+  # the row route keeps today's.
+  df <- make_survey_data(seed = 7L)
+  n_psu <- tapply(df$psu, df$strata, function(v) length(unique(v)))
+  df$pop <- (n_psu * 4)[as.character(df$strata)] +
+    (as.integer(factor(df$psu)) %% 3L) * 5
+  set.seed(3L)
+  df <- df[sample(nrow(df)), ]
+  sc <- as_survey(
+    df,
+    ids = psu,
+    strata = strata,
+    weights = wt,
+    fpc = pop,
+    nest = TRUE
+  )
+  mats <- surveycore:::.build_cluster_matrices(sc@data, sc@variables)
+  expect_null(surveycore:::.pair_psu_frame(mats))
+  dom <- rep(1, nrow(df))
+  expect_identical(
+    .pair_fast_sigma(sc, "y1", "y2", dom),
+    .pair_full_sigma(sc, "y1", "y2", dom)
+  )
+})
