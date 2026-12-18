@@ -82,6 +82,112 @@
   invisible(TRUE)
 }
 
+# ── .validate_class_design_vars() ────────────────────────────────────────────
+#
+# Layer 1 check shared by the survey_taylor and survey_replicate validators
+# (errors 31 and 34). Every named design column must be in `data` and be an
+# atomic vector. The message text is the validators' own, with no final
+# period on the missing-column line, so .validate_design_vars() in
+# R/core-validators.R is not reused here.
+#
+# @param vars Character vector of design column names, or NULL.
+# @param data The design's @data frame.
+# @param call The call the error names. The default is the validator's
+#   frame, which is the frame these checks named when they were inline.
+# @return invisible(TRUE) when every column passes.
+# @noRd
+.validate_class_design_vars <- function(
+  vars,
+  data,
+  call = rlang::caller_env()
+) {
+  missing_vars <- setdiff(vars, names(data))
+  if (length(missing_vars) > 0L) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "Design variable(s) not found in {.arg data}: ",
+          "{.field {missing_vars}}"
+        )
+      ),
+      class = "surveycore_error_design_var_missing",
+      call = call
+    )
+  }
+
+  for (v in vars) {
+    if (!is.atomic(data[[v]])) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "Design variable {.field {v}} is a list-column. ",
+            "Design variables must be atomic vectors."
+          )
+        ),
+        class = "surveycore_error_design_var_list",
+        call = call
+      )
+    }
+  }
+  invisible(TRUE)
+}
+
+# ── .validate_class_weights() ────────────────────────────────────────────────
+#
+# Layer 1 weight check shared by the survey_taylor, survey_replicate and
+# survey_twophase validators: error 32 (numeric), error 33 (strictly
+# positive) and row IW-1 (finite), in that order. The caller checks that
+# `weights_var` is not NULL and is a column of `data`. The survey_nonprob
+# validator keeps its own copy: it allows a zero weight.
+#
+# @param weights_var Character(1), the weight column name.
+# @param data        The design's @data frame.
+# @param call        The call the error names. The default is the
+#   validator's frame, which is the frame these checks named when they were
+#   inline.
+# @return invisible(TRUE) when the column passes.
+# @noRd
+.validate_class_weights <- function(
+  weights_var,
+  data,
+  call = rlang::caller_env()
+) {
+  wt_col <- data[[weights_var]]
+
+  # Error 32: weights must be numeric
+  if (!is.numeric(wt_col)) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "Weight column {.field {weights_var}} must be numeric, ",
+          "not {.cls {class(wt_col)}}"
+        )
+      ),
+      class = "surveycore_error_weights_not_numeric",
+      call = call
+    )
+  }
+
+  # Error 33: all non-NA weights must be strictly positive
+  n_bad <- sum(!is.na(wt_col) & wt_col <= 0)
+  if (n_bad > 0L) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "Weight column {.field {weights_var}} has {n_bad} ",
+          "non-positive value(s). All non-NA weights must be > 0."
+        )
+      ),
+      class = "surveycore_error_weights_nonpositive",
+      call = call
+    )
+  }
+
+  # IW-1 (#402): refuse Inf. -Inf was refused above as non-positive.
+  .validate_weights_finite(weights_var, wt_col, call = call)
+  invisible(TRUE)
+}
+
 # ── survey_metadata ───────────────────────────────────────────────────────────
 
 #' Survey Metadata Container
@@ -583,34 +689,8 @@ survey_taylor <- S7::new_class(
       self@variables$fpc
     )
 
-    # ── Error 31: design vars must exist in @data ────────────────────────────
-    missing_vars <- setdiff(design_vars, names(self@data))
-    if (length(missing_vars) > 0L) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "Design variable(s) not found in {.arg data}: ",
-            "{.field {missing_vars}}"
-          )
-        ),
-        class = "surveycore_error_design_var_missing"
-      )
-    }
-
-    # ── Error 34: design vars must be atomic (not list-columns) ─────────────
-    for (v in design_vars) {
-      if (!is.atomic(self@data[[v]])) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "Design variable {.field {v}} is a list-column. ",
-              "Design variables must be atomic vectors."
-            )
-          ),
-          class = "surveycore_error_design_var_list"
-        )
-      }
-    }
+    # ── Errors 31 and 34: design vars exist in @data and are atomic ──────────
+    .validate_class_design_vars(design_vars, self@data)
 
     # ── NA in ids or strata (issues #514, #516) ──────────────────────────────
     # The check as_survey() runs, on every write, so a write to @data cannot
@@ -626,37 +706,7 @@ survey_taylor <- S7::new_class(
     # The existence check above guarantees weights_var is in @data if non-NULL.
     weights_var <- self@variables$weights
     if (!is.null(weights_var)) {
-      wt_col <- self@data[[weights_var]]
-
-      # Error 32: weights must be numeric
-      if (!is.numeric(wt_col)) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "Weight column {.field {weights_var}} must be numeric, ",
-              "not {.cls {class(wt_col)}}"
-            )
-          ),
-          class = "surveycore_error_weights_not_numeric"
-        )
-      }
-
-      # Error 33: all non-NA weights must be strictly positive
-      n_bad <- sum(!is.na(wt_col) & wt_col <= 0)
-      if (n_bad > 0L) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "Weight column {.field {weights_var}} has {n_bad} ",
-              "non-positive value(s). All non-NA weights must be > 0."
-            )
-          ),
-          class = "surveycore_error_weights_nonpositive"
-        )
-      }
-
-      # IW-1 (#402): refuse Inf. -Inf was refused above as non-positive.
-      .validate_weights_finite(weights_var, wt_col)
+      .validate_class_weights(weights_var, self@data)
     }
 
     # ── Error 35: PSU in more than one stratum with nest = FALSE (#518) ──────
@@ -798,67 +848,13 @@ survey_replicate <- S7::new_class(
     repweights_vars <- self@variables$repweights
     all_design_vars <- c(weights_var, repweights_vars)
 
-    # ── All design columns must exist in @data ───────────────────────────────
-    missing_vars <- setdiff(all_design_vars, names(self@data))
-    if (length(missing_vars) > 0L) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "Design variable(s) not found in {.arg data}: ",
-            "{.field {missing_vars}}"
-          )
-        ),
-        class = "surveycore_error_design_var_missing"
-      )
-    }
-
-    # ── Design columns must be atomic (not list-columns) ─────────────────────
-    for (v in all_design_vars) {
-      if (!is.atomic(self@data[[v]])) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "Design variable {.field {v}} is a list-column. ",
-              "Design variables must be atomic vectors."
-            )
-          ),
-          class = "surveycore_error_design_var_list"
-        )
-      }
-    }
+    # ── All design columns exist in @data and are atomic ─────────────────────
+    .validate_class_design_vars(all_design_vars, self@data)
 
     # ── Validate weight column ────────────────────────────────────────────────
     # The existence check above guarantees weights_var is in @data if non-NULL.
     if (!is.null(weights_var)) {
-      wt_col <- self@data[[weights_var]]
-
-      if (!is.numeric(wt_col)) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "Weight column {.field {weights_var}} must be numeric, ",
-              "not {.cls {class(wt_col)}}"
-            )
-          ),
-          class = "surveycore_error_weights_not_numeric"
-        )
-      }
-
-      n_bad <- sum(!is.na(wt_col) & wt_col <= 0)
-      if (n_bad > 0L) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "Weight column {.field {weights_var}} has {n_bad} ",
-              "non-positive value(s). All non-NA weights must be > 0."
-            )
-          ),
-          class = "surveycore_error_weights_nonpositive"
-        )
-      }
-
-      # IW-1 (#402): refuse Inf. -Inf was refused above as non-positive.
-      .validate_weights_finite(weights_var, wt_col)
+      .validate_class_weights(weights_var, self@data)
     }
 
     # ── Replicate weight columns must be numeric ──────────────────────────────
@@ -1065,37 +1061,7 @@ survey_twophase <- S7::new_class(
     # check covers a write to @data or @variables after construction.
     weights_var <- self@variables$phase1$weights
     if (!is.null(weights_var) && weights_var %in% names(self@data)) {
-      wt_col <- self@data[[weights_var]]
-
-      # Error 32: weights must be numeric
-      if (!is.numeric(wt_col)) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "Weight column {.field {weights_var}} must be numeric, ",
-              "not {.cls {class(wt_col)}}"
-            )
-          ),
-          class = "surveycore_error_weights_not_numeric"
-        )
-      }
-
-      # Error 33: all non-NA weights must be strictly positive
-      n_bad <- sum(!is.na(wt_col) & wt_col <= 0)
-      if (n_bad > 0L) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "Weight column {.field {weights_var}} has {n_bad} ",
-              "non-positive value(s). All non-NA weights must be > 0."
-            )
-          ),
-          class = "surveycore_error_weights_nonpositive"
-        )
-      }
-
-      # IW-1 (#402): refuse Inf. -Inf was refused above as non-positive.
-      .validate_weights_finite(weights_var, wt_col)
+      .validate_class_weights(weights_var, self@data)
     }
 
     # ── probs2 (#414, row TP-4) ──────────────────────────────────────────────
