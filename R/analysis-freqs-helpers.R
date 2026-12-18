@@ -539,10 +539,13 @@
 # covariances across variables, as on the per-cell path.
 #
 # Returns NULL before it raises any condition when the engine does not cover
-# the call (.cell_engine_setup() refuses it), when no variable has a level,
-# when an influence value is not finite, or when a replicate column of a
-# live cell is NA in every replicate (the per-cell path aborts on it inside
-# its loop, before the all-NA warning of a later variable).
+# the call (.cell_engine_setup() refuses it), when a variable column is not
+# atomic (.get_levels() can fail on it, and the per-cell path raises the
+# all-NA warning of an earlier variable first), when no variable has a
+# level, when a value matches no level (.freq_var_engine()), when an
+# influence value is not finite, or when a replicate column of a live cell
+# is NA in every replicate (the per-cell path aborts on it inside its loop,
+# before the all-NA warning of a later variable).
 #
 # Then, in variable order, the all-NA warning of each variable with no level,
 # then the variance step, which raises the lonely-PSU and all-NA replicate
@@ -560,6 +563,10 @@
   label_values,
   call = rlang::caller_env()
 ) {
+  atomic <- vapply(var_names, function(vn) is.atomic(design@data[[vn]]), TRUE)
+  if (!all(atomic)) {
+    return(NULL)
+  }
   levels_list <- lapply(var_names, function(vn) {
     .get_levels(design@data[[vn]][cells$domain_mask], na.rm)
   })
@@ -627,17 +634,22 @@
 #                   where the variable is not NA.
 # @param x_col      The variable (full length).
 # @param levels_vn  Its .get_levels() levels (na.rm = TRUE), at least one.
-# @return NULL (a value matches no level, an influence value is not finite,
-#   or a live column is NA in every replicate), or a named list, one element
+# @return NULL (a value matches no level, an explicit NA factor level, an
+#   influence value is not finite, or a live column is NA in every
+#   replicate), or a named list, one element
 #   per column: cell, level, live, pct, se_srs, n, n_weighted; plus tot (the
 #   n_psus x columns PSU totals, Taylor) or theta (R x columns, replicate).
 .freq_var_engine <- function(eng, x_col, levels_vn) {
   n_lvls <- length(levels_vn)
   x <- x_col[eng$rows]
+  # An explicit NA factor level (addNA()) matches no level: the per-cell path
+  # compares with ==, which never matches NA, so its rows count in the
+  # denominator only. incomparables = NA sends that input to the per-cell
+  # path, which keeps its result.
   lvl <- if (is.factor(x)) {
-    match(levels(x), levels_vn)[as.integer(x)]
+    match(levels(x), levels_vn, incomparables = NA)[as.integer(x)]
   } else {
-    match(x, levels_vn)
+    match(x, levels_vn, incomparables = NA)
   }
   if (anyNA(lvl)) {
     return(NULL)

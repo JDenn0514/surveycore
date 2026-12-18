@@ -181,7 +181,42 @@ test_that("a value outside the levels makes the variable step return NULL", {
   expect_false(is.null(.freq_var_engine(eng, d@data$chr, c("x", "y"))))
 })
 
-test_that("a replicate column NA in every replicate sends get_freqs() per-cell", {
+test_that("an explicit NA factor level sends get_freqs() per-cell", {
+  # factor(exclude = NULL) makes NA a level whose rows is.na() calls not NA.
+  # The per-cell path gives that level a proportion of 0 and counts its rows
+  # in the denominator; the engine keeps that result.
+  df <- engine_frame()
+  v <- as.character(df$cat)
+  v[1:25] <- NA
+  df$fna <- factor(v, exclude = NULL)
+  d <- engine_taylor(df)
+  expect_identical(
+    freqs_path(function() get_freqs(d, fna, group = g2)),
+    "per-cell"
+  )
+  r <- expect_engine_matches(function() get_freqs(d, fna, variance = "se"))
+  na_lvl <- is.na(r$fna)
+  expect_identical(r$n[na_lvl], 0L)
+  expect_equal(r$pct[na_lvl], 0, tolerance = 1e-12)
+})
+
+test_that("a non-atomic column keeps the per-cell order of conditions", {
+  d <- engine_taylor()
+  df <- survey_data(d)
+  df$lc <- as.list(df$chr)
+  d <- freqs_legacy(d, df)
+  expect_identical(
+    freqs_path(function() {
+      expect_warning(
+        expect_error(get_freqs(d, c(y_allna, lc)), "must be atomic"),
+        class = "surveycore_warning_all_na_freqs"
+      )
+    }),
+    "per-cell"
+  )
+})
+
+test_that("an all-NA replicate column sends get_freqs() per-cell", {
   d <- engine_replicate()
   df <- survey_data(d)
   for (col in grep("^repwt_", names(df), value = TRUE)) {
@@ -335,7 +370,7 @@ test_that("a single-level group warns with the get_freqs() wording", {
   )
   expect_warning(
     get_freqs(d, cat, group = single),
-    regexp = "only one observed level .*Grouped estimates will have a single row",
+    regexp = "only one observed level .*estimates will have a single row",
     class = "surveycore_warning_single_level"
   )
   # A group with no non-NA value: get_freqs()'s own wording
