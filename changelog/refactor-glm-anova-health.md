@@ -15,6 +15,20 @@ no change to the exported API. No release note.
 `R/` files changed: `R/glm.R`, `R/glm-anova.R`, `R/glm-clean.R`. Every new
 helper is in the one file that uses it.
 
+## Changes
+
+- `refactor(glm): share the anova guards and split the long GLM functions`
+- `style(glm): wrap long strings, snake-case names, move survey_glm() helpers`
+- `test(glm): pin the comparison-path hints of the shared anova guards`
+
+## Files Modified
+
+- `R/glm.R`
+- `R/glm-anova.R`
+- `R/glm-clean.R`
+- `tests/testthat/test-glm-anova.R`
+- `changelog/refactor-glm-anova-health.md`
+
 ## Findings done
 
 - **B10, the anova guards.** `.check_same_fit_rows()` holds the
