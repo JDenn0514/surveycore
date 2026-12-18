@@ -812,7 +812,7 @@ test_that("SDR replicate LRT on three terms matches regTermTest() [oracle]", {
   }
 })
 
-test_that("Taylor quasibinomial LRT on three terms matches regTermTest() [oracle]", {
+test_that("quasibinomial LRT on three terms matches regTermTest() [oracle]", {
   skip_if_not_installed("survey")
   suppressPackageStartupMessages(library(survey))
   nh <- nhanes_2017[

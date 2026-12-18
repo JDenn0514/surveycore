@@ -1536,10 +1536,10 @@ test_that("a two-phase design keeps the refit", {
 
 test_that("a nonprob design keeps the refit", {
   # survey_glm() warns once per session on a nonprob design (SRS variance),
-  # so whether this call warns depends on the tests before it.
-  fit <- suppressWarnings(
-    survey_glm(make_all_designs()$calibrated, y1 ~ y2 + y3)
-  )
+  # so whether this call warns depends on the tests before it. The warning
+  # is turned off here; this block tests only the route.
+  local_mocked_bindings(.warn_nonprob_srs_fallback = function() NULL)
+  fit <- survey_glm(make_all_designs()$calibrated, y1 ~ y2 + y3)
   expect_null(.refit_drop_route(fit, "y3", y1 ~ y2))
 })
 
