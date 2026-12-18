@@ -13,7 +13,18 @@ in `R/`. Each new helper stays in the file that uses it.
 
 No release note: users see no change.
 
-## What changed
+## Files Modified
+
+- `R/analysis-corr-latent.R` — eleven helpers split out of
+  `.corr_latent_pair()` and `.corr_replicate_variance_latent()`
+- `R/analysis-methods-coef-vcov.R` — `.confint_resolve_parm()` and
+  `.confint_est_se()` split out of `confint.survey_result()`
+- `tests/testthat/test-analysis-methods-coef-vcov.R` — four blocks for the
+  empty-matrix exit and the `parm` warnings
+- `tests/testthat/test-analysis-corr-latent-variance.R` — three blocks for
+  the PC-10 warnings and `.corr_latent_rho_z()`
+
+## Changes
 
 `R/analysis-corr-latent.R`:
 
