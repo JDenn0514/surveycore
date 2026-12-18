@@ -1512,3 +1512,382 @@
       3 psu_1 stratum_1   378  14.4  52.8  0.119     1 B    
       # i 47 more rows
 
+# print.survey_taylor SRS design_info=TRUE output matches snapshot
+
+    Code
+      print(d, design_info = TRUE, n = 3L)
+    Message
+      
+      -- Survey Design ---------------------------------------------------------------
+      <survey_taylor> (Taylor series linearization)
+      Sample size: 30
+      
+      
+      -- Design specification --
+      
+      * Weights: ..surveycore_wt..
+      * FPC: not specified
+      * Nesting: FALSE
+      
+      Design variables: ..surveycore_wt..
+      
+    Output
+      # A tibble: 30 x 9
+        psu   strata      fpc    wt    y1    y2    y3 group ..surveycore_wt..
+        <chr> <chr>     <dbl> <dbl> <dbl> <dbl> <int> <chr>             <int>
+      1 psu_1 stratum_1   218  14.3  41.5 1.04      1 B                     1
+      2 psu_1 stratum_1   218  21.8  25.9 0.921     1 B                     1
+      3 psu_2 stratum_1   218  14.4  50.4 0.721     0 B                     1
+      # i 27 more rows
+
+# print.survey_taylor probs design_info=TRUE output matches snapshot
+
+    Code
+      print(d, design_info = TRUE, n = 3L)
+    Message
+      
+      -- Survey Design ---------------------------------------------------------------
+      <survey_taylor> (Taylor series linearization)
+      Sample size: 50
+      
+      
+      -- Design specification --
+      
+      * IDs: psu (10 PSUs)
+      * Strata: strata (2 strata)
+      * Weights: ..surveycore_wt..
+      * Weights provided as: sampling probabilities (converted)
+      * FPC: not specified
+      * Nesting: TRUE
+      
+      Design variables: psu, ..surveycore_wt.., and strata
+      
+    Output
+      # A tibble: 50 x 10
+        psu   strata      fpc    wt    y1     y2    y3 group   prob ..surveycore_wt..
+        <chr> <chr>     <dbl> <dbl> <dbl>  <dbl> <int> <chr>  <dbl>             <dbl>
+      1 psu_1 stratum_1   378  14.3  50.9 -0.122     1 A     0.0701              14.3
+      2 psu_1 stratum_1   378  21.8  20.1  0.188     0 B     0.0459              21.8
+      3 psu_1 stratum_1   378  14.4  52.8  0.119     1 B     0.0697              14.4
+      # i 47 more rows
+
+# summary.survey_taylor SRS output matches snapshot
+
+    Code
+      summary(make_srs_design())
+    Message
+      
+      -- Survey Design Summary -------------------------------------------------------
+      Type: Taylor series linearization
+      Sample size: 30
+      Weighted N: 30
+      
+      
+      -- Design --
+      
+      IDs: none (SRS)
+      Strata: none
+      Weights: ..surveycore_wt..
+      * Range: 1 – 1
+      * Mean: 1
+      * CV: 0
+      
+      Metadata: 0 of 9 variable(s) labeled
+
+# print and summary of a two-phase design with Phase 2 fields match snapshot
+
+    Code
+      print(d, full = TRUE, n = 3L)
+    Message
+      
+      -- Survey Design ---------------------------------------------------------------
+      <survey_twophase> (method: full)
+      Phase 1 sample size: 80
+      Phase 2 sample size: 40
+      
+      
+      -- Phase 1 design --
+      
+      * IDs: psu (10 PSUs)
+      * Strata: strata (2 strata)
+      * Weights: wt
+      
+      
+      -- Phase 2 design --
+      
+      * Subset: subset
+      * IDs: psu
+      * Strata: strata
+      
+      
+      -- Metadata --
+      
+      0 variable(s) labeled
+      
+    Output
+      # A tibble: 80 x 11
+        psu   strata      fpc    wt    y1     y2    y3 group subset phase1_prob
+        <chr> <chr>     <dbl> <dbl> <dbl>  <dbl> <int> <chr> <lgl>        <dbl>
+      1 psu_1 stratum_1   399  8.11  56.8 -1.17      0 A     FALSE       0.0952
+      2 psu_1 stratum_1   399  9.05  49.4  1.34      0 A     TRUE        0.0952
+      3 psu_1 stratum_1   399 12.6   51.4 -0.725     0 C     FALSE       0.0952
+      # i 77 more rows
+      # i 1 more variable: phase2_prob <dbl>
+    Code
+      summary(d)
+    Message
+      
+      -- Survey Design Summary -------------------------------------------------------
+      Type: two-phase sampling (method: full)
+      Phase 1 sample size: 80
+      Phase 2 sample size: 40
+      
+      
+      -- Phase 1 design --
+      
+      IDs: psu (10 PSUs)
+      Strata: strata (2 strata)
+      Weights: wt
+      Weighted N: 748
+      
+      
+      -- Phase 2 design --
+      
+      Subset: subset
+      IDs: psu
+      Strata: strata
+      
+      Metadata: 0 of 11 variable(s) labeled
+
+# summary.survey_twophase with an SRS phase 1 output matches snapshot
+
+    Code
+      print(d, design_info = TRUE, n = 3L)
+    Message
+      
+      -- Survey Design ---------------------------------------------------------------
+      <survey_twophase> (method: simple)
+      Phase 1 sample size: 60
+      Phase 2 sample size: 29
+      
+      
+      -- Phase 1 design --
+      
+      * Weights: wt
+      
+      
+      -- Phase 2 design --
+      
+      * Subset: subset
+      
+    Output
+      # A tibble: 60 x 11
+        psu   strata      fpc    wt    y1     y2    y3 group subset phase1_prob
+        <chr> <chr>     <dbl> <dbl> <dbl>  <dbl> <int> <chr> <lgl>        <dbl>
+      1 psu_1 stratum_1   451  14.3  60.4 -2.02      0 B     TRUE        0.0687
+      2 psu_1 stratum_1   451  21.8  59.2 -1.22      0 B     FALSE       0.0687
+      3 psu_1 stratum_1   451  14.4  57.2  0.180     1 B     FALSE       0.0687
+      # i 57 more rows
+      # i 1 more variable: phase2_prob <dbl>
+    Code
+      summary(d)
+    Message
+      
+      -- Survey Design Summary -------------------------------------------------------
+      Type: two-phase sampling (method: simple)
+      Phase 1 sample size: 60
+      Phase 2 sample size: 29
+      
+      
+      -- Phase 1 design --
+      
+      IDs: none (SRS)
+      Strata: none
+      Weights: wt
+      Weighted N: 747
+      
+      
+      -- Phase 2 design --
+      
+      Subset: subset
+      
+      Metadata: 0 of 11 variable(s) labeled
+
+# print shows the Groups line on the replicate, two-phase and nonprob classes
+
+    Code
+      print(d_rep, n = 3L)
+    Message
+      
+      -- Survey Design ---------------------------------------------------------------
+      <survey_replicate> (BRR, 5 replicates)
+      Sample size: 50
+      Groups: strata
+      
+    Output
+      # A tibble: 50 x 13
+        psu   strata      fpc    wt    y1     y2    y3 group repwt_1 repwt_2 repwt_3
+        <chr> <chr>     <dbl> <dbl> <dbl>  <dbl> <int> <chr>   <dbl>   <dbl>   <dbl>
+      1 psu_1 stratum_1   378  14.3  50.9 -0.122     1 A        14.4    13.2    13.3
+      2 psu_1 stratum_1   378  21.8  20.1  0.188     0 B        19.0    22.6    20.3
+      3 psu_1 stratum_1   378  14.4  52.8  0.119     1 B        11.6    12.6    15.2
+      # i 47 more rows
+      # i 2 more variables: repwt_4 <dbl>, repwt_5 <dbl>
+    Code
+      print(d_two, n = 3L)
+    Message
+      
+      -- Survey Design ---------------------------------------------------------------
+      <survey_twophase> (method: full)
+      Phase 1 sample size: 60
+      Phase 2 sample size: 29
+      Groups: strata
+      
+    Output
+      # A tibble: 60 x 11
+        psu   strata      fpc    wt    y1     y2    y3 group subset phase1_prob
+        <chr> <chr>     <dbl> <dbl> <dbl>  <dbl> <int> <chr> <lgl>        <dbl>
+      1 psu_1 stratum_1   451  14.3  60.4 -2.02      0 B     TRUE        0.0687
+      2 psu_1 stratum_1   451  21.8  59.2 -1.22      0 B     FALSE       0.0687
+      3 psu_1 stratum_1   451  14.4  57.2  0.180     1 B     FALSE       0.0687
+      # i 57 more rows
+      # i 1 more variable: phase2_prob <dbl>
+    Code
+      print(d_np, n = 3L)
+    Message
+      
+      -- Survey Design ---------------------------------------------------------------
+      <survey_nonprob> (non-probability) [experimental]
+      * Variance: SRS approximation (no bootstrap replicate weights)
+      Sample size: 30
+      Groups: strata
+      
+    Output
+      # A tibble: 30 x 8
+        psu   strata      fpc    wt    y1     y2    y3 group
+        <chr> <chr>     <dbl> <dbl> <dbl>  <dbl> <int> <chr>
+      1 psu_1 stratum_1   145  14.3  55.0 -0.727     1 A    
+      2 psu_1 stratum_1   145  12.9  32.8  1.30      1 B    
+      3 psu_1 stratum_1   145  17.8  42.2  0.336     1 A    
+      # i 27 more rows
+
+# print and summary of a nonprob design with full = TRUE match snapshot
+
+    Code
+      print(d, full = TRUE, n = 3L)
+    Message
+      
+      -- Survey Design ---------------------------------------------------------------
+      <survey_nonprob> (non-probability) [experimental]
+      * Variance: SRS approximation (no bootstrap replicate weights)
+      Sample size: 30
+      Weighted N: 339
+      
+      
+      -- Design specification --
+      
+      * Weights: cal_wt
+      * Calibration provenance: none stored
+      
+      Design variables: cal_wt
+      
+      
+      -- Weight distribution --
+      
+      * Range: 5.06 – 22.46
+      * Mean: 11.31
+      * CV: 0.381
+      
+      
+      -- Metadata --
+      
+      0 variable(s) labeled
+      
+    Output
+      # A tibble: 30 x 9
+        psu   strata      fpc    wt    y1     y2    y3 group cal_wt
+        <chr> <chr>     <dbl> <dbl> <dbl>  <dbl> <int> <chr>  <dbl>
+      1 psu_1 stratum_1   145  14.3  55.0 -0.727     1 A       13.7
+      2 psu_1 stratum_1   145  12.9  32.8  1.30      1 B       13.6
+      3 psu_1 stratum_1   145  17.8  42.2  0.336     1 A       17.5
+      # i 27 more rows
+    Code
+      summary(d)
+    Message
+      
+      -- Survey Design Summary -------------------------------------------------------
+      Type: non-probability [experimental]
+      Sample size: 30
+      Weighted N: 339
+      
+      
+      -- Design --
+      
+      Weights: cal_wt
+      * Range: 5.06 – 22.46
+      * Mean: 11.31
+      * CV: 0.381
+      Calibration provenance: none stored
+      
+      Metadata: 0 of 9 variable(s) labeled
+
+# print() hidden-variable note matches snapshot on every design class
+
+    Code
+      print(designs$replicate, n = 1L)
+    Message
+      
+      -- Survey Design ---------------------------------------------------------------
+      <survey_replicate> (BRR, 5 replicates)
+      Sample size: 50
+      
+    Output
+      # A tibble: 50 x 2
+           y1     y2
+        <dbl>  <dbl>
+      1  50.9 -0.122
+      # i 49 more rows
+    Message
+      
+      i Design variables preserved but hidden: wt, repwt_1, repwt_2, repwt_3,
+        repwt_4, and repwt_5.
+      i Use `print(x, full = TRUE)` to show all variables.
+    Code
+      print(designs$twophase, n = 1L)
+    Message
+      
+      -- Survey Design ---------------------------------------------------------------
+      <survey_twophase> (method: full)
+      Phase 1 sample size: 60
+      Phase 2 sample size: 29
+      
+    Output
+      # A tibble: 60 x 2
+           y1    y2
+        <dbl> <dbl>
+      1  60.4 -2.02
+      # i 59 more rows
+    Message
+      
+      i Design variables preserved but hidden: psu, wt, strata, fpc, and subset.
+      i Use `print(x, full = TRUE)` to show all variables.
+    Code
+      print(designs$nonprob, n = 1L)
+    Message
+      
+      -- Survey Design ---------------------------------------------------------------
+      <survey_nonprob> (non-probability) [experimental]
+      * Variance: SRS approximation (no bootstrap replicate weights)
+      Sample size: 30
+      
+    Output
+      # A tibble: 30 x 2
+           y1     y2
+        <dbl>  <dbl>
+      1  55.0 -0.727
+      # i 29 more rows
+    Message
+      
+      i Design variables preserved but hidden: wt.
+      i Use `print(x, full = TRUE)` to show all variables.
+

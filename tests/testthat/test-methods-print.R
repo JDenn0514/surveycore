@@ -2192,3 +2192,112 @@ test_that("print() with visible_vars output matches snapshot", {
     print(d, n = 3L, full = TRUE)
   })
 })
+
+# ── Shared print sections: one snapshot per class and optional section ──────
+# The print and summary methods share their header, weight, metadata and data
+# sections through helpers in R/methods-print.R. Each block below pins one
+# branch of a shared section on a class the snapshots above do not reach, so
+# a helper that drifts for one class turns a snapshot red.
+
+test_that("print.survey_taylor SRS design_info=TRUE output matches snapshot", {
+  withr::local_options(list(width = 80L, cli.width = 80L))
+  d <- make_srs_design()
+  expect_snapshot(print(d, design_info = TRUE, n = 3L))
+})
+
+test_that("print.survey_taylor probs design_info=TRUE output matches snapshot", {
+  withr::local_options(list(width = 80L, cli.width = 80L))
+  df <- make_survey_data(n = 50L, n_psu = 10L, n_strata = 2L, seed = 42L)
+  df$prob <- 1 / df$wt
+  d <- as_survey(df, ids = psu, probs = prob, strata = strata, nest = TRUE)
+  expect_snapshot(print(d, design_info = TRUE, n = 3L))
+})
+
+test_that("summary.survey_taylor SRS output matches snapshot", {
+  withr::local_options(list(width = 80L, cli.width = 80L))
+  expect_snapshot(summary(make_srs_design()))
+})
+
+test_that("print and summary of a two-phase design with Phase 2 fields match snapshot", {
+  withr::local_options(list(width = 80L, cli.width = 80L))
+  df <- make_survey_data(
+    n = 80L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "twophase",
+    seed = 99L
+  )
+  phase1 <- as_survey(
+    df,
+    ids = psu,
+    weights = wt,
+    strata = strata,
+    fpc = fpc,
+    nest = TRUE
+  )
+  d <- as_survey_twophase(
+    phase1,
+    subset = subset,
+    ids2 = psu,
+    strata2 = strata
+  )
+  expect_snapshot({
+    print(d, full = TRUE, n = 3L)
+    summary(d)
+  })
+})
+
+test_that("summary.survey_twophase with an SRS phase 1 output matches snapshot", {
+  withr::local_options(list(width = 80L, cli.width = 80L))
+  df <- make_survey_data(
+    n = 60L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "twophase",
+    seed = 42L
+  )
+  phase1 <- as_survey(df, weights = wt)
+  d <- as_survey_twophase(phase1, subset = subset, method = "simple")
+  expect_snapshot({
+    print(d, design_info = TRUE, n = 3L)
+    summary(d)
+  })
+})
+
+test_that("print shows the Groups line on the replicate, two-phase and nonprob classes", {
+  withr::local_options(list(width = 80L, cli.width = 80L))
+  df_np <- make_survey_data(n = 30L, n_psu = 6L, n_strata = 2L, seed = 42L)
+  d_rep <- make_rep_design()
+  d_rep@groups <- "strata"
+  d_two <- make_twophase_design()
+  d_two@groups <- "strata"
+  d_np <- as_survey_nonprob(df_np, weights = wt)
+  d_np@groups <- "strata"
+  expect_snapshot({
+    print(d_rep, n = 3L)
+    print(d_two, n = 3L)
+    print(d_np, n = 3L)
+  })
+})
+
+test_that("print and summary of a nonprob design with full = TRUE match snapshot", {
+  withr::local_options(list(width = 80L, cli.width = 80L))
+  df <- make_survey_data(n = 30L, n_psu = 6L, n_strata = 2L, seed = 42L)
+  set.seed(123L)
+  df$cal_wt <- df$wt * runif(nrow(df), 0.9, 1.1)
+  d <- as_survey_nonprob(df, weights = cal_wt)
+  expect_snapshot({
+    print(d, full = TRUE, n = 3L)
+    summary(d)
+  })
+})
+
+test_that("print() hidden-variable note matches snapshot on every design class", {
+  withr::local_options(list(width = 80L, cli.width = 80L))
+  designs <- make_visible_designs()
+  expect_snapshot({
+    print(designs$replicate, n = 1L)
+    print(designs$twophase, n = 1L)
+    print(designs$nonprob, n = 1L)
+  })
+})
