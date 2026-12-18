@@ -680,6 +680,67 @@ test_that("as_tbl_svy() and from_tbl_svy() refuse when srvyr is absent", {
   )
 })
 
+test_that("each missing-package error names its exported function as call", {
+  local_mocked_bindings(.pkg_available = function(pkg) FALSE)
+  d <- make_taylor()
+  cnd <- expect_error(
+    as_svydesign(d),
+    class = "surveycore_error_pkg_not_installed"
+  )
+  expect_identical(rlang::call_name(cnd$call), "as_svydesign")
+  cnd <- expect_error(
+    as_tbl_svy(d),
+    class = "surveycore_error_pkg_not_installed"
+  )
+  expect_identical(rlang::call_name(cnd$call), "as_tbl_svy")
+  cnd <- expect_error(
+    from_svydesign(data.frame(x = 1)),
+    class = "surveycore_error_pkg_not_installed"
+  )
+  expect_identical(rlang::call_name(cnd$call), "from_svydesign")
+  cnd <- expect_error(
+    from_tbl_svy(data.frame(x = 1)),
+    class = "surveycore_error_pkg_not_installed"
+  )
+  expect_identical(rlang::call_name(cnd$call), "from_tbl_svy")
+})
+
+test_that("the missing-package error text names the package and function", {
+  local_mocked_bindings(.pkg_available = function(pkg) pkg != "srvyr")
+  d <- make_taylor()
+  cnd <- expect_error(
+    as_tbl_svy(d),
+    class = "surveycore_error_pkg_not_installed"
+  )
+  msg <- cli::ansi_strip(conditionMessage(cnd))
+  expect_match(
+    msg,
+    "srvyr must be installed to use `as_tbl_svy()`.",
+    fixed = TRUE
+  )
+  expect_match(
+    msg,
+    "Install it with `install.packages(\"srvyr\")`.",
+    fixed = TRUE
+  )
+  local_mocked_bindings(.pkg_available = function(pkg) FALSE)
+  cnd <- expect_error(
+    from_svydesign(data.frame(x = 1)),
+    class = "surveycore_error_pkg_not_installed"
+  )
+  msg <- cli::ansi_strip(conditionMessage(cnd))
+  expect_match(
+    msg,
+    "survey must be installed to use `from_svydesign()`.",
+    fixed = TRUE
+  )
+  expect_match(
+    msg,
+    "Install it with `install.packages(\"survey\")`.",
+    fixed = TRUE
+  )
+})
+
 
 # ── Coverage additions ────────────────────────────────────────────────────────
 
