@@ -2043,11 +2043,12 @@ ENGINE_PSU_BLOCK <- 32L
 #
 # The engine is plain R and stores nothing on the design. The statistic's
 # own step (.mean_cells_engine(), .total_cells_engine(),
-# .ratio_cells_engine()) builds its values and influence columns from these
-# parts:
+# .ratio_cells_engine(), .freq_cells_engine()) builds its values and
+# influence columns from these parts:
 #
 #   .cell_engine_setup()       NULL (the caller keeps the per-cell path) or
 #                              the `eng` list below
+#   .cell_engine_keep()        the `eng` list restricted to some rows
 #   .cell_engine_sums()        cells x k sums by a dense key
 #   .cell_engine_psu_totals()  the n_psus x (cells * k) totals of influence
 #                              columns (Taylor)
@@ -2117,18 +2118,12 @@ ENGINE_PSU_BLOCK <- 32L
   if (!all(is.finite(w))) {
     return(NULL)
   }
-  n_cells <- cells$n
-  n_g <- tabulate(g, nbins = n_cells)
-  w_sum <- .cell_engine_sums(w, g, n_cells)[, 1L]
   eng <- list(
     route = route,
     rows = rows,
     g = g,
-    n_cells = n_cells,
+    n_cells = cells$n,
     w = w,
-    n_g = n_g,
-    w_sum = w_sum,
-    live = n_g > 0L & w_sum > 0,
     lonely_psu = lonely_psu,
     vars = vars
   )
@@ -2139,7 +2134,41 @@ ENGINE_PSU_BLOCK <- 32L
     eng$rep_mat <- as.matrix(design@data[, vars$repweights, drop = FALSE])
     storage.mode(eng$rep_mat) <- "double"
   }
+  .cell_engine_counts(eng)
+}
+
+# Sets eng$n_g (rows per cell), eng$w_sum (weight total per cell) and
+# eng$live (n_g > 0 & w_sum > 0) from eng$g and eng$w.
+.cell_engine_counts <- function(eng) {
+  eng$n_g <- tabulate(eng$g, nbins = eng$n_cells)
+  eng$w_sum <- .cell_engine_sums(eng$w, eng$g, eng$n_cells)[, 1L]
+  eng$live <- eng$n_g > 0L & eng$w_sum > 0
   eng
+}
+
+# ── .cell_engine_keep() ───────────────────────────────────────────────────────
+#
+# The .cell_engine_setup() list restricted to the rows where keep is TRUE,
+# with the counts of each cell computed again. get_freqs() builds one setup
+# for all its variables (keep = NULL) and restricts it to the non-NA rows of
+# each variable, so the PSU frame and the replicate matrix are built once.
+#
+# @param eng   The .cell_engine_setup() list.
+# @param keep  Logical vector, one per row of design@data.
+# @return The list, with rows, g, w, psu (Taylor), n_g, w_sum and live for
+#   the kept rows only.
+.cell_engine_keep <- function(eng, keep) {
+  sel <- keep[eng$rows]
+  if (all(sel)) {
+    return(eng)
+  }
+  eng$rows <- eng$rows[sel]
+  eng$g <- eng$g[sel]
+  eng$w <- eng$w[sel]
+  if (!is.null(eng$psu)) {
+    eng$psu <- eng$psu[sel]
+  }
+  .cell_engine_counts(eng)
 }
 
 # "taylor" or "replicate" when the engine covers the design and na.rm, else
@@ -2311,7 +2340,8 @@ ENGINE_PSU_BLOCK <- 32L
 # with added zeros has the same bits, so each total equals the per-cell
 # path's. Blocks of at most ENGINE_PSU_BLOCK columns bound the matrix; every
 # row is in one cell, so each row is read once. One column needs no matrix:
-# a rowsum() padded with one zero per PSU returns every PSU in order.
+# a rowsum() padded with one zero per PSU returns every PSU in order. One
+# cell needs no zeros either: its influence matrix is summed by PSU as it is.
 #
 # @param eng   The .cell_engine_setup() list (route "taylor").
 # @param infl  Numeric matrix (or vector, k = 1), one row per eng$rows.
@@ -2334,6 +2364,12 @@ ENGINE_PSU_BLOCK <- 32L
   per_block <- max(1L, ENGINE_PSU_BLOCK %/% k)
   for (first in seq(1L, n_cells, by = per_block)) {
     blk <- first:min(n_cells, first + per_block - 1L)
+    if (n_cells == 1L) {
+      # One cell holds every row: infl is the block matrix
+      s <- rowsum(infl, eng$psu, reorder = FALSE)
+      out[as.integer(rownames(s)), ] <- s
+      next
+    }
     in_blk <- which(eng$g >= first & eng$g <= max(blk))
     if (length(in_blk) == 0L) {
       next
