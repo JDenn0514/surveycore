@@ -62,7 +62,7 @@ None. Internal restructuring with no change in behaviour.
 ## Verification
 
 - `run-gates.sh --tests` on this tree: `[ FAIL 0 | WARN 0 | SKIP 2 |
-  PASS 19333 ]`, air and lintr clean, no `_snaps/` change.
+  PASS 19359 ]`, air and lintr clean, no `_snaps/` change.
 - A script ran 59 cases against `origin/develop` and this branch and
   recorded every condition each one raises: class, message, call, the
   parent's call, and the order. The two records are identical. The cases
