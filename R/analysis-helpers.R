@@ -1272,10 +1272,49 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
   } else {
     crossprod(rep_mat[gram_rows, , drop = FALSE])
   }
+  fit <- .gram_decide(gram, col_sq, tol, nrow(rep_mat))
+  if (is.null(fit)) {
+    return(NA_integer_)
+  }
+  kept <- fit$kept
+  dropped <- fit$dropped
+  if (length(dropped) > 0L) {
+    n <- nrow(rep_mat)
+    nonzero <- fit$nonzero
+    col_norm <- fit$col_norm
+    coef_d <- fit$drop_coef[kept, dropped, drop = FALSE] / col_norm[kept]
+    resid <- rep_mat[, nonzero[dropped], drop = FALSE] *
+      rep(1 / col_norm[dropped], each = n) -
+      rep_mat[, nonzero[kept], drop = FALSE] %*% coef_d
+    rel_resid <- sqrt(colSums(resid * resid))
+    err <- fit$noise *
+      (1 + colSums(abs(fit$drop_coef[, dropped, drop = FALSE])))
+    if (any(rel_resid + err >= tol)) {
+      return(NA_integer_)
+    }
+  }
+  length(kept)
+}
+
+
+# ── .gram_decide() ────────────────────────────────────────────────────────────
+#
+# The keep and drop decisions of .gram_rank() on a Gram matrix. A keep is
+# proved here; a drop is only a candidate, and the caller proves it over all
+# rows.
+#
+# @param gram    R x R Gram matrix of some rows of the replicate weights.
+# @param col_sq  Numeric(R), the squared column norms over all n rows.
+# @param tol     The relative tolerance of qr().
+# @param n       The number of rows of the whole matrix (for the noise).
+# @return NULL when a decision cannot be proved, else a named list: kept and
+#   dropped (positions in `nonzero`), drop_coef, nonzero, col_norm, noise.
+#' @noRd
+.gram_decide <- function(gram, col_sq, tol, n) {
   nonzero <- which(col_sq > 0)
   col_norm <- sqrt(col_sq[nonzero])
   corr <- gram[nonzero, nonzero, drop = FALSE] / tcrossprod(col_norm)
-  noise <- 100 * (sqrt(nrow(rep_mat)) + ncol(rep_mat)) * .Machine$double.eps
+  noise <- 100 * (sqrt(n) + ncol(gram)) * .Machine$double.eps
   n_col <- length(nonzero)
   upper <- matrix(0, n_col, n_col)
   drop_coef <- matrix(0, n_col, n_col)
@@ -1300,22 +1339,83 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
       drop_coef[kept, j] <- coef
       dropped <- c(dropped, j)
     } else {
-      return(NA_integer_)
+      return(NULL)
     }
   }
-  if (length(dropped) > 0L) {
-    n <- nrow(rep_mat)
-    coef_d <- drop_coef[kept, dropped, drop = FALSE] / col_norm[kept]
-    resid <- rep_mat[, nonzero[dropped], drop = FALSE] *
-      rep(1 / col_norm[dropped], each = n) -
-      rep_mat[, nonzero[kept], drop = FALSE] %*% coef_d
-    rel_resid <- sqrt(colSums(resid * resid))
-    err <- noise * (1 + colSums(abs(drop_coef[, dropped, drop = FALSE])))
-    if (any(rel_resid + err >= tol)) {
-      return(NA_integer_)
+  list(
+    kept = kept,
+    dropped = dropped,
+    drop_coef = drop_coef,
+    nonzero = nonzero,
+    col_norm = col_norm,
+    noise = noise
+  )
+}
+
+
+# ── .repweights_rank_cells() ──────────────────────────────────────────────────
+#
+# .repweights_rank() of the replicate rows of every cell, without a copy of
+# a large cell's rows of the matrix. For a cell of at least 40 R rows (route
+# 1 of .repweights_rank()), the squared column norms come from one pass over
+# the columns, and the Gram matrix from the cell's 20 R spread rows. Each
+# norm is sum() over the cell's rows in row order, the bits of colSums() on
+# the cell's rows, so the decisions are the ones .repweights_rank() makes.
+# A cell this cannot settle calls .repweights_rank() on its own rows: fewer
+# than 40 R rows, a norm that is 0 or outside 1e-200 to 1e200, a candidate
+# drop (its proof reads every row), or a decision not proved. A single cell
+# that holds every row of rep_mat goes to .repweights_rank() as it is.
+#
+# @param rep_mat  Numeric (double) matrix, the replicate weights of every
+#   data row.
+# @param rows     Integer, the data rows in a cell, ascending.
+# @param g        Integer, the cell of each of `rows` (1..n_cells).
+# @param n_cells  The number of cells.
+# @param tol      The relative tolerance of qr().
+# @return Integer(n_cells), the rank of each cell (0 for a cell with no row).
+#' @noRd
+.repweights_rank_cells <- function(rep_mat, rows, g, n_cells, tol = 1e-5) {
+  if (n_cells == 1L && length(rows) == nrow(rep_mat)) {
+    return(.repweights_rank(rep_mat, tol))
+  }
+  n_rep <- ncol(rep_mat)
+  counts <- tabulate(g, nbins = n_cells)
+  # order() is stable, so each cell's rows stay ascending
+  by_cell <- rows[order(g)]
+  last <- cumsum(counts)
+  first <- last - counts + 1L
+  rank <- rep(NA_integer_, n_cells)
+  for (cell in which(counts >= 40L * n_rep)) {
+    cell_rows <- by_cell[first[[cell]]:last[[cell]]]
+    # One column at a time: two n_c copies per column, not an n_c x R one
+    sq <- vapply(
+      seq_len(n_rep),
+      function(j) {
+        x <- rep_mat[cell_rows, j]
+        sum(x * x)
+      },
+      numeric(1L)
+    )
+    if (!all(sq > 1e-200 & sq < 1e200)) {
+      next
+    }
+    n <- counts[[cell]]
+    sub <- cell_rows[unique(round(seq(1, n, length.out = 20L * n_rep)))]
+    fit <- .gram_decide(
+      crossprod(rep_mat[sub, , drop = FALSE]),
+      sq,
+      tol,
+      n
+    )
+    if (!is.null(fit) && length(fit$dropped) == 0L) {
+      rank[[cell]] <- length(fit$kept)
     }
   }
-  length(kept)
+  for (cell in which(is.na(rank))) {
+    cell_rows <- by_cell[seq_len(counts[[cell]]) + first[[cell]] - 1L]
+    rank[[cell]] <- .repweights_rank(rep_mat[cell_rows, , drop = FALSE], tol)
+  }
+  rank
 }
 
 
