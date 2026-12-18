@@ -133,14 +133,7 @@
   rep_y <- .freq_rep_total(num, rep_mat) # cell count per replicate
   rep_p <- ifelse(rep_N_d > 0, rep_y / rep_N_d, NA_real_)
 
-  R <- ncol(rep_mat)
-  na_dropped <- sum(is.na(rep_p))
-  na_frac <- na_dropped / R
-  if (
-    isTRUE(
-      .nonprob_rep_na_warn(design, na_frac, na_dropped, R, vars$scale)
-    )
-  ) {
+  if (.nonprob_rep_all_na(design, rep_p)) {
     return(list(
       pct = NA_real_,
       se = NA_real_,
@@ -151,16 +144,7 @@
     ))
   }
 
-  v <- .svy_rep_var(
-    rep_p,
-    scale = vars$scale,
-    rscales = if (!is.null(vars$rscales)) vars$rscales else rep(1L, R),
-    mse = isTRUE(vars$mse),
-    coef = p,
-    call = call
-  )
-
-  se <- sqrt(max(0, v))
+  se <- .design_rep_se(design, rep_p, p, call = call)
   # SRS-equivalent SE for deff. survey counts every row of a replicate
   # design in n, so n is the group row count here.
   in_grp <- denom > 0
@@ -218,12 +202,8 @@
   call = rlang::caller_env()
 ) {
   data <- design@data
-  ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]] # logical, full length
-
-  w_full <- data[[ph1_vars$weights]]
-  pi2_full <- .compute_phase2_probs(design, subset)
-  cal_wt <- w_full / pi2_full
+  cal_wt <- .twophase_cal_weights(design, subset)
 
   # Restrict to Phase 2 rows
   num_ph2 <- num[subset]
@@ -253,11 +233,7 @@
   ph2_idx <- which(subset)
   influence[ph2_idx] <- cal_ph2 * (num_ph2 - p * denom_ph2) / N_d
 
-  lonely.psu <- getOption("survey.lonely.psu", "remove")
-  v_raw <- .twophasevar(influence, design, lonely.psu, dropped, call = call)
-  v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L, 1L] else as.numeric(v_raw)
-
-  se <- sqrt(max(0, v_scalar))
+  se <- .twophase_scalar_se(influence, design, dropped, call = call)
   # SRS-equivalent SE for deff, on the phase 2 weights
   in_grp <- denom_ph2 > 0
   srs_var <- .srs_mean_var(num_ph2[in_grp], cal_ph2[in_grp])
@@ -450,22 +426,6 @@
   invisible(NULL)
 }
 
-# ── .warn_all_na_freqs() ──────────────────────────────────────────────────────
-#
-# get_freqs() with na.rm = TRUE: warn, class surveycore_warning_all_na_freqs,
-# for a variable with no non-NA value in the domain. It adds no row.
-.warn_all_na_freqs <- function(vn) {
-  cli::cli_warn(
-    c(
-      "!" = paste0(
-        "All values of {.field {vn}} are {.code NA} with ",
-        "{.arg na.rm = TRUE}. Returning 0 rows."
-      )
-    ),
-    class = "surveycore_warning_all_na_freqs"
-  )
-}
-
 # The display name of a variable in the names_to column of a get_freqs()
 # call with two or more variables: its label when label_vars is TRUE and it
 # has one, else its name.
@@ -604,7 +564,7 @@
     parts[[i]] <- part
   }
   for (vn in var_names[!has_lvls]) {
-    .warn_all_na_freqs(vn)
+    .warn_all_na_levels(vn, "surveycore_warning_all_na_freqs")
   }
   .freq_engine_combine(eng, parts[has_lvls], cells$min_cell_n, call = call)
 }
@@ -786,32 +746,18 @@
     vl <- x_meta_list[[vn]]$value_labels # named vector or NULL
     vl_map <- .value_label_map(vl, x_col)
 
-    # domain-only x values for level detection
-    x_domain <- x_col[cells$domain_mask]
-
-    # ── All-NA check ──────────────────────────────────────────────────────────
-    if (!na.rm) {
-      if (all(is.na(x_domain))) {
-        cli::cli_abort(
-          c(
-            "x" = "All values of {.field {vn}} are {.code NA}.",
-            "i" = paste0(
-              "Cannot compute estimate with {.arg na.rm = FALSE}. ",
-              "Set {.arg na.rm = TRUE} to exclude {.code NA} values."
-            )
-          ),
-          call = call,
-          class = "surveycore_error_all_na"
-        )
-      }
-    }
-
-    # ── Get levels ────────────────────────────────────────────────────────────
-    levels_vn <- .get_levels(x_domain, na.rm)
-
-    if (na.rm && length(levels_vn) == 0L) {
-      .warn_all_na_freqs(vn)
-      next # skip this variable; contributes 0 rows
+    # ── All-NA checks and levels, from the domain values ──────────────────────
+    # With na.rm = FALSE an all-NA domain aborts, so no level is left only
+    # with na.rm = TRUE: the variable then warns and adds no row.
+    levels_vn <- .check_all_na_levels(
+      x_col[cells$domain_mask],
+      vn,
+      na.rm,
+      "surveycore_warning_all_na_freqs",
+      call = call
+    )
+    if (length(levels_vn) == 0L) {
+      next
     }
 
     # ── Display name for multi-var names_to column ────────────────────────────

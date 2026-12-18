@@ -185,39 +185,8 @@ get_totals <- function(
   group_quo <- rlang::enquo(group)
 
   no_variable <- rlang::quo_is_null(x_quo)
-
-  if (no_variable) {
-    x_name <- NULL
-    x_col <- NULL
-  } else {
-    x_names <- .resolve_tidy_select(x_quo, design@data)
-
-    if (length(x_names) != 1L) {
-      cli::cli_abort(
-        c(
-          "x" = "{.fn get_totals} requires exactly one variable.",
-          "i" = "{.arg x} resolved to {length(x_names)} variable{?s}."
-        ),
-        class = "surveycore_error_wrong_variable_count"
-      )
-    }
-
-    x_name <- x_names[[1L]]
-    x_col <- design@data[[x_name]]
-
-    if (!is.numeric(x_col) && !is.factor(x_col) && !is.character(x_col)) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.arg x} must be numeric, a factor, or a character vector, ",
-            "not {.cls {class(x_col)}}."
-          ),
-          "i" = "Column {.field {x_name}} cannot be used with {.fn get_totals}."
-        ),
-        class = "surveycore_error_non_numeric_variable"
-      )
-    }
-  }
+  x_name <- if (!no_variable) .resolve_totals_x(design, x_quo)
+  x_col <- if (!no_variable) design@data[[x_name]]
   is_categorical <- !no_variable && !is.numeric(x_col)
 
   group_vars <- .resolve_groups(design, group_quo)
@@ -273,14 +242,13 @@ get_totals <- function(
   }
   col_vecs$total <- acc_total
   col_vecs <- c(col_vecs, var_cols)
-
-  if (!no_variable) {
-    col_vecs$n <- run$n
-  }
-
-  if (isTRUE(n_weighted)) {
-    col_vecs$n_weighted <- run$n_weighted
-  }
+  # A population-size total (no x) has no n column.
+  col_vecs <- .add_count_cols(
+    col_vecs,
+    if (!no_variable) run$n,
+    run$n_weighted,
+    n_weighted
+  )
 
   # ── Step 10: Build meta_args ────────────────────────────────────────────────
   group_meta <- .build_group_meta(design, group_vars)
@@ -310,15 +278,8 @@ get_totals <- function(
     estimate_cols = c("total"),
     statistic = "total"
   )
-  # Taylor: attach the matrix of the SE step. Replicate: run$v is NULL, so
-  # .svy_rep_vcov() computes it here, as before.
-  result <- .attach_joint_vcov(result, design, run$joint, v = run$v)
-  # confint() reads the unrounded estimate and SE by name (#499).
-  result <- .store_confint_inputs(result, acc_total, acc_se)
+  result <- .attach_cell_inference(result, design, run, acc_total, acc_se)
 
   # ── Step 12: Apply decimals and name style ──────────────────────────────────
-  if (!is.null(decimals)) {
-    result <- .apply_decimals(result, decimals)
-  }
-  .apply_name_style(result, name_style)
+  .apply_display(result, decimals, name_style)
 }

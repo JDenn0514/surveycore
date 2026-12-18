@@ -204,14 +204,7 @@
   rep_Y <- as.numeric(rep_tot[, 2L])
   rep_p <- ifelse(rep_N_d > 0, rep_Y / rep_N_d, NA_real_)
 
-  R <- ncol(rep_mat)
-  na_dropped <- sum(is.na(rep_p))
-  na_frac <- na_dropped / R
-  if (
-    isTRUE(
-      .nonprob_rep_na_warn(design, na_frac, na_dropped, R, vars$scale)
-    )
-  ) {
+  if (.nonprob_rep_all_na(design, rep_p)) {
     return(list(
       mean = NA_real_,
       se = NA_real_,
@@ -222,16 +215,7 @@
     ))
   }
 
-  v <- .svy_rep_var(
-    rep_p,
-    scale = vars$scale,
-    rscales = if (!is.null(vars$rscales)) vars$rscales else rep(1L, R),
-    mse = isTRUE(vars$mse),
-    coef = ybar,
-    call = call
-  )
-
-  se <- sqrt(max(0, v))
+  se <- .design_rep_se(design, rep_p, ybar, call = call)
 
   # SRS-equivalent SE for deff. survey counts every row of a replicate
   # design in n, so n is the domain row count here.
@@ -265,12 +249,8 @@
   call = rlang::caller_env()
 ) {
   data <- design@data
-  ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]] # logical, full length
-
-  w_full <- data[[ph1_vars$weights]]
-  pi2_full <- .compute_phase2_probs(design, subset)
-  cal_wt <- w_full / pi2_full
+  cal_wt <- .twophase_cal_weights(design, subset)
 
   # Restrict to Phase 2 rows
   dom_ph2 <- domain[subset]
@@ -299,13 +279,8 @@
   ph2_idx <- which(subset)
   influence[ph2_idx] <- cal_ph2 * dom_ph2 * (y_safe_ph2 - ybar) / N_d
 
-  lonely.psu <- getOption("survey.lonely.psu", "remove")
   # NA outcomes leave the design as in survey's na.rm = TRUE (issue #485)
-  dropped <- is.na(y_all)
-  v_raw <- .twophasevar(influence, design, lonely.psu, dropped, call = call)
-  v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L] else as.numeric(v_raw)
-
-  se <- sqrt(max(0, v_scalar))
+  se <- .twophase_scalar_se(influence, design, is.na(y_all), call = call)
 
   # SRS-equivalent SE for deff, on the phase 2 weights
   srs_var <- .srs_mean_var(y_ph2[dom_ph2 > 0], cal_ph2[dom_ph2 > 0])

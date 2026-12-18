@@ -258,13 +258,7 @@ get_freqs <- function(
     # (display string order: label if label_vars=TRUE, else raw name)
     names_to_levels <- vapply(
       var_names,
-      function(vn) {
-        if (label_vars && !is.null(x_meta_list[[vn]]$variable_label)) {
-          x_meta_list[[vn]]$variable_label
-        } else {
-          vn
-        }
-      },
+      function(vn) .freq_var_display(vn, x_meta_list[[vn]], label_vars),
       character(1L)
     )
     col_vecs[[names_to]] <- factor(acc_focal, levels = unique(names_to_levels))
@@ -290,11 +284,7 @@ get_freqs <- function(
 
   col_vecs$pct <- acc_pct
   col_vecs <- c(col_vecs, var_cols)
-  col_vecs$n <- run$n
-
-  if (isTRUE(n_weighted)) {
-    col_vecs$n_weighted <- run$n_weighted
-  }
+  col_vecs <- .add_count_cols(col_vecs, run$n, run$n_weighted, n_weighted)
 
   # ── Step 11: Build meta_args ────────────────────────────────────────────────
   group_meta <- .build_group_meta(design, group_vars)
@@ -318,19 +308,11 @@ get_freqs <- function(
     estimate_cols = c("pct"),
     statistic = "freq"
   )
-  # Taylor: attach the matrix of the SE step. Replicate: run$v is NULL, so
-  # .svy_rep_vcov() computes it here, as before.
-  result <- .attach_joint_vcov(result, design, run$joint, v = run$v)
-  # confint() reads the unrounded estimate and SE by name (#499).
-  result <- .store_confint_inputs(result, acc_pct, acc_se)
-
   # The .survey_result df is left at its Inf default (from
   # .make_result_tibble()), the same df the ci_low/ci_high columns use, so
   # confint() returns the same interval.
+  result <- .attach_cell_inference(result, design, run, acc_pct, acc_se)
 
   # ── Step 13: Apply decimals and name style ──────────────────────────────────
-  if (!is.null(decimals)) {
-    result <- .apply_decimals(result, decimals)
-  }
-  .apply_name_style(result, name_style)
+  .apply_display(result, decimals, name_style)
 }

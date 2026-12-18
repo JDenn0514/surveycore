@@ -275,11 +275,7 @@ get_ratios <- function(
   col_vecs <- list()
   col_vecs$ratio <- acc_ratio
   col_vecs <- c(col_vecs, var_cols)
-  col_vecs$n <- run$n
-
-  if (isTRUE(n_weighted)) {
-    col_vecs$n_weighted <- run$n_weighted
-  }
+  col_vecs <- .add_count_cols(col_vecs, run$n, run$n_weighted, n_weighted)
 
   # ── Step 11: Build meta_args ──────────────────────────────────────────────
   group_meta <- .build_group_meta(design, group_vars)
@@ -305,15 +301,8 @@ get_ratios <- function(
     estimate_cols = c("ratio"),
     statistic = "ratio"
   )
-  # Taylor: attach the matrix of the SE step. Other routes: run$v is NULL,
-  # so .attach_joint_vcov() computes it here (or stores none), as before.
-  result <- .attach_joint_vcov(result, design, run$joint, v = run$v)
-  # confint() reads the unrounded estimate and SE by name (#499).
-  result <- .store_confint_inputs(result, acc_ratio, acc_se)
+  result <- .attach_cell_inference(result, design, run, acc_ratio, acc_se)
 
   # ── Step 13: Apply decimals and name style ────────────────────────────────
-  if (!is.null(decimals)) {
-    result <- .apply_decimals(result, decimals)
-  }
-  .apply_name_style(result, name_style)
+  .apply_display(result, decimals, name_style)
 }

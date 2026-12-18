@@ -167,16 +167,7 @@ get_means <- function(
 
   x_names <- .resolve_tidy_select(x_quo, design@data)
 
-  if (length(x_names) != 1L) {
-    cli::cli_abort(
-      c(
-        "x" = "{.fn get_means} requires exactly one variable.",
-        "i" = "{.arg x} resolved to {length(x_names)} variable{?s}."
-      ),
-      class = "surveycore_error_wrong_variable_count"
-    )
-  }
-
+  .require_one_var(x_names, "get_means")
   x_name <- x_names[[1L]]
   x_col <- design@data[[x_name]]
 
@@ -229,11 +220,7 @@ get_means <- function(
   if (has_calibration) {
     col_vecs$df <- acc_df
   }
-  col_vecs$n <- run$n
-
-  if (isTRUE(n_weighted)) {
-    col_vecs$n_weighted <- run$n_weighted
-  }
+  col_vecs <- .add_count_cols(col_vecs, run$n, run$n_weighted, n_weighted)
 
   # ── Step 10: Build meta_args ────────────────────────────────────────────────
   group_meta <- .build_group_meta(design, group_vars)
@@ -270,15 +257,8 @@ get_means <- function(
     statistic = "mean",
     cell_df = cell_df_attr
   )
-  # Taylor: attach the matrix of the SE step. Replicate: run$v is NULL, so
-  # .svy_rep_vcov() computes it here, as before.
-  result <- .attach_joint_vcov(result, design, run$joint, v = run$v)
-  # confint() reads the unrounded estimate and SE by name (#499).
-  result <- .store_confint_inputs(result, acc_mean, acc_se)
+  result <- .attach_cell_inference(result, design, run, acc_mean, acc_se)
 
   # ── Step 12: Apply decimals and name style ──────────────────────────────────
-  if (!is.null(decimals)) {
-    result <- .apply_decimals(result, decimals)
-  }
-  .apply_name_style(result, name_style)
+  .apply_display(result, decimals, name_style)
 }

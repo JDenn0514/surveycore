@@ -2609,3 +2609,121 @@ test_that(".cell_col() keeps the type of an empty column and NULL list items", {
   expect_identical(.cell_col(loop, "j", list()), list(NULL, 1))
   expect_identical(.cell_col(loop, "x", numeric(0)), c(NA, 2.5))
 })
+
+# ── Shared skeleton steps (.require_one_var(), .check_all_na_levels()) ────────
+#
+# These conditions moved from the get_*() bodies into shared helpers. Each
+# block pins the text and the `call`, which must still name the get_*()
+# function and not the helper.
+
+.sk_design <- function() {
+  df <- make_survey_data(n = 60L, n_psu = 10L, n_strata = 2L, seed = 11L)
+  df$f_na <- rep(NA_character_, nrow(df))
+  df$f_na2 <- df$f_na
+  df$f <- rep(c("a", "b", "c"), length.out = nrow(df))
+  df$lgl <- rep(TRUE, nrow(df))
+  as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+}
+
+.sk_expect_call <- function(cnd, fn) {
+  expect_identical(conditionCall(cnd)[[1L]], as.name(fn))
+}
+
+test_that("get_means() names itself and its call in the one-variable abort", {
+  cnd <- expect_error(
+    get_means(.sk_design(), c(y1, y2)),
+    class = "surveycore_error_wrong_variable_count"
+  )
+  msg <- conditionMessage(cnd)
+  expect_match(msg, "get_means\\(\\)`? requires exactly one variable\\.")
+  expect_match(msg, "resolved to 2 variables\\.")
+  .sk_expect_call(cnd, "get_means")
+})
+
+test_that("get_totals() names itself and its call in the one-variable abort", {
+  cnd <- expect_error(
+    get_totals(.sk_design(), c(y1, y2)),
+    class = "surveycore_error_wrong_variable_count"
+  )
+  msg <- conditionMessage(cnd)
+  expect_match(msg, "get_totals\\(\\)`? requires exactly one variable\\.")
+  expect_match(msg, "resolved to 2 variables\\.")
+  .sk_expect_call(cnd, "get_totals")
+})
+
+test_that("get_quantiles() names itself and its call in the one-var abort", {
+  cnd <- expect_error(
+    get_quantiles(.sk_design(), c(y1, y2)),
+    class = "surveycore_error_wrong_variable_count"
+  )
+  msg <- conditionMessage(cnd)
+  expect_match(msg, "get_quantiles\\(\\)`? requires exactly one variable\\.")
+  .sk_expect_call(cnd, "get_quantiles")
+})
+
+test_that("get_totals() keeps its call on the x type abort", {
+  cnd <- expect_error(
+    get_totals(.sk_design(), lgl),
+    class = "surveycore_error_non_numeric_variable"
+  )
+  expect_match(conditionMessage(cnd), "numeric, a factor, or a character")
+  .sk_expect_call(cnd, "get_totals")
+})
+
+test_that("get_quantiles() keeps its call on the probs abort", {
+  cnd <- expect_error(
+    get_quantiles(.sk_design(), y1, probs = c(0.5, 1)),
+    class = "surveycore_error_invalid_probs"
+  )
+  expect_match(conditionMessage(cnd), "Invalid value: 1\\.")
+  .sk_expect_call(cnd, "get_quantiles")
+})
+
+test_that("get_totals() aborts on an all-NA categorical x with na.rm FALSE", {
+  cnd <- expect_error(
+    get_totals(.sk_design(), f_na, na.rm = FALSE),
+    class = "surveycore_error_all_na"
+  )
+  expect_match(conditionMessage(cnd), "All values of .*f_na.* are .*NA")
+  .sk_expect_call(cnd, "get_totals")
+})
+
+test_that("get_freqs() aborts on an all-NA x under na.rm = FALSE", {
+  cnd <- expect_error(
+    get_freqs(.sk_design(), f_na, na.rm = FALSE),
+    class = "surveycore_error_all_na"
+  )
+  expect_match(conditionMessage(cnd), "Cannot compute estimate with")
+  .sk_expect_call(cnd, "get_freqs")
+})
+
+test_that("get_totals() warns with its own class and returns 0 rows", {
+  expect_warning(
+    res <- get_totals(.sk_design(), f_na),
+    "Returning 0 rows",
+    class = "surveycore_warning_all_na_totals"
+  )
+  expect_identical(nrow(res), 0L)
+})
+
+test_that("get_freqs() warns with its own class and returns 0 rows", {
+  expect_warning(
+    res <- get_freqs(.sk_design(), f_na),
+    "Returning 0 rows",
+    class = "surveycore_warning_all_na_freqs"
+  )
+  expect_identical(nrow(res), 0L)
+})
+
+test_that("get_freqs() warns once per all-NA variable and keeps the others", {
+  expect_warning(
+    expect_warning(
+      res <- get_freqs(.sk_design(), c(f_na, f, f_na2), min_cell_n = 1L),
+      "f_na2",
+      class = "surveycore_warning_all_na_freqs"
+    ),
+    "f_na[^2]",
+    class = "surveycore_warning_all_na_freqs"
+  )
+  expect_identical(nrow(res), 3L)
+})
