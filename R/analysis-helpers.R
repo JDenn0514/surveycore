@@ -1378,44 +1378,52 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
   if (n_cells == 1L && length(rows) == nrow(rep_mat)) {
     return(.repweights_rank(rep_mat, tol))
   }
-  n_rep <- ncol(rep_mat)
   counts <- tabulate(g, nbins = n_cells)
   # order() is stable, so each cell's rows stay ascending
   by_cell <- rows[order(g)]
   last <- cumsum(counts)
   first <- last - counts + 1L
-  rank <- rep(NA_integer_, n_cells)
-  for (cell in which(counts >= 40L * n_rep)) {
-    cell_rows <- by_cell[first[[cell]]:last[[cell]]]
-    # One column at a time: two n_c copies per column, not an n_c x R one
-    sq <- vapply(
-      seq_len(n_rep),
-      function(j) {
-        x <- rep_mat[cell_rows, j]
-        sum(x * x)
-      },
-      numeric(1L)
-    )
-    if (!all(sq > 1e-200 & sq < 1e200)) {
-      next
-    }
-    n <- counts[[cell]]
-    sub <- cell_rows[unique(round(seq(1, n, length.out = 20L * n_rep)))]
-    fit <- .gram_decide(
-      crossprod(rep_mat[sub, , drop = FALSE]),
-      sq,
-      tol,
-      n
-    )
-    if (!is.null(fit) && length(fit$dropped) == 0L) {
-      rank[[cell]] <- length(fit$kept)
-    }
+  vapply(
+    seq_len(n_cells),
+    function(cell) {
+      cell_rows <- by_cell[seq_len(counts[[cell]]) + first[[cell]] - 1L]
+      rank <- .repweights_rank_spread(rep_mat, cell_rows, tol)
+      if (is.na(rank)) {
+        rank <- .repweights_rank(rep_mat[cell_rows, , drop = FALSE], tol)
+      }
+      rank
+    },
+    integer(1L)
+  )
+}
+
+# The rank of rep_mat[cell_rows, ] by route 1 of .repweights_rank(), read
+# from rep_mat in place, or NA_integer_ when route 1 does not settle it
+# (see .repweights_rank_cells()). The norms are taken one column at a time:
+# two copies of n_c values per column, not one n_c x R copy.
+.repweights_rank_spread <- function(rep_mat, cell_rows, tol) {
+  n <- length(cell_rows)
+  n_rep <- ncol(rep_mat)
+  if (n < 40L * n_rep) {
+    return(NA_integer_)
   }
-  for (cell in which(is.na(rank))) {
-    cell_rows <- by_cell[seq_len(counts[[cell]]) + first[[cell]] - 1L]
-    rank[[cell]] <- .repweights_rank(rep_mat[cell_rows, , drop = FALSE], tol)
+  sq <- vapply(
+    seq_len(n_rep),
+    function(j) {
+      x <- rep_mat[cell_rows, j]
+      sum(x * x)
+    },
+    numeric(1L)
+  )
+  if (!all(sq > 1e-200 & sq < 1e200)) {
+    return(NA_integer_)
   }
-  rank
+  sub <- cell_rows[unique(round(seq(1, n, length.out = 20L * n_rep)))]
+  fit <- .gram_decide(crossprod(rep_mat[sub, , drop = FALSE]), sq, tol, n)
+  if (is.null(fit) || length(fit$dropped) > 0L) {
+    return(NA_integer_)
+  }
+  length(fit$kept)
 }
 
 
