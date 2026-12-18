@@ -1,7 +1,7 @@
 # Changelog: refactor/s3-cell-engine
 
 **Branch:** `refactor/s3-cell-engine`
-**Status:** In progress
+**Status:** Ready for review
 **Date:** 2026-12-18
 
 ## Decision
@@ -71,9 +71,9 @@ report, "the vectorized cell engine"). Written before the code.
 
 ## Output changes
 
-- Results move in the last bits only: at most 1e-14 relative on the bench
-  cases, 1.5e-13 on grouped replicate totals. Ungrouped Taylor results are
-  bit-identical.
+- Results are bit-identical to `develop` on 14 of the 15 bench cases.
+  Grouped Taylor ratios move by at most 1.8e-16 relative. The golden file
+  `test-analysis-cell-equivalence.R` (tolerance 1e-12) passes unchanged.
 - A design that holds a zero main weight can only come from a file saved
   before the weight check (the constructors and the validators refuse
   one). On such a design, `get_totals()` on a factor or character x and
@@ -82,6 +82,37 @@ report, "the vectorized cell engine"). Written before the code.
   to the design, and the write runs the weight validator. The engine writes
   no column and returns the result, as `get_means()` and numeric
   `get_totals()` already did. The per-cell path still aborts there.
+
+## Measurements
+
+`bench::mark()`, 25 runs, `filter_gc = FALSE`, median time and
+`mem_alloc`. `develop` (`4c6b46b6`) and this branch were installed into
+scratch libraries and run back to back on one Windows 11 laptop (Ryzen 7
+8840U, R 4.6.1). `make_big(1e5, n_rep = 80)`: 1e5 rows, 3,000 PSUs, 80
+bootstrap replicates; `_g24` is 24 cells (`group = c(g1, g2)`). The
+`small_` cases are 1,000 rows, 30 strata, 20 replicates.
+
+| Case | develop ms | branch ms | Speed-up | develop MB | branch MB |
+|---|---|---|---|---|---|
+| means_tay | 33.9 | 33.7 | 1.0 | 43.9 | 37.7 |
+| means_tay_g24 | 277.4 | 61.0 | 4.5 | 429.4 | 86.4 |
+| means_rep | 92.7 | 92.7 | 1.0 | 78.2 | 75.4 |
+| means_rep_g24 | 1122.6 | 130.2 | 8.6 | 392.1 | 165.5 |
+| totals_tay | 35.4 | 31.8 | 1.1 | 43.9 | 34.4 |
+| totals_tay_g24 | 230.5 | 66.8 | 3.5 | 429.4 | 83.1 |
+| totals_rep_g24 | 850.7 | 121.6 | 7.0 | 355.2 | 161.4 |
+| ratios_tay | 92.7 | 38.6 | 2.4 | 127.6 | 46.7 |
+| ratios_tay_g24 | 1452.9 | 69.8 | 20.8 | 1978.0 | 96.9 |
+| ratios_rep_g24 | 2624.9 | 157.0 | 16.7 | 985.6 | 239.7 |
+| small_means_tay | 3.26 | 3.19 | 1.0 | 0.49 | 0.48 |
+| small_means_tay_g24 | 21.7 | 15.2 | 1.4 | 4.63 | 1.34 |
+| small_means_rep | 2.36 | 2.47 | 0.95 | 0.34 | 0.31 |
+| small_totals_tay | 2.64 | 2.38 | 1.1 | 0.49 | 0.45 |
+| small_ratios_tay | 5.11 | 2.78 | 1.8 | 1.46 | 0.58 |
+
+`small_means_rep` was re-measured three times with 200 runs each, base and
+branch in turn: base 2.76, 2.83 and 3.25 ms, branch 2.51, 3.15 and 2.70 ms.
+The 25-run difference is noise; both routes do the same `crossprod()`.
 
 ## Review
 
