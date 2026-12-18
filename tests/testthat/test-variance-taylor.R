@@ -2187,13 +2187,15 @@ test_that(".vcov_pair_taylor() PSU route equals the row route per lonely.psu", {
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
   all_rows <- rep(1, nrow(df))
   dom_a <- as.numeric(df$grp == "a")
+  # The routes sum in a different order, so macOS differs in the last bit.
   for (lp in c("remove", "adjust", "certainty", "average")) {
     withr::local_options(survey.lonely.psu = lp)
     for (dom in list(all_rows, dom_a)) {
-      expect_identical(
+      expect_equal(
         .pair_fast_sigma(sc, "y1", "y2", dom),
         .pair_full_sigma(sc, "y1", "y2", dom),
-        label = lp
+        label = lp,
+        tolerance = 1e-10
       )
     }
   }
@@ -2220,9 +2222,10 @@ test_that(".vcov_pair_taylor() PSU totals equal the row route with an FPC", {
     nest = TRUE
   )
   dom <- as.numeric(df$grp == "b")
-  expect_identical(
+  expect_equal(
     .pair_fast_sigma(sc, "y2", "y3", dom),
-    .pair_full_sigma(sc, "y2", "y3", dom)
+    .pair_full_sigma(sc, "y2", "y3", dom),
+    tolerance = 1e-10
   )
 })
 
@@ -2235,10 +2238,11 @@ test_that(".vcov_pair_taylor() PSU route equals rows with no ids or strata", {
     weights_only = as_survey(df, weights = wt)
   )
   for (nm in names(designs)) {
-    expect_identical(
+    expect_equal(
       .pair_fast_sigma(designs[[nm]], "y1", "y3", dom),
       .pair_full_sigma(designs[[nm]], "y1", "y3", dom),
-      label = nm
+      label = nm,
+      tolerance = 1e-10
     )
   }
 })
@@ -2287,9 +2291,10 @@ test_that(".pair_psu_frame() takes stage 1 of a multistage design", {
   mats <- surveycore:::.build_cluster_matrices(sc@data, sc@variables)
   expect_false(is.null(surveycore:::.pair_psu_frame(mats)))
   dom <- rep(1, nrow(df))
-  expect_identical(
+  expect_equal(
     .pair_fast_sigma(sc, "y1", "y2", dom),
-    .pair_full_sigma(sc, "y1", "y2", dom)
+    .pair_full_sigma(sc, "y1", "y2", dom),
+    tolerance = 1e-10
   )
 })
 
@@ -2382,9 +2387,10 @@ test_that(".vcov_pair_taylor() gives a PSU with no pair row a zero total", {
   df <- .pair_route_frame()
   dom <- as.numeric(df$psu != df$psu[[200L]])
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
-  expect_identical(
+  expect_equal(
     .pair_fast_sigma(sc, "y1", "y2", dom),
-    .pair_full_sigma(sc, "y1", "y2", dom)
+    .pair_full_sigma(sc, "y1", "y2", dom),
+    tolerance = 1e-10
   )
 })
 
