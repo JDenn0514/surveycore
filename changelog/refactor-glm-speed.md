@@ -1,7 +1,7 @@
 # Changelog: refactor/glm-speed
 
 **Branch:** `refactor/glm-speed`
-**Status:** In progress
+**Status:** Complete
 **Date:** 2026-12-17
 
 ## Summary
@@ -95,7 +95,43 @@ rules, an FPC, two stages):
   `.glm_in_model_frame()`; an `mm` argument on `.glm_score()`,
   `.glm_vcov_dispatch()`, `.glm_replicate_vcov()` and
   `.glm_calibrated_vcov()`
-- `tests/testthat/test-glm.R`: 13 blocks for the routes and their fallbacks
+- `tests/testthat/test-glm.R`: 14 blocks for the routes and their fallbacks
 - `tests/testthat/test-glm-numerical.R`: two `svyglm()` oracle blocks; the
   mocks that detect the least-squares route also mock
   `.glm_wls_refit_all()`
+
+## Review
+
+One fresh review agent ran the brief of `.claude/rules/github-strategy.md`.
+It found one defect and no numerical difference.
+
+- When no domain row has a positive weight, `glm.fit()` stops at iteration
+  1, and `develop` warns "glm.fit: algorithm did not converge" before the
+  error. The one-QR route muffled that warning. Fix: `.glm_run()` holds the
+  muffled warnings and raises them again when the call ends in an error. A
+  test in `test-glm.R` covers it.
+- Not changed here, because `develop` has it too: that same input ends in
+  the untyped error "object 'fit' not found" from `glm.fit()`.
+
+## Verification
+
+Bench: `make_big(1e5, n_rep = 80)`, model `y2 ~ y3 + g1 + g2`,
+`get_diffs(y1, treats = g2)`, `bench::mark()` with 25 runs and
+`filter_gc = FALSE`, the two builds run back to back on one laptop.
+
+| Case | `develop` median | branch median | `develop` memory | branch memory |
+|---|---|---|---|---|
+| `glm_tay` | 424.9 ms | 257.8 ms | 504.3 MB | 285.2 MB |
+| `glm_rep` | 3565.0 ms | 1484.6 ms | 2528.3 MB | 676.9 MB |
+| `diffs_tay` | 411.6 ms | 272.5 ms | 493.5 MB | 292.0 MB |
+| `diffs_rep` | 2414.7 ms | 1063.3 ms | 2008.7 MB | 594.6 MB |
+
+Cyclomatic complexity (`cyclocomp::cyclocomp()`), `develop` to branch:
+`survey_glm()` 65 to 63, `.glm_replicate_vcov()` 29 to 31, `.glm_score()`
+3 to 4. New helpers: `.glm_bread()` 8, `.glm_fit_checked()` 7,
+`.glm_fit_data()` 2, `.glm_frame_levels_ok()` 16, `.glm_in_model_frame()`
+6, `.glm_one_qr_ok()` 13, `.glm_qr_r()` 8, `.glm_run()` 7,
+`.glm_wls_refit_all()` 16.
+
+The 107-case comparison with `develop` gives the same warnings and errors
+on every case, including the review case.
