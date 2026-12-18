@@ -1978,6 +1978,7 @@
   y_col,
   method,
   active_domain = NULL,
+  # nolint next: object_name_linter.
   na.rm = TRUE,
   conf_level = 0.95,
   mats = NULL,
