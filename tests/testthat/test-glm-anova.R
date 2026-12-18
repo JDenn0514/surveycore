@@ -1449,21 +1449,28 @@ test_that("the gaussian LRT deviance from one QR matches glm.fit()", {
   expect_equal(one_qr$deviance, full$deviance, tolerance = 1e-10)
 })
 
-test_that("a negative LRT weight keeps glm.fit() for the deviance", {
+test_that("a negative or NaN LRT weight keeps glm.fit() for the deviance", {
+  # glm.fit() handles such a weight as it does today. Whether it warns
+  # "NaNs produced" depends on the R version (R-devel does not), so the
+  # block checks the route choice and does not call glm.fit() on it.
   x <- cbind(1, c(1, 2, 3, 4, 5, 6))
   y <- c(1.2, 2.9, 3.1, 4.8, 5.5, 5.9)
   w <- c(1.5, 2.5, -1, 2.5, 1.5, 2.5)
-  # glm.fit() takes the square root of the negative weight.
-  expect_warning(
-    f <- .glm_fit_weighted(x, y, w, stats::gaussian()),
-    "NaNs produced"
-  )
+  expect_false(.lrt_one_qr_ok(x, y, w, stats::gaussian()))
+  expect_false(.lrt_one_qr_ok(x, y, c(w[1:5], NaN), stats::gaussian()))
+})
+
+test_that("a non-gaussian LRT deviance keeps glm.fit()", {
+  x <- cbind(1, c(1, 2, 3, 4, 5, 6))
+  y <- c(1L, 3L, 2L, 5L, 4L, 7L)
+  w <- c(1.5, 2.5, 1, 2.5, 1.5, 2.5)
+  f <- .glm_fit_weighted(x, y, w, stats::poisson())
   expect_false(is.null(f$coefficients))
-  expect_warning(
-    ref <- stats::glm.fit(x, y, weights = w, family = stats::gaussian()),
-    "NaNs produced"
+  expect_equal(
+    f$deviance,
+    stats::glm.fit(x, y, weights = w, family = stats::poisson())$deviance,
+    tolerance = 1e-10
   )
-  expect_equal(f$deviance, ref$deviance, tolerance = 1e-10)
 })
 
 # ── The cases the route does not cover keep today's refit ───────────────────
