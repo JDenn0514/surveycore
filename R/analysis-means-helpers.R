@@ -463,3 +463,70 @@
     )
   }
 }
+
+# ── .mean_cells() ─────────────────────────────────────────────────────────────
+#
+# The cell step of get_means(), the `compute` of .run_cells(): one mean per
+# cell, then the Taylor SE step. Taylor cells skip their own variance call;
+# the SE step fills their SE from one stacked .svy_recvar() call over every
+# live cell, which also gives the .vcov matrix. The SE step runs before any
+# post-loop condition, so a lonely-PSU abort fires there.
+#
+# @param cells   The .group_cells_or_all() list.
+# @param design  A survey design object.
+# @param x_name  Character(1). The analysis variable.
+# @param x_col   Its column.
+# @param na.rm   Logical.
+# @param call    The get_means() frame, for errors.
+# @return Named list: cell, small_ns (from .cell_loop()); mean, se, se_srs,
+#   n, n_weighted, df (Inf unless the cell sets one), joint, and v (the
+#   .taylor_se_step() matrix, or NULL).
+.mean_cells <- function(
+  cells,
+  design,
+  x_name,
+  x_col,
+  # nolint next: object_name_linter.
+  na.rm,
+  call = rlang::caller_env()
+) {
+  # Work shared by every cell, done once per call: the cluster matrices
+  # (Taylor) and the replicate matrix (replicate).
+  ctx <- .cell_context(design)
+
+  loop <- .cell_loop(cells, function(mask) {
+    domain <- .mean_domain_vec(mask, x_col, na.rm)
+    cell <- .mean_cell(
+      design,
+      x_name,
+      x_col,
+      domain,
+      ctx,
+      compute_se = FALSE,
+      call = call
+    )
+    cell$df <- cell$df %||% Inf
+    list(rows = list(cell), check_n = cell$n)
+  })
+
+  joint <- .cell_col(loop, "joint", list())
+  se_step <- .taylor_se_step(
+    design,
+    joint,
+    .cell_col(loop, "se", numeric(0)),
+    ctx,
+    call = call
+  )
+  list(
+    cell = loop$cell,
+    small_ns = loop$small_ns,
+    mean = .cell_col(loop, "mean", numeric(0)),
+    se = se_step$se,
+    se_srs = .cell_col(loop, "se_srs", numeric(0)),
+    n = .cell_col(loop, "n", integer(0)),
+    n_weighted = .cell_col(loop, "n_weighted", numeric(0)),
+    df = .cell_col(loop, "df", numeric(0)),
+    joint = joint,
+    v = se_step$v
+  )
+}

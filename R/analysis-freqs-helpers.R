@@ -408,3 +408,218 @@
     )
   }
 }
+
+# ── .warn_mixed_prefaces() ────────────────────────────────────────────────────
+#
+# get_freqs() with two or more variables: warn, class
+# surveycore_warning_mixed_prefaces, when the variables carry more than one
+# distinct question preface.
+.warn_mixed_prefaces <- function(design, var_names) {
+  n_vars <- length(var_names)
+  non_null_prefaces <- Filter(
+    Negate(is.null),
+    lapply(var_names, function(vn) design@metadata@question_prefaces[[vn]])
+  )
+  unique_prefaces <- unique(unlist(non_null_prefaces))
+  if (length(unique_prefaces) > 1L) {
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "{length(unique_prefaces)} different question prefaces found ",
+          "across {n_vars} variables."
+        ),
+        "i" = paste0(
+          "Variables with different prefaces may not belong in the same ",
+          "{.fn get_freqs} call."
+        ),
+        "i" = paste0(
+          "Prefaces stored in ",
+          "{.code meta(result)$question_prefaces}."
+        ),
+        "v" = paste0(
+          "Consider splitting into separate {.fn get_freqs} calls, ",
+          "one per preface."
+        )
+      ),
+      class = "surveycore_warning_mixed_prefaces"
+    )
+  }
+  invisible(NULL)
+}
+
+# ── .freq_cells() ─────────────────────────────────────────────────────────────
+#
+# The cell step of get_freqs(), the `compute` of .run_cells(). For each
+# variable in turn: the all-NA checks, then one row per cell and level from
+# .cell_loop(). A variable with no level under na.rm = TRUE warns and adds
+# no row. Then the Taylor SE step: one stacked .svy_recvar() call over every
+# live cell gives the .vcov matrix and each live cell's SE. It runs before
+# any post-loop condition, so a lonely-PSU abort fires there.
+#
+# @param cells        The .group_cells_or_all() list.
+# @param design       A survey design object.
+# @param var_names    Character vector of the analysis variables.
+# @param x_meta_list  Named list of their .extract_var_meta() lists.
+# @param na.rm, label_vars, label_values  As in get_freqs().
+# @param call         The get_freqs() frame, for errors.
+# @return Named list: cell, small_ns (from .cell_loop()); focal (the level
+#   display, or the variable display when there are two or more variables),
+#   value (the level display; two or more variables only), pct, se, se_srs,
+#   n, n_weighted, joint, and v (the .taylor_se_step() matrix, or NULL).
+.freq_cells <- function(
+  cells,
+  design,
+  var_names,
+  x_meta_list,
+  # nolint next: object_name_linter.
+  na.rm,
+  label_vars,
+  label_values,
+  call = rlang::caller_env()
+) {
+  is_multi <- length(var_names) >= 2L
+
+  # Work shared by every cell, done once per call: the cluster matrices
+  # (Taylor) and the replicate matrix (replicate).
+  ctx <- .cell_context(design)
+  # A survey_nonprob design with no replicate weights takes the calibrated
+  # route. Its weights are read once per call, not once per cell (#389).
+  np_srs <- S7::S7_inherits(design, survey_nonprob) && !ctx$replicate
+  np_w <- if (np_srs) design@data[[design@variables$weights]]
+
+  loop <- NULL
+  for (vn in var_names) {
+    x_col <- design@data[[vn]]
+    vl <- x_meta_list[[vn]]$value_labels # named vector or NULL
+    vl_map <- .value_label_map(vl, x_col)
+
+    # domain-only x values for level detection
+    x_domain <- x_col[cells$domain_mask]
+
+    # ── All-NA check ──────────────────────────────────────────────────────────
+    if (!na.rm) {
+      if (all(is.na(x_domain))) {
+        cli::cli_abort(
+          c(
+            "x" = "All values of {.field {vn}} are {.code NA}.",
+            "i" = paste0(
+              "Cannot compute estimate with {.arg na.rm = FALSE}. ",
+              "Set {.arg na.rm = TRUE} to exclude {.code NA} values."
+            )
+          ),
+          call = call,
+          class = "surveycore_error_all_na"
+        )
+      }
+    }
+
+    # ── Get levels ────────────────────────────────────────────────────────────
+    levels_vn <- .get_levels(x_domain, na.rm)
+
+    if (na.rm && length(levels_vn) == 0L) {
+      cli::cli_warn(
+        c(
+          "!" = paste0(
+            "All values of {.field {vn}} are {.code NA} with ",
+            "{.arg na.rm = TRUE}. Returning 0 rows."
+          )
+        ),
+        class = "surveycore_warning_all_na_freqs"
+      )
+      next # skip this variable; contributes 0 rows
+    }
+
+    # ── Display name for multi-var names_to column ────────────────────────────
+    if (is_multi) {
+      vn_display <- if (
+        label_vars && !is.null(x_meta_list[[vn]]$variable_label)
+      ) {
+        x_meta_list[[vn]]$variable_label
+      } else {
+        vn
+      }
+    }
+
+    loop <- .cell_loop(
+      cells,
+      function(mask) {
+        # ── Build denominator ────────────────────────────────────────────────
+        # Denominator: in the cell AND (not NA if na.rm)
+        if (na.rm) {
+          denom <- as.numeric(mask & !is.na(x_col))
+        } else {
+          denom <- as.numeric(mask)
+        }
+
+        # Replicate denominator totals, computed once for every level of
+        # this combination.
+        rep_N_d <- if (ctx$replicate) {
+          .freq_rep_total(denom, ctx$rep_mat)
+        }
+        # Calibrated route: the group's rows, weights and totals, computed
+        # once for every level of this combination.
+        np_grp <- if (np_srs) .calibrated_freq_group(np_w, denom)
+
+        # ── Loop over levels ─────────────────────────────────────────────────
+        rows <- vector("list", length(levels_vn))
+        check_n <- NULL
+        li <- 0L
+        for (lvl in levels_vn) {
+          li <- li + 1L
+          # Build numerator: in the cell AND matches this level
+          if (is.na(lvl)) {
+            num <- as.numeric(mask & is.na(x_col))
+          } else {
+            num <- as.numeric(mask & !is.na(x_col) & (x_col == lvl))
+          }
+
+          cell <- .freq_cell(
+            design,
+            num,
+            denom,
+            ctx,
+            rep_N_d,
+            np_grp,
+            dropped = if (na.rm) is.na(x_col),
+            call = call
+          )
+          check_n <- c(check_n, cell$n)
+
+          # ── Level display value ──────────────────────────────────────────
+          lvl_display <- .level_display(lvl, vl_map, label_values)
+          if (is_multi) {
+            cell$focal <- vn_display
+            cell$value <- lvl_display
+          } else {
+            cell$focal <- lvl_display
+          }
+          rows[[li]] <- cell
+        }
+        list(rows = rows, check_n = check_n)
+      },
+      acc = loop
+    )
+  }
+
+  joint <- .cell_col(loop, "joint", list())
+  se_step <- .taylor_se_step(
+    design,
+    joint,
+    .cell_col(loop, "se", numeric(0)),
+    ctx,
+    call = call
+  )
+  list(
+    cell = loop$cell,
+    small_ns = loop$small_ns,
+    focal = .cell_col(loop, "focal", character(0)),
+    value = .cell_col(loop, "value", character(0)),
+    pct = .cell_col(loop, "pct", numeric(0)),
+    se = se_step$se,
+    se_srs = .cell_col(loop, "se_srs", numeric(0)),
+    n = .cell_col(loop, "n", integer(0)),
+    n_weighted = .cell_col(loop, "n_weighted", numeric(0)),
+    joint = joint,
+    v = se_step$v
+  )
+}

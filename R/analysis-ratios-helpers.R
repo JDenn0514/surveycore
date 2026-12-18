@@ -180,3 +180,206 @@
     infl = infl
   )
 }
+
+# ── .ratio_cells() ────────────────────────────────────────────────────────────
+#
+# The cell step of get_ratios(), the `compute` of .run_cells(): one ratio
+# per cell, then the Taylor SE step.
+#
+# In each cell the denominator total comes first, with its own variance
+# call: on the Taylor route the lonely-PSU aborts fire there, before the
+# zero-denominator abort. A cell with an NA denominator total (an empty
+# cell, or NAs under na.rm = FALSE) gives an NA row.
+#
+# Taylor SE step: the live cells' unscaled z columns go to
+# .taylor_cell_se() in blocks of at most TAYLOR_SE_BLOCK, and each SE is
+# divided by |total_x|. Each block then writes the scaled column z / total_x
+# to joint$value and drops the unscaled one, so a cell holds one column at a
+# time. infl[j] <- list(NULL) keeps the positions; infl[[j]] <- NULL would
+# delete the element and shift every later cell. The .vcov matrix comes from
+# one stacked call over the scaled columns. Runs before any post-loop
+# condition.
+#
+# @param cells       The .group_cells_or_all() list.
+# @param design      A survey design object.
+# @param num_name, denom_name  Character(1). The two variables.
+# @param y_col, x_col  Their columns.
+# @param na.rm       Logical.
+# @param call        The get_ratios() frame, for errors.
+# @return Named list: cell, small_ns (from .cell_loop()); ratio, se, se_srs,
+#   n, n_weighted, joint, and v (the Taylor .joint_vcov() matrix, or NULL).
+.ratio_cells <- function(
+  cells,
+  design,
+  num_name,
+  denom_name,
+  y_col,
+  x_col,
+  # nolint next: object_name_linter.
+  na.rm,
+  call = rlang::caller_env()
+) {
+  tmp_col <- "..surveycore_ratio_lin.."
+
+  # Work shared by every cell, done once per call: the cluster matrices
+  # (Taylor) and the replicate matrix (replicate, also survey_nonprob with
+  # repweights). ctx$replicate selects the replicate SE dispatch below.
+  ctx <- .cell_context(design)
+
+  loop <- .cell_loop(cells, function(mask) {
+    # n: count of rows where BOTH numerator AND denominator are non-NA
+    na_either <- is.na(y_col) | is.na(x_col)
+    n_cell <- as.integer(sum(mask & !na_either))
+
+    # Build 0/1 domain vector based on na.rm setting
+    if (na.rm) {
+      domain_vec <- as.numeric(mask & !na_either)
+    } else {
+      domain_vec <- as.numeric(mask)
+    }
+
+    # Compute denominator total (for zero check + ratio point estimate).
+    # Calls 1 and 2 keep their own variance call: on the Taylor route the
+    # lonely-PSU aborts fire in call 1, before the zero-denominator check.
+    cell_x <- .total_cell(
+      design,
+      denom_name,
+      domain_vec,
+      mats = ctx$mats,
+      compute_se = TRUE,
+      rep_mat = ctx$rep_mat,
+      call = call
+    )
+    total_x <- cell_x$total
+
+    # All denominator values zero → error
+    if (!is.na(total_x) && total_x == 0 && n_cell > 0L) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "All values of the denominator ({.field {denom_name}}) are zero. ",
+            "Cannot compute ratio."
+          ),
+          "i" = paste0(
+            "Provide a denominator variable with at least ",
+            "one non-zero value."
+          )
+        ),
+        call = call,
+        class = "surveycore_error_ratio_zero_denominator"
+      )
+    }
+
+    # Empty cell or NA propagation (na.rm = FALSE with NAs present)
+    if (is.na(total_x)) {
+      row <- list(
+        ratio = NA_real_,
+        se = NA_real_,
+        se_srs = NA_real_,
+        n = n_cell,
+        n_weighted = NA_real_,
+        joint = .joint_na(),
+        infl = NULL,
+        total_x = NA_real_
+      )
+      return(list(rows = list(row), check_n = n_cell))
+    }
+
+    # Compute numerator total and ratio estimate
+    cell_y <- .total_cell(
+      design,
+      num_name,
+      domain_vec,
+      mats = ctx$mats,
+      compute_se = TRUE,
+      rep_mat = ctx$rep_mat,
+      call = call
+    )
+    total_y <- cell_y$total
+    ratio_est <- total_y / total_x
+
+    # SE dispatch: replicate uses direct per-replicate ratios;
+    # all other classes use the delta method via .total_cell(). On the
+    # Taylor route the cell skips its own variance call; the SE step below
+    # fills its SE. Nonprob SRS and two-phase keep the per-cell SE.
+    if (ctx$replicate) {
+      se_result <- .replicate_ratio_cell(
+        design,
+        y_col,
+        x_col,
+        domain_vec,
+        ratio_est,
+        total_x,
+        rep_mat = ctx$rep_mat,
+        call = call
+      )
+    } else {
+      se_result <- .delta_ratio_cell(
+        design,
+        y_col,
+        x_col,
+        domain_vec,
+        ratio_est,
+        total_x,
+        tmp_col,
+        mats = ctx$mats,
+        compute_se = !ctx$taylor,
+        call = call
+      )
+    }
+
+    row <- list(
+      ratio = ratio_est,
+      se = se_result$se,
+      se_srs = se_result$se_srs,
+      n = n_cell,
+      n_weighted = cell_x$n_weighted,
+      joint = se_result$joint,
+      infl = se_result$infl,
+      total_x = total_x
+    )
+    list(rows = list(row), check_n = n_cell)
+  })
+
+  out <- list(
+    cell = loop$cell,
+    small_ns = loop$small_ns,
+    ratio = .cell_col(loop, "ratio", numeric(0)),
+    se_srs = .cell_col(loop, "se_srs", numeric(0)),
+    n = .cell_col(loop, "n", integer(0)),
+    n_weighted = .cell_col(loop, "n_weighted", numeric(0))
+  )
+  acc_se <- .cell_col(loop, "se", numeric(0))
+  acc_joint <- .cell_col(loop, "joint", list())
+  acc_infl <- .cell_col(loop, "infl", list())
+  acc_total_x <- .cell_col(loop, "total_x", numeric(0))
+  # Drop the records, so the SE step below frees each unscaled column.
+  rm(loop)
+
+  v_all <- NULL
+  if (ctx$taylor) {
+    live <- which(!vapply(acc_infl, is.null, logical(1L)))
+    for (start in seq_len(ceiling(length(live) / TAYLOR_SE_BLOCK))) {
+      first <- (start - 1L) * TAYLOR_SE_BLOCK + 1L
+      blk <- live[first:min(length(live), first + TAYLOR_SE_BLOCK - 1L)]
+      vals <- do.call(cbind, acc_infl[blk])
+      acc_se[blk] <- .taylor_cell_se(
+        vals,
+        ctx$mats,
+        ctx$lonely.psu,
+        call = call
+      ) /
+        abs(acc_total_x[blk])
+      for (j in blk) {
+        acc_joint[[j]]$value <- acc_infl[[j]] / acc_total_x[[j]]
+        acc_infl[j] <- list(NULL)
+      }
+    }
+    v_all <- .joint_vcov(design, acc_joint, mats = ctx$mats, call = call)
+  }
+
+  out$se <- acc_se
+  out$joint <- acc_joint
+  out$v <- v_all
+  out
+}

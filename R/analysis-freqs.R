@@ -202,276 +202,49 @@ get_freqs <- function(
   domain_mask <- .apply_domain(design) # logical, full length
   degf <- Inf # Normal approximation; matches survey::svymean() default
 
-  n_vars <- length(var_names)
-  is_multi <- n_vars >= 2L
+  is_multi <- length(var_names) >= 2L
 
-  # ── Step 3: Single-level warnings for group variables ───────────────────────
-  if (length(group_vars) > 0L) {
-    for (gv in group_vars) {
-      gv_vals <- design@data[[gv]][domain_mask]
-      uniq_lvls <- unique(gv_vals[!is.na(gv_vals)])
-      if (length(uniq_lvls) < 2L) {
-        if (length(uniq_lvls) == 0L) {
-          cli::cli_warn(
-            c(
-              "!" = paste0(
-                "Grouping variable {.field {gv}} has no non-{.code NA} ",
-                "observed levels. Grouped estimates will have a single row."
-              )
-            ),
-            class = "surveycore_warning_single_level"
-          )
-        } else {
-          lvl_str <- as.character(uniq_lvls[[1L]])
-          cli::cli_warn(
-            c(
-              "!" = paste0(
-                "Grouping variable {.field {gv}} has only one observed level ",
-                "({.val {lvl_str}}). Grouped estimates will have a single row."
-              )
-            ),
-            class = "surveycore_warning_single_level"
-          )
-        }
-      }
-    }
-  }
-
-  # ── Step 4: Mixed prefaces warning (multi-var only) ─────────────────────────
-  if (is_multi) {
-    non_null_prefaces <- Filter(
-      Negate(is.null),
-      lapply(var_names, function(vn) design@metadata@question_prefaces[[vn]])
-    )
-    unique_prefaces <- unique(unlist(non_null_prefaces))
-    if (length(unique_prefaces) > 1L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{length(unique_prefaces)} different question prefaces found ",
-            "across {n_vars} variables."
-          ),
-          "i" = paste0(
-            "Variables with different prefaces may not belong in the same ",
-            "{.fn get_freqs} call."
-          ),
-          "i" = paste0(
-            "Prefaces stored in ",
-            "{.code meta(result)$question_prefaces}."
-          ),
-          "v" = paste0(
-            "Consider splitting into separate {.fn get_freqs} calls, ",
-            "one per preface."
-          )
-        ),
-        class = "surveycore_warning_mixed_prefaces"
-      )
-    }
-  }
-
-  # ── Step 5: Build group combinations ────────────────────────────────────────
-  # Find unique combinations of group variables among in-domain rows.
-  # If no groups, group_combos is a data.frame with 0 columns and 1 row
-  # (representing the single "all in-domain rows" group).
-  if (length(group_vars) > 0L) {
-    group_cells <- .build_group_cells(
-      design@data,
-      group_vars,
-      domain_mask,
-      na.rm
-    )
-    group_combos <- group_cells$combos
-    n_combos <- nrow(group_combos)
-  } else {
-    group_combos <- data.frame()
-    n_combos <- 1L
-  }
-
-  # ── Step 6: Pre-collect variable metadata ───────────────────────────────────
+  # ── Steps 3 to 8: Cells, Taylor SE step, cell warnings ──────────────────────
+  # .run_cells() warns on a single-level group (get_freqs() wording), builds
+  # the group cells, runs the compute step below, warns on small cells and
+  # builds groups_df. The compute step warns on mixed prefaces (two or more
+  # variables), then runs .freq_cells().
   x_meta_list <- lapply(var_names, function(vn) .extract_var_meta(design, vn))
   names(x_meta_list) <- var_names
-
-  # ── Step 7: Main accumulation loop ──────────────────────────────────────────
-  # Parallel vectors for all result rows
-  acc_focal <- character(0) # focal column or names_to column
-  acc_values <- character(0) # values_to column (multi-var only)
-  acc_pct <- numeric(0)
-  acc_se <- numeric(0)
-  acc_sesrs <- numeric(0)
-  acc_n <- integer(0)
-  acc_nw <- numeric(0)
-  acc_grp_rows <- vector("list", 0L) # list of single-row data.frames
-  acc_joint <- list() # per-cell joint-covariance inputs
-
-  small_cell_ns <- integer(0) # for small-cell warning
-
-  # Work shared by every cell, done once per call: the cluster matrices
-  # (Taylor) and the replicate matrix (replicate).
-  ctx <- .cell_context(design)
-  # A survey_nonprob design with no replicate weights takes the calibrated
-  # route. Its weights are read once per call, not once per cell (#389).
-  np_srs <- S7::S7_inherits(design, survey_nonprob) && !ctx$replicate
-  np_w <- if (np_srs) design@data[[design@variables$weights]]
-
-  for (vn in var_names) {
-    x_col <- design@data[[vn]]
-    vl <- x_meta_list[[vn]]$value_labels # named vector or NULL
-    vl_map <- .value_label_map(vl, x_col)
-
-    # domain-only x values for level detection
-    x_domain <- x_col[domain_mask]
-
-    # ── All-NA check ──────────────────────────────────────────────────────────
-    if (!na.rm) {
-      if (all(is.na(x_domain))) {
-        cli::cli_abort(
-          c(
-            "x" = "All values of {.field {vn}} are {.code NA}.",
-            "i" = paste0(
-              "Cannot compute estimate with {.arg na.rm = FALSE}. ",
-              "Set {.arg na.rm = TRUE} to exclude {.code NA} values."
-            )
-          ),
-          class = "surveycore_error_all_na"
-        )
+  run <- .run_cells(
+    design,
+    group_vars,
+    domain_mask,
+    na.rm,
+    min_cell_n,
+    label_values,
+    compute = function(cells, call) {
+      if (is_multi) {
+        .warn_mixed_prefaces(design, var_names)
       }
-    }
-
-    # ── Get levels ────────────────────────────────────────────────────────────
-    levels_vn <- .get_levels(x_domain, na.rm)
-
-    if (na.rm && length(levels_vn) == 0L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "All values of {.field {vn}} are {.code NA} with ",
-            "{.arg na.rm = TRUE}. Returning 0 rows."
-          )
-        ),
-        class = "surveycore_warning_all_na_freqs"
+      .freq_cells(
+        cells,
+        design,
+        var_names,
+        x_meta_list,
+        na.rm,
+        label_vars,
+        label_values,
+        call = call
       )
-      next # skip this variable; contributes 0 rows
-    }
-
-    # ── Display name for multi-var names_to column ────────────────────────────
-    if (is_multi) {
-      vn_display <- if (
-        label_vars && !is.null(x_meta_list[[vn]]$variable_label)
-      ) {
-        x_meta_list[[vn]]$variable_label
-      } else {
-        vn
-      }
-    }
-
-    # ── Loop over group combinations ──────────────────────────────────────────
-    for (ci in seq_len(n_combos)) {
-      if (length(group_vars) > 0L) {
-        # Build mask: domain AND all group variable values match this combo
-        combo_row <- group_combos[ci, , drop = FALSE]
-        active_mask <- .cell_mask(
-          group_cells$rows[[ci]],
-          nrow(design@data)
-        )
-      } else {
-        active_mask <- domain_mask
-      }
-
-      # ── Build denominator ──────────────────────────────────────────────────
-      # Denominator: in active_mask AND (not NA if na.rm)
-      if (na.rm) {
-        denom <- as.numeric(active_mask & !is.na(x_col))
-      } else {
-        denom <- as.numeric(active_mask)
-      }
-
-      # Replicate denominator totals, computed once for every level of this
-      # combination.
-      rep_N_d <- if (ctx$replicate) {
-        .freq_rep_total(denom, ctx$rep_mat)
-      }
-      # Calibrated route: the group's rows, weights and totals, computed once
-      # for every level of this combination.
-      np_grp <- if (np_srs) .calibrated_freq_group(np_w, denom)
-
-      # ── Loop over levels ───────────────────────────────────────────────────
-      for (lvl in levels_vn) {
-        # Build numerator: in active_mask AND matches this level
-        if (is.na(lvl)) {
-          num <- as.numeric(active_mask & is.na(x_col))
-        } else {
-          num <- as.numeric(active_mask & !is.na(x_col) & (x_col == lvl))
-        }
-
-        cell <- .freq_cell(
-          design,
-          num,
-          denom,
-          ctx,
-          rep_N_d,
-          np_grp,
-          dropped = if (na.rm) is.na(x_col)
-        )
-
-        # Track small cells
-        if (!is.na(cell$n) && cell$n > 0L && cell$n < min_cell_n) {
-          small_cell_ns <- c(small_cell_ns, cell$n)
-        }
-
-        # ── Level display value ────────────────────────────────────────────
-        lvl_display <- .level_display(lvl, vl_map, label_values)
-
-        # ── Accumulate ────────────────────────────────────────────────────
-        if (is_multi) {
-          acc_focal <- c(acc_focal, vn_display)
-          acc_values <- c(acc_values, lvl_display)
-        } else {
-          acc_focal <- c(acc_focal, lvl_display)
-        }
-
-        acc_pct <- c(acc_pct, cell$pct)
-        acc_se <- c(acc_se, cell$se)
-        acc_sesrs <- c(acc_sesrs, cell$se_srs)
-        acc_n <- c(acc_n, cell$n)
-        acc_nw <- c(acc_nw, cell$n_weighted)
-        acc_joint <- c(acc_joint, list(cell$joint))
-
-        if (length(group_vars) > 0L) {
-          acc_grp_rows <- c(acc_grp_rows, list(combo_row))
-        }
-      } # end level loop
-    } # end group combo loop
-  } # end variable loop
-
-  # ── Taylor SE step ──────────────────────────────────────────────────────────
-  # One stacked .svy_recvar() call over every live cell gives the .vcov
-  # matrix, and each live cell's SE is read from its diagonal. Runs before
-  # any post-loop condition, so a lonely-PSU abort fires here.
-  se_step <- .taylor_se_step(design, acc_joint, acc_se, ctx)
-  acc_se <- se_step$se
-  v_all <- se_step$v
-
-  # ── Step 8: Small-cell warning ──────────────────────────────────────────────
-  n_small <- length(small_cell_ns)
-  if (n_small > 0L) {
-    cli::cli_warn(
-      c(
-        "!" = paste0(
-          "{n_small} cell{?s} {?has/have} fewer than {min_cell_n} unweighted ",
-          "observations. Estimates in these cells may be unreliable for ",
-          "public reporting (AAPOR guidance)."
-        )
-      ),
-      class = "surveycore_warning_small_cell"
-    )
-  }
+    },
+    single_level = "freqs"
+  )
+  acc_focal <- run$focal
+  acc_pct <- run$pct
+  acc_se <- run$se
 
   # ── Step 9: Build column vectors ────────────────────────────────────────────
   # Variance columns (only requested types)
   var_cols <- .add_variance_cols(
     se_vec = acc_se,
     estimate_vec = acc_pct,
-    se_srs_vec = acc_sesrs,
+    se_srs_vec = run$se_srs,
     conf_level = conf_level,
     degf = degf,
     variance = variance
@@ -498,7 +271,7 @@ get_freqs <- function(
 
     # values_to column: stay as character (mixed variables may have different
     # value label sets; no single factor level set applies across all)
-    col_vecs[[values_to]] <- acc_values
+    col_vecs[[values_to]] <- run$value
   } else {
     # Single-var: convert NA display back to NA (not "NA" string)
     focal_out <- acc_focal
@@ -517,24 +290,10 @@ get_freqs <- function(
 
   col_vecs$pct <- acc_pct
   col_vecs <- c(col_vecs, var_cols)
-  col_vecs$n <- acc_n
+  col_vecs$n <- run$n
 
   if (isTRUE(n_weighted)) {
-    col_vecs$n_weighted <- acc_nw
-  }
-
-  # ── Step 10: Build groups_df ────────────────────────────────────────────────
-  if (length(group_vars) > 0L && length(acc_grp_rows) > 0L) {
-    groups_df <- do.call(rbind, acc_grp_rows)
-    rownames(groups_df) <- NULL
-    groups_df <- .apply_group_labels(
-      groups_df,
-      group_vars,
-      design,
-      label_values
-    )
-  } else {
-    groups_df <- data.frame()
+    col_vecs$n_weighted <- run$n_weighted
   }
 
   # ── Step 11: Build meta_args ────────────────────────────────────────────────
@@ -551,7 +310,7 @@ get_freqs <- function(
   # ── Step 12: Assemble result ────────────────────────────────────────────────
   result <- .make_result_tibble(
     col_vecs,
-    groups_df,
+    run$groups_df,
     "survey_freqs",
     design,
     meta_args,
@@ -559,9 +318,9 @@ get_freqs <- function(
     estimate_cols = c("pct"),
     statistic = "freq"
   )
-  # Taylor: attach the matrix of the SE step. Replicate: v_all is NULL, so
+  # Taylor: attach the matrix of the SE step. Replicate: run$v is NULL, so
   # .svy_rep_vcov() computes it here, as before.
-  result <- .attach_joint_vcov(result, design, acc_joint, v = v_all)
+  result <- .attach_joint_vcov(result, design, run$joint, v = run$v)
   # confint() reads the unrounded estimate and SE by name (#499).
   result <- .store_confint_inputs(result, acc_pct, acc_se)
 

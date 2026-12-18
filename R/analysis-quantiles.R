@@ -206,150 +206,34 @@ get_quantiles <- function(
     domain_mask <- domain_mask & design@data[[design@variables$subset]]
   }
 
-  # ── Step 3: Single-level warning for group variables ────────────────────────
-  if (length(group_vars) > 0L) {
-    for (gv in group_vars) {
-      gv_vals <- design@data[[gv]][domain_mask]
-      uniq_lvls <- unique(gv_vals[!is.na(gv_vals)])
-      if (length(uniq_lvls) < 2L) {
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              "Grouping variable {.field {gv}} has only one observed level ",
-              if (length(uniq_lvls) == 1L) {
-                "({.val {as.character(uniq_lvls[[1L]])}})."
-              } else {
-                "."
-              },
-              " Grouped estimates will have a single row per quantile."
-            )
-          ),
-          class = "surveycore_warning_single_level"
-        )
-      }
-    }
-  }
-
-  # ── Step 4: Build group combinations ────────────────────────────────────────
-  if (length(group_vars) > 0L) {
-    group_cells <- .build_group_cells(
-      design@data,
-      group_vars,
-      domain_mask,
-      na.rm
-    )
-    group_combos <- group_cells$combos
-    n_combos <- nrow(group_combos)
-  } else {
-    group_combos <- data.frame()
-    n_combos <- 1L
-  }
-
-  # ── Step 5: Collect variable metadata ───────────────────────────────────────
+  # ── Steps 3 to 7: Cells and cell warnings ───────────────────────────────────
+  # .run_cells() warns on a single-level group, builds the group cells, runs
+  # .quantile_cells() over them, warns on small cells and builds groups_df.
   x_meta <- .extract_var_meta(design, x_name)
-
-  # Probability labels: 0.25 → "p25", 0.5 → "p50", etc.
-  prob_labels <- paste0("p", round(probs * 100))
-
-  # ── Step 6: Main accumulation loop ──────────────────────────────────────────
-  acc_quantile <- character(0)
-  acc_estimate <- numeric(0)
-  acc_se <- numeric(0)
-  acc_ci_low <- numeric(0)
-  acc_ci_high <- numeric(0)
-  acc_n <- integer(0)
-  acc_nw <- numeric(0)
-  acc_df <- numeric(0)
-  acc_grp_rows <- vector("list", 0L)
-
-  small_cell_ns <- integer(0)
-
-  # Work shared by every cell and probability, done once per call: the
-  # cluster matrices (Taylor) and the replicate matrix (replicate).
-  ctx <- .cell_context(design)
-
-  for (ci in seq_len(n_combos)) {
-    if (length(group_vars) > 0L) {
-      combo_row <- group_combos[ci, , drop = FALSE]
-      active_mask <- .cell_mask(
-        group_cells$rows[[ci]],
-        nrow(design@data)
+  run <- .run_cells(
+    design,
+    group_vars,
+    domain_mask,
+    na.rm,
+    min_cell_n,
+    label_values,
+    compute = function(cells, call) {
+      .quantile_cells(
+        cells,
+        design,
+        x_col,
+        probs,
+        conf_level,
+        na.rm,
+        call = call
       )
-    } else {
-      active_mask <- domain_mask
-    }
-
-    # Build active_domain: exclude NAs for quantile computation
-    has_na_in_domain <- any(is.na(x_col[active_mask]))
-    active_domain <- as.numeric(active_mask & !is.na(x_col))
-    n_d_combo <- as.integer(sum(active_domain > 0))
-
-    # Woodruff df over the rows this cell's quantile uses, as
-    # survey::svyquantile() takes degf() of the subset, na.rm-reduced,
-    # svyby() group design (issue #326).
-    degf_w <- .degf(design, rows = active_domain > 0)
-
-    # Small cell check: once per combo (n is the same across all probs)
-    if (n_d_combo > 0L && n_d_combo < min_cell_n) {
-      small_cell_ns <- c(small_cell_ns, n_d_combo)
-    }
-
-    for (pi in seq_along(probs)) {
-      prob <- probs[[pi]]
-
-      # na.rm = FALSE with NAs: the cell is undefined
-      if (!na.rm && has_na_in_domain) {
-        n_in_mask <- as.integer(sum(active_mask))
-        cell <- list(
-          estimate = NA_real_,
-          se = NA_real_,
-          ci_low = NA_real_,
-          ci_high = NA_real_,
-          se_srs = NA_real_,
-          n = n_in_mask,
-          n_weighted = NA_real_
-        )
-      } else {
-        cell <- .quantile_woodruff_cell(
-          design,
-          x_col,
-          active_domain,
-          prob,
-          conf_level,
-          degf_w,
-          ctx
-        )
-      }
-
-      acc_quantile <- c(acc_quantile, prob_labels[[pi]])
-      acc_estimate <- c(acc_estimate, cell$estimate)
-      acc_se <- c(acc_se, cell$se)
-      acc_ci_low <- c(acc_ci_low, cell$ci_low)
-      acc_ci_high <- c(acc_ci_high, cell$ci_high)
-      acc_n <- c(acc_n, cell$n)
-      acc_nw <- c(acc_nw, cell$n_weighted)
-      acc_df <- c(acc_df, degf_w)
-
-      if (length(group_vars) > 0L) {
-        acc_grp_rows <- c(acc_grp_rows, list(combo_row))
-      }
-    }
-  }
-
-  # ── Step 7: Small-cell warning ──────────────────────────────────────────────
-  n_small <- length(small_cell_ns)
-  if (n_small > 0L) {
-    cli::cli_warn(
-      c(
-        "!" = paste0(
-          "{n_small} cell{?s} {?has/have} fewer than {min_cell_n} unweighted ",
-          "observations. Estimates in these cells may be unreliable for ",
-          "public reporting (AAPOR guidance)."
-        )
-      ),
-      class = "surveycore_warning_small_cell"
-    )
-  }
+    },
+    single_level = "quantile"
+  )
+  acc_estimate <- run$estimate
+  acc_se <- run$se
+  acc_ci_low <- run$ci_low
+  acc_ci_high <- run$ci_high
 
   # ── Step 8: Build variance column vectors ───────────────────────────────────
   # Quantile CIs use Woodruff back-transformation (asymmetric); SE is derived
@@ -400,27 +284,13 @@ get_quantiles <- function(
 
   # ── Step 9: Assemble col_vecs ───────────────────────────────────────────────
   col_vecs <- list()
-  col_vecs$quantile <- acc_quantile
+  col_vecs$quantile <- run$quantile
   col_vecs$estimate <- acc_estimate
   col_vecs <- c(col_vecs, var_cols)
-  col_vecs$n <- acc_n
+  col_vecs$n <- run$n
 
   if (isTRUE(n_weighted)) {
-    col_vecs$n_weighted <- acc_nw
-  }
-
-  # ── Step 10: Build groups_df ────────────────────────────────────────────────
-  if (length(group_vars) > 0L && length(acc_grp_rows) > 0L) {
-    groups_df <- do.call(rbind, acc_grp_rows)
-    rownames(groups_df) <- NULL
-    groups_df <- .apply_group_labels(
-      groups_df,
-      group_vars,
-      design,
-      label_values
-    )
-  } else {
-    groups_df <- data.frame()
+    col_vecs$n_weighted <- run$n_weighted
   }
 
   # ── Step 11: Build meta_args ────────────────────────────────────────────────
@@ -438,7 +308,7 @@ get_quantiles <- function(
   # ── Step 12: Assemble result ────────────────────────────────────────────────
   result <- .make_result_tibble(
     col_vecs,
-    groups_df,
+    run$groups_df,
     "survey_quantiles",
     design,
     meta_args,
@@ -453,7 +323,7 @@ get_quantiles <- function(
     S7::S7_inherits(design, survey_twophase)
   sr <- attr(result, ".survey_result")
   if (is_taylor_like) {
-    sr$df <- acc_df
+    sr$df <- run$df
   }
   # The Woodruff interval cannot be rebuilt from the SE: confint() returns
   # these stored bounds, as confint() on a svyquantile() result does (#458).

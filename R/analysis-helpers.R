@@ -1708,6 +1708,275 @@ TAYLOR_SE_BLOCK <- 32L
 }
 
 
+# ── The cell loop ─────────────────────────────────────────────────────────────
+#
+# get_means(), get_totals(), get_freqs(), get_ratios() and get_quantiles()
+# run one shared skeleton through .run_cells():
+#
+#   1. .warn_single_level_groups()  warn on a group variable with < 2 levels
+#   2. .group_cells_or_all()        build the group cells (one when ungrouped)
+#   3. compute(cells, call)         the statistic's own step: it runs
+#                                   .cell_loop() and its SE step
+#   4. .warn_small_cells()          the AAPOR small-cell warning
+#   5. .cell_groups_df()            one groups_df row per result row
+#
+# compute is a function in the statistic's -helpers.R file (.mean_cells(),
+# .total_cells(), .freq_cells(), .ratio_cells(), .quantile_cells()). It
+# returns a named list with at least `cell` and `small_ns` from .cell_loop();
+# every other element is the statistic's own column and passes through.
+
+# ── .warn_single_level_groups() ───────────────────────────────────────────────
+#
+# Warn once for each group variable with fewer than two observed non-NA
+# levels in the domain. Class surveycore_warning_single_level.
+#
+# @param design       A survey design object.
+# @param group_vars   Character vector of group column names.
+# @param domain_mask  Logical vector, one per row of design@data.
+# @param style        "row" (means, totals, ratios), "quantile" (the message
+#                     ends "per quantile.") or "freqs" (get_freqs()'s own
+#                     two messages, one for zero levels and one for one).
+# @return NULL, invisibly.
+.warn_single_level_groups <- function(
+  design,
+  group_vars,
+  domain_mask,
+  style = c("row", "quantile", "freqs")
+) {
+  style <- match.arg(style)
+  tail <- if (style == "quantile") {
+    " Grouped estimates will have a single row per quantile."
+  } else {
+    " Grouped estimates will have a single row."
+  }
+  for (gv in group_vars) {
+    gv_vals <- design@data[[gv]][domain_mask]
+    uniq_lvls <- unique(gv_vals[!is.na(gv_vals)])
+    if (length(uniq_lvls) >= 2L) {
+      next
+    }
+    if (style == "freqs") {
+      .warn_single_level_freqs(gv, uniq_lvls)
+      next
+    }
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "Grouping variable {.field {gv}} has only one observed level ",
+          if (length(uniq_lvls) == 1L) {
+            "({.val {as.character(uniq_lvls[[1L]])}})."
+          } else {
+            "."
+          },
+          tail
+        )
+      ),
+      class = "surveycore_warning_single_level"
+    )
+  }
+  invisible(NULL)
+}
+
+# get_freqs()'s wording of the single-level warning: one message for a group
+# variable with no non-NA level, another for one with one level.
+.warn_single_level_freqs <- function(gv, uniq_lvls) {
+  if (length(uniq_lvls) == 0L) {
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "Grouping variable {.field {gv}} has no non-{.code NA} ",
+          "observed levels. Grouped estimates will have a single row."
+        )
+      ),
+      class = "surveycore_warning_single_level"
+    )
+  } else {
+    lvl_str <- as.character(uniq_lvls[[1L]])
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "Grouping variable {.field {gv}} has only one observed level ",
+          "({.val {lvl_str}}). Grouped estimates will have a single row."
+        )
+      ),
+      class = "surveycore_warning_single_level"
+    )
+  }
+}
+
+# ── .group_cells_or_all() ─────────────────────────────────────────────────────
+#
+# The cells of one analysis call. Grouped: the .build_group_cells() cells.
+# Ungrouped: one cell, the whole domain.
+#
+# @return Named list: group_vars; grouped (logical); combos (data.frame, one
+#   row per cell; zero columns when ungrouped); rows (the .build_group_cells()
+#   row lists, or NULL); n (the number of cells); n_data (nrow of the data);
+#   domain_mask; min_cell_n (read by .cell_loop()).
+.group_cells_or_all <- function(
+  design,
+  group_vars,
+  domain_mask,
+  # nolint next: object_name_linter.
+  na.rm,
+  min_cell_n
+) {
+  grouped <- length(group_vars) > 0L
+  if (grouped) {
+    group_cells <- .build_group_cells(
+      design@data,
+      group_vars,
+      domain_mask,
+      na.rm
+    )
+    combos <- group_cells$combos
+    rows <- group_cells$rows
+    n <- nrow(combos)
+  } else {
+    combos <- data.frame()
+    rows <- NULL
+    n <- 1L
+  }
+  list(
+    group_vars = group_vars,
+    grouped = grouped,
+    combos = combos,
+    rows = rows,
+    n = n,
+    n_data = nrow(design@data),
+    domain_mask = domain_mask,
+    min_cell_n = min_cell_n
+  )
+}
+
+# ── .cell_loop() ──────────────────────────────────────────────────────────────
+#
+# Run cell_fn once per cell, in cell order. cell_fn(mask) gets the cell's
+# logical row mask (the domain mask when ungrouped) and returns a list:
+#   rows     list of result-row records, one named list per result row;
+#   check_n  the unweighted counts the small-cell rule checks (NULL for
+#            none). A count is small when it is not NA, above 0 and below
+#            cells$min_cell_n.
+#
+# @param cells    The .group_cells_or_all() list.
+# @param cell_fn  function(mask).
+# @param acc      NULL, or an earlier .cell_loop() result to append to
+#                 (get_freqs() runs the loop once per variable).
+# @return Named list: rows (every record, in result row order); cell
+#   (integer, the cell of each record); small_ns (the small counts).
+.cell_loop <- function(cells, cell_fn, acc = NULL) {
+  out <- vector("list", cells$n)
+  small_ns <- integer(0)
+  for (ci in seq_len(cells$n)) {
+    mask <- if (cells$grouped) {
+      .cell_mask(cells$rows[[ci]], cells$n_data)
+    } else {
+      cells$domain_mask
+    }
+    res <- cell_fn(mask)
+    for (n in res$check_n) {
+      if (!is.na(n) && n > 0L && n < cells$min_cell_n) {
+        small_ns <- c(small_ns, n)
+      }
+    }
+    out[[ci]] <- res$rows
+  }
+  list(
+    rows = c(acc$rows, unlist(out, recursive = FALSE)),
+    cell = c(acc$cell, rep(seq_len(cells$n), lengths(out))),
+    small_ns = c(acc$small_ns, small_ns)
+  )
+}
+
+# ── .cell_col() ───────────────────────────────────────────────────────────────
+#
+# One result column from the .cell_loop() records: the `field` of every
+# record, in row order. A record whose field is NULL adds nothing to an
+# atomic column and a NULL element to a list column. `proto` (numeric(0),
+# integer(0), character(0) or list()) sets the type of an empty column; the
+# values combine with c(), so the type is the one a c() accumulator gives.
+.cell_col <- function(loop, field, proto) {
+  vals <- lapply(loop$rows, `[[`, field)
+  if (is.list(proto)) {
+    return(c(proto, vals))
+  }
+  c(proto, unlist(vals))
+}
+
+# ── .warn_small_cells() ───────────────────────────────────────────────────────
+#
+# The AAPOR small-cell warning, class surveycore_warning_small_cell, when
+# small_ns is not empty.
+.warn_small_cells <- function(small_ns, min_cell_n) {
+  n_small <- length(small_ns)
+  if (n_small > 0L) {
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "{n_small} cell{?s} {?has/have} fewer than {min_cell_n} unweighted ",
+          "observations. Estimates in these cells may be unreliable for ",
+          "public reporting (AAPOR guidance)."
+        )
+      ),
+      class = "surveycore_warning_small_cell"
+    )
+  }
+  invisible(NULL)
+}
+
+# ── .cell_groups_df() ─────────────────────────────────────────────────────────
+#
+# The group columns of the result: the cell's combination for each result
+# row, with group labels applied. An empty data.frame when ungrouped or when
+# there are no rows.
+.cell_groups_df <- function(cells, cell, design, label_values) {
+  if (!cells$grouped || length(cell) == 0L) {
+    return(data.frame())
+  }
+  groups_df <- cells$combos[cell, , drop = FALSE]
+  rownames(groups_df) <- NULL
+  .apply_group_labels(groups_df, cells$group_vars, design, label_values)
+}
+
+# ── .run_cells() ──────────────────────────────────────────────────────────────
+#
+# The shared skeleton of the five cell functions (see "The cell loop"
+# above). Conditions come in this order: single-level warnings, whatever
+# compute raises, the small-cell warning.
+#
+# @param compute  function(cells, call): the statistic's cell step. It must
+#                 return a named list with `cell` and `small_ns`.
+# @param single_level  Passed to .warn_single_level_groups() as `style`.
+# @param call     The caller's frame: compute passes it to every helper that
+#                 can abort, so an error names the get_*() function.
+# @return compute's list, plus groups_df.
+.run_cells <- function(
+  design,
+  group_vars,
+  domain_mask,
+  # nolint next: object_name_linter.
+  na.rm,
+  min_cell_n,
+  label_values,
+  compute,
+  single_level = "row",
+  call = rlang::caller_env()
+) {
+  .warn_single_level_groups(design, group_vars, domain_mask, single_level)
+  cells <- .group_cells_or_all(
+    design,
+    group_vars,
+    domain_mask,
+    na.rm,
+    min_cell_n
+  )
+  out <- compute(cells, call)
+  .warn_small_cells(out$small_ns, min_cell_n)
+  out$groups_df <- .cell_groups_df(cells, out$cell, design, label_values)
+  out
+}
+
+
 # ── .nonprob_rep_na_warn() ────────────────────────────────────────────────────
 #
 # Issue a warning when >5% of bootstrap replicates produce NA estimates for a
