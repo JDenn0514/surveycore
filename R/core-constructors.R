@@ -15,6 +15,326 @@
 #
 # Error classes match plans/error-messages.md exactly.
 # All cli_abort()/cli_warn() calls include a class= argument.
+#
+# The internal helpers below each hold one step of one constructor. Every
+# helper that raises an error takes `call = rlang::caller_env()`, so the
+# error still names the exported constructor. Warnings carry no call.
+
+# ── as_survey() helpers ───────────────────────────────────────────────────────
+
+# Warning 7: no weights or probs, so every weight is 1 (the SRS fallback).
+# The text says "within clusters" when the design has ids.
+#
+# @param has_ids Logical(1). TRUE when the design has ids.
+# @return invisible(NULL), after the warning.
+# @noRd
+.warn_srs_no_weights <- function(has_ids) {
+  if (has_ids) {
+    cli::cli_warn(
+      c(
+        "!" = "No weights provided.",
+        "i" = paste0(
+          "Treating as equal-probability sampling within clusters ",
+          "(unknown population size)."
+        ),
+        "i" = paste0(
+          "Population totals will equal sample totals, not ",
+          "estimated population totals."
+        )
+      ),
+      class = "surveycore_warning_srs_no_weights"
+    )
+  } else {
+    cli::cli_warn(
+      c(
+        "!" = "No weights or population size provided.",
+        "i" = paste0(
+          "Treating as equal-probability SRS with unknown ",
+          "population size."
+        ),
+        "i" = paste0(
+          "Population totals will equal sample totals, not ",
+          "estimated population totals."
+        )
+      ),
+      class = "surveycore_warning_srs_no_weights"
+    )
+  }
+  invisible(NULL)
+}
+
+# One primary sampling unit (issue #517). survey::svydesign() refuses a first
+# stage with one distinct cluster unless nest = TRUE and strata are given:
+# then the clusters are counted within each stratum. The same rule here.
+#
+# @param ids_vars   Character vector of ids columns, or NULL.
+# @param strata_var Character(1) strata column, or NULL.
+# @param nest       The `nest` argument.
+# @param data       The data frame.
+# @param call       The call the error names.
+# @return invisible(TRUE) when the design has two or more PSUs.
+# @noRd
+.validate_single_psu <- function(
+  ids_vars,
+  strata_var,
+  nest,
+  data,
+  call = rlang::caller_env()
+) {
+  if (
+    !is.null(ids_vars) &&
+      length(unique(data[[ids_vars[[1L]]]])) == 1L &&
+      !(isTRUE(nest) && !is.null(strata_var))
+  ) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg ids} column {.field {ids_vars[[1L]]}} holds one value on ",
+          "every row, so the design has one primary sampling unit."
+        ),
+        "i" = "A variance estimate needs at least two primary sampling units.",
+        "v" = paste0(
+          "Supply the column that names each row's cluster, or set ",
+          "{.code ids = NULL} when each row is its own unit."
+        )
+      ),
+      class = "surveycore_error_single_psu",
+      call = call
+    )
+  }
+  invisible(TRUE)
+}
+
+# Multi-stage FPC validation: errors 88 and 90, warning 89, and the
+# per-column checks of rows 57 and 58. The stages are checked in order, and
+# each stage runs its checks in the order .validate_fpc_stage() lists.
+#
+# @param data       The data frame.
+# @param fpc_vars   Character vector of fpc columns, one per stage.
+# @param ids_vars   Character vector of ids columns, or NULL.
+# @param strata_var Character(1) strata column, or NULL.
+# @param nest       The `nest` argument.
+# @param call       The call the errors name.
+# @return invisible(TRUE) when every check passes.
+# @noRd
+.validate_multistage_fpc <- function(
+  data,
+  fpc_vars,
+  ids_vars,
+  strata_var,
+  nest,
+  call = rlang::caller_env()
+) {
+  n_fpc <- length(fpc_vars)
+  n_ids <- if (is.null(ids_vars)) 1L else length(ids_vars)
+
+  # Error 88: fpc has more columns than ID stages
+  if (n_fpc > n_ids) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg fpc} selected {n_fpc} column(s) but ",
+          "{.arg ids} has only {n_ids} stage(s)."
+        ),
+        "i" = paste0(
+          "FPC columns must correspond 1-to-1 with ID stages. ",
+          "Supply at most {n_ids} FPC column(s)."
+        )
+      ),
+      class = "surveycore_error_fpc_too_many_stages",
+      call = call
+    )
+  }
+
+  # Warning 89: fpc has fewer columns than ID stages
+  if (n_fpc < n_ids) {
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "{.arg fpc} has {n_fpc} column(s) but ",
+          "{.arg ids} has {n_ids} stage(s)."
+        ),
+        "i" = paste0(
+          "Later stages assume sampling from an infinite ",
+          "population (no FPC)."
+        )
+      ),
+      class = "surveycore_warning_fpc_partial_stages"
+    )
+  }
+
+  # The parent of each stage: the stratum at stage 1, and the stage j - 1
+  # cluster at stage j, nested in the stratum when nest = TRUE. These are
+  # the groups the variance and the fpc-derived weights read.
+  fpc_parents <- .build_cluster_matrices(
+    data,
+    list(ids = ids_vars, strata = strata_var, fpc = NULL, nest = isTRUE(nest))
+  )$strata_mat
+
+  for (j in seq_along(fpc_vars)) {
+    .validate_fpc_stage(j, fpc_vars[[j]], fpc_parents, ids_vars, data, call)
+  }
+  invisible(TRUE)
+}
+
+# The checks on the stage-j fpc column, in this order: NA values
+# (.validate_fpc()), non-positive values (row 57), a mix of population sizes
+# and fractions (row 58), then the parent-cluster check. A population size
+# must be at least the cluster count in each parent (error 90); a fraction
+# must be constant within each parent.
+#
+# @param j           Integer(1), the stage.
+# @param fpc_var_j   Character(1), the stage-j fpc column.
+# @param fpc_parents The parent matrix, one column per stage.
+# @param ids_vars    Character vector of ids columns, or NULL.
+# @param data        The data frame.
+# @param call        The call the errors name.
+# @return invisible(TRUE) when every check passes.
+# @noRd
+.validate_fpc_stage <- function(
+  j,
+  fpc_var_j,
+  fpc_parents,
+  ids_vars,
+  data,
+  call
+) {
+  fpc_col_j <- data[[fpc_var_j]]
+
+  # FPC check: NA values (reuse Layer 2 helper for each column)
+  .validate_fpc(fpc_var_j, data, call = call)
+
+  # FPC check: non-positive values (row 57)
+  n_bad <- sum(fpc_col_j <= 0, na.rm = TRUE)
+  if (n_bad > 0L) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg fpc} column {.field {fpc_var_j}} has {n_bad} ",
+          "non-positive value(s). FPC values must be > 0."
+        ),
+        "i" = paste0(
+          "FPC must be either population sizes (> 1) or ",
+          "sampling fractions (0 < f \u2264 1)."
+        )
+      ),
+      class = "surveycore_error_fpc_nonpositive",
+      call = call
+    )
+  }
+
+  # Determine if this column is population size or fraction
+  has_above_one <- any(fpc_col_j > 1, na.rm = TRUE)
+  has_le_one <- any(fpc_col_j <= 1, na.rm = TRUE)
+
+  # FPC check: ambiguous (mixes > 1 and <= 1) — row 58
+  if (has_above_one && has_le_one) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg fpc} column {.field {fpc_var_j}} mixes ",
+          "values > 1 (population sizes) and values ",
+          "\u2264 1 (sampling fractions). All FPC values ",
+          "must be consistently one type."
+        ),
+        "i" = paste0(
+          "Use all values > 1 for population sizes, or ",
+          "all values in (0, 1] for sampling fractions."
+        )
+      ),
+      class = "surveycore_error_fpc_ambiguous",
+      call = call
+    )
+  }
+
+  # Stage-j-aware checks: parent cluster grouping
+  parent_groups <- split(seq_len(nrow(data)), fpc_parents[, j])
+
+  if (has_above_one) {
+    # Population size type. Error 90: FPC pop size < cluster count within
+    # parent.
+    n_bad_parents <- 0L
+    for (grp_rows in parent_groups) {
+      fpc_val <- fpc_col_j[grp_rows[[1L]]]
+      # Count clusters at this stage within this parent
+      if (j <= length(ids_vars)) {
+        n_clusters <- length(unique(data[[ids_vars[[j]]]][grp_rows]))
+      } else {
+        n_clusters <- length(grp_rows)
+      }
+      if (fpc_val < n_clusters) {
+        n_bad_parents <- n_bad_parents + 1L
+      }
+    }
+
+    if (n_bad_parents > 0L) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "Stage-{j} FPC column {.field {fpc_var_j}} has ",
+            "population sizes smaller than the observed ",
+            "cluster count in {n_bad_parents} parent ",
+            "group(s)."
+          ),
+          "i" = paste0(
+            "Population size must be >= the number of ",
+            "sampled units within each parent cluster."
+          )
+        ),
+        class = "surveycore_error_fpc_smaller_than_n",
+        call = call
+      )
+    }
+  } else {
+    # Fraction type: check constancy within parent clusters
+    any_not_constant <- FALSE
+    for (grp_rows in parent_groups) {
+      if (length(unique(fpc_col_j[grp_rows])) > 1L) {
+        any_not_constant <- TRUE
+        break
+      }
+    }
+
+    if (any_not_constant) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "Stage-{j} FPC column {.field {fpc_var_j}} is ",
+            "not constant within parent clusters."
+          ),
+          "i" = paste0(
+            "FPC fractions must be the same for all units ",
+            "within each parent cluster."
+          )
+        ),
+        class = "surveycore_error_fpc_not_constant",
+        call = call
+      )
+    }
+  }
+  invisible(TRUE)
+}
+
+# Warning 12: strata has only one unique value.
+#
+# @param strata_var Character(1) strata column, or NULL.
+# @param data       The data frame.
+# @return invisible(NULL).
+# @noRd
+.warn_single_stratum <- function(strata_var, data) {
+  if (!is.null(strata_var) && length(unique(data[[strata_var]])) == 1L) {
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "{.arg strata} ({.field {strata_var}}) has only 1 unique ",
+          "value \u2014 stratification has no effect"
+        )
+      ),
+      class = "surveycore_warning_single_stratum"
+    )
+  }
+  invisible(NULL)
+}
 
 # ── as_survey ─────────────────────────────────────────────────────────────────
 
@@ -345,38 +665,7 @@ as_survey <- function(
     weights_var <- .SURVEYCORE_WT_COL
     data[[weights_var]] <- rep(1L, nrow(data))
     probs_provided <- FALSE
-
-    if (!is.null(ids_vars)) {
-      cli::cli_warn(
-        c(
-          "!" = "No weights provided.",
-          "i" = paste0(
-            "Treating as equal-probability sampling within clusters ",
-            "(unknown population size)."
-          ),
-          "i" = paste0(
-            "Population totals will equal sample totals, not ",
-            "estimated population totals."
-          )
-        ),
-        class = "surveycore_warning_srs_no_weights"
-      )
-    } else {
-      cli::cli_warn(
-        c(
-          "!" = "No weights or population size provided.",
-          "i" = paste0(
-            "Treating as equal-probability SRS with unknown ",
-            "population size."
-          ),
-          "i" = paste0(
-            "Population totals will equal sample totals, not ",
-            "estimated population totals."
-          )
-        ),
-        class = "surveycore_warning_srs_no_weights"
-      )
-    }
+    .warn_srs_no_weights(has_ids = !is.null(ids_vars))
   }
 
   # ── Missing weights (issue #413) ────────────────────────────────────────────
@@ -414,30 +703,7 @@ as_survey <- function(
   .validate_ids_strata_not_na(ids_vars, strata_var, data)
 
   # ── One primary sampling unit (issue #517) ──────────────────────────────────
-  # survey::svydesign() refuses a first stage with one distinct cluster
-  # unless nest = TRUE and strata are given: then the clusters are counted
-  # within each stratum. The same rule here.
-
-  if (
-    !is.null(ids_vars) &&
-      length(unique(data[[ids_vars[[1L]]]])) == 1L &&
-      !(isTRUE(nest) && !is.null(strata_var))
-  ) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.arg ids} column {.field {ids_vars[[1L]]}} holds one value on ",
-          "every row, so the design has one primary sampling unit."
-        ),
-        "i" = "A variance estimate needs at least two primary sampling units.",
-        "v" = paste0(
-          "Supply the column that names each row's cluster, or set ",
-          "{.code ids = NULL} when each row is its own unit."
-        )
-      ),
-      class = "surveycore_error_single_psu"
-    )
-  }
+  .validate_single_psu(ids_vars, strata_var, nest, data)
 
   # PSUs not nested in strata with nest = FALSE (issue #518), after the
   # one-PSU check, as in survey::svydesign(). The survey_taylor validator
@@ -447,177 +713,7 @@ as_survey <- function(
   # ── Multi-stage FPC validation ──────────────────────────────────────────────
 
   if (!is.null(fpc_vars)) {
-    n_fpc <- length(fpc_vars)
-    n_ids <- if (is.null(ids_vars)) 1L else length(ids_vars)
-
-    # Error 88: fpc has more columns than ID stages
-    if (n_fpc > n_ids) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.arg fpc} selected {n_fpc} column(s) but ",
-            "{.arg ids} has only {n_ids} stage(s)."
-          ),
-          "i" = paste0(
-            "FPC columns must correspond 1-to-1 with ID stages. ",
-            "Supply at most {n_ids} FPC column(s)."
-          )
-        ),
-        class = "surveycore_error_fpc_too_many_stages"
-      )
-    }
-
-    # Warning 89: fpc has fewer columns than ID stages
-    if (n_fpc < n_ids) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{.arg fpc} has {n_fpc} column(s) but ",
-            "{.arg ids} has {n_ids} stage(s)."
-          ),
-          "i" = paste0(
-            "Later stages assume sampling from an infinite ",
-            "population (no FPC)."
-          )
-        ),
-        class = "surveycore_warning_fpc_partial_stages"
-      )
-    }
-
-    # The parent of each stage: the stratum at stage 1, and the stage j - 1
-    # cluster at stage j, nested in the stratum when nest = TRUE. These are
-    # the groups the variance and the fpc-derived weights read.
-    fpc_parents <- .build_cluster_matrices(
-      data,
-      list(ids = ids_vars, strata = strata_var, fpc = NULL, nest = isTRUE(nest))
-    )$strata_mat
-
-    # Per-column FPC validation loop
-    for (j in seq_along(fpc_vars)) {
-      fpc_var_j <- fpc_vars[[j]]
-      fpc_col_j <- data[[fpc_var_j]]
-
-      # FPC check: NA values (reuse Layer 2 helper for each column)
-      .validate_fpc(fpc_var_j, data)
-
-      # FPC check: non-positive values (row 57)
-      n_bad <- sum(fpc_col_j <= 0, na.rm = TRUE)
-      if (n_bad > 0L) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "{.arg fpc} column {.field {fpc_var_j}} has {n_bad} ",
-              "non-positive value(s). FPC values must be > 0."
-            ),
-            "i" = paste0(
-              "FPC must be either population sizes (> 1) or ",
-              "sampling fractions (0 < f \u2264 1)."
-            )
-          ),
-          class = "surveycore_error_fpc_nonpositive"
-        )
-      }
-
-      # Determine if this column is population size or fraction
-      has_above_one <- any(fpc_col_j > 1, na.rm = TRUE)
-      has_le_one <- any(fpc_col_j <= 1, na.rm = TRUE)
-
-      # FPC check: ambiguous (mixes > 1 and <= 1) — row 58
-      if (has_above_one && has_le_one) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "{.arg fpc} column {.field {fpc_var_j}} mixes ",
-              "values > 1 (population sizes) and values ",
-              "\u2264 1 (sampling fractions). All FPC values ",
-              "must be consistently one type."
-            ),
-            "i" = paste0(
-              "Use all values > 1 for population sizes, or ",
-              "all values in (0, 1] for sampling fractions."
-            )
-          ),
-          class = "surveycore_error_fpc_ambiguous"
-        )
-      }
-
-      # Stage-j-aware checks: parent cluster grouping
-      if (has_above_one) {
-        # Population size type: check within parent clusters
-        parent_col <- fpc_parents[, j]
-
-        # Error 90: FPC pop size < cluster count within parent
-        parent_groups <- split(
-          seq_len(nrow(data)),
-          parent_col
-        )
-        n_bad_parents <- 0L
-        for (grp_rows in parent_groups) {
-          fpc_val <- fpc_col_j[grp_rows[[1L]]]
-          # Count clusters at this stage within this parent
-          if (j <= length(ids_vars)) {
-            n_clusters <- length(
-              unique(data[[ids_vars[[j]]]][grp_rows])
-            )
-          } else {
-            n_clusters <- length(grp_rows)
-          }
-          if (fpc_val < n_clusters) {
-            n_bad_parents <- n_bad_parents + 1L
-          }
-        }
-
-        if (n_bad_parents > 0L) {
-          cli::cli_abort(
-            c(
-              "x" = paste0(
-                "Stage-{j} FPC column {.field {fpc_var_j}} has ",
-                "population sizes smaller than the observed ",
-                "cluster count in {n_bad_parents} parent ",
-                "group(s)."
-              ),
-              "i" = paste0(
-                "Population size must be >= the number of ",
-                "sampled units within each parent cluster."
-              )
-            ),
-            class = "surveycore_error_fpc_smaller_than_n"
-          )
-        }
-      } else {
-        # Fraction type: check constancy within parent clusters
-        parent_col <- fpc_parents[, j]
-
-        parent_groups <- split(
-          seq_len(nrow(data)),
-          parent_col
-        )
-        any_not_constant <- FALSE
-        for (grp_rows in parent_groups) {
-          vals <- fpc_col_j[grp_rows]
-          if (length(unique(vals)) > 1L) {
-            any_not_constant <- TRUE
-            break
-          }
-        }
-
-        if (any_not_constant) {
-          cli::cli_abort(
-            c(
-              "x" = paste0(
-                "Stage-{j} FPC column {.field {fpc_var_j}} is ",
-                "not constant within parent clusters."
-              ),
-              "i" = paste0(
-                "FPC fractions must be the same for all units ",
-                "within each parent cluster."
-              )
-            ),
-            class = "surveycore_error_fpc_not_constant"
-          )
-        }
-      }
-    }
+    .validate_multistage_fpc(data, fpc_vars, ids_vars, strata_var, nest)
   }
 
   # ── Weights from fpc (issue #447) ───────────────────────────────────────────
@@ -641,20 +737,7 @@ as_survey <- function(
   }
 
   # Warning 12: strata has only one unique value
-  if (!is.null(strata_var)) {
-    n_unique_strata <- length(unique(data[[strata_var]]))
-    if (n_unique_strata == 1L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{.arg strata} ({.field {strata_var}}) has only 1 unique ",
-            "value \u2014 stratification has no effect"
-          )
-        ),
-        class = "surveycore_warning_single_stratum"
-      )
-    }
-  }
+  .warn_single_stratum(strata_var, data)
 
   # ── Build @variables list ───────────────────────────────────────────────────
 
@@ -855,6 +938,94 @@ as_survey <- function(
   } else {
     list(fraction = 1 - fpc, correction = fpc)
   }
+}
+
+# ── .resolve_fay_rho() (issue #243) ───────────────────────────────────────────
+
+# The Fay step of as_survey_replicate(). For type "Fay", `rho` is required
+# and must pass .is_valid_rho(); the scale is then 1 / (R * (1 - rho)^2),
+# whatever `scale` held, as survey::svrepdesign() does. For any other type a
+# supplied `rho` is discarded with a warning, and its value is not checked
+# (decision P2).
+#
+# @param type  Character(1), the matched replicate type.
+# @param rho   The `rho` argument.
+# @param scale The `scale` argument.
+# @param n_rep Integer(1), the number of replicate columns.
+# @param call  The call the errors name.
+# @return A list with `rho` (a double, or NULL) and `scale` (unchanged
+#   unless type is "Fay").
+# @noRd
+.resolve_fay_rho <- function(
+  type,
+  rho,
+  scale,
+  n_rep,
+  call = rlang::caller_env()
+) {
+  if (identical(type, "Fay")) {
+    if (is.null(rho)) {
+      cli::cli_abort(
+        c(
+          "x" = "{.code type = \"Fay\"} requires {.arg rho}.",
+          "i" = paste0(
+            "{.arg rho} is the Fay shrinkage factor the replicate weights ",
+            "were built with, and the Fay scale {.code 1 / (R * (1 - rho)^2)} ",
+            "needs it."
+          ),
+          "v" = paste0(
+            "Pass the value the survey's technical documentation gives, for ",
+            "example {.code rho = 0.5}."
+          )
+        ),
+        class = "surveycore_error_fay_rho_missing",
+        call = call
+      )
+    }
+    if (!.is_valid_rho(rho)) {
+      rho_cls <- class(rho)[[1L]]
+      rho_txt <- if (length(rho) == 0L) {
+        "a value of length 0"
+      } else {
+        paste(format(utils::head(rho, 5L)), collapse = ", ")
+      }
+      cli::cli_abort(
+        c(
+          "x" = "{.arg rho} must be a single finite number in {.code [0, 1)}.",
+          "i" = "Got {.cls {rho_cls}}: {rho_txt}.",
+          "v" = paste0(
+            "Pass the Fay shrinkage factor as one number, for example ",
+            "{.code rho = 0.5}."
+          )
+        ),
+        class = "surveycore_error_fay_rho_invalid",
+        call = call
+      )
+    }
+    rho <- as.double(unname(rho))
+    scale <- 1 / (n_rep * (1 - rho)^2)
+  } else if (!is.null(rho)) {
+    # The value of rho is not checked for the other types (decision P2).
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "{.arg rho} applies only to {.code type = \"Fay\"} and was ",
+          "ignored."
+        ),
+        "i" = "The design has type {.val {type}} and stores no {.arg rho}.",
+        "v" = paste0(
+          "Remove {.arg rho}, or use {.code type = \"Fay\"} if the replicate ",
+          "weights are Fay weights."
+        )
+      ),
+      class = c(
+        "surveycore_warning_rho_ignored",
+        "surveycore_warning_replicate_arg_ignored"
+      )
+    )
+    rho <- NULL
+  }
+  list(rho = rho, scale = scale)
 }
 
 
@@ -1328,66 +1499,9 @@ as_survey_replicate <- function(
   # comes from rho: a supplied `scale` is discarded with no condition, as
   # survey::svrepdesign() does.
 
-  if (identical(type, "Fay")) {
-    if (is.null(rho)) {
-      cli::cli_abort(
-        c(
-          "x" = "{.code type = \"Fay\"} requires {.arg rho}.",
-          "i" = paste0(
-            "{.arg rho} is the Fay shrinkage factor the replicate weights were ",
-            "built with, and the Fay scale {.code 1 / (R * (1 - rho)^2)} ",
-            "needs it."
-          ),
-          "v" = paste0(
-            "Pass the value the survey's technical documentation gives, for ",
-            "example {.code rho = 0.5}."
-          )
-        ),
-        class = "surveycore_error_fay_rho_missing"
-      )
-    }
-    if (!.is_valid_rho(rho)) {
-      rho_cls <- class(rho)[[1L]]
-      rho_txt <- if (length(rho) == 0L) {
-        "a value of length 0"
-      } else {
-        paste(format(utils::head(rho, 5L)), collapse = ", ")
-      }
-      cli::cli_abort(
-        c(
-          "x" = "{.arg rho} must be a single finite number in {.code [0, 1)}.",
-          "i" = "Got {.cls {rho_cls}}: {rho_txt}.",
-          "v" = paste0(
-            "Pass the Fay shrinkage factor as one number, for example ",
-            "{.code rho = 0.5}."
-          )
-        ),
-        class = "surveycore_error_fay_rho_invalid"
-      )
-    }
-    rho <- as.double(unname(rho))
-    scale <- 1 / (n_rep * (1 - rho)^2)
-  } else if (!is.null(rho)) {
-    # The value of rho is not checked for the other types (decision P2).
-    cli::cli_warn(
-      c(
-        "!" = paste0(
-          "{.arg rho} applies only to {.code type = \"Fay\"} and was ",
-          "ignored."
-        ),
-        "i" = "The design has type {.val {type}} and stores no {.arg rho}.",
-        "v" = paste0(
-          "Remove {.arg rho}, or use {.code type = \"Fay\"} if the replicate ",
-          "weights are Fay weights."
-        )
-      ),
-      class = c(
-        "surveycore_warning_rho_ignored",
-        "surveycore_warning_replicate_arg_ignored"
-      )
-    )
-    rho <- NULL
-  }
+  fay <- .resolve_fay_rho(type, rho, scale, n_rep)
+  rho <- fay$rho
+  scale <- fay$scale
 
   # ── Numeric finite population correction (issue #320) ─────────────────────
   # survey::svrepdesign() applies a replicate FPC by multiplying rscales by
@@ -1983,6 +2097,252 @@ as_survey_twophase <- function(
 # One confirmed call site: as_survey_nonprob().
 .is_stratified_jk <- function(type) type %in% c("JK2", "JKn")
 
+# ── as_survey_nonprob() helpers ───────────────────────────────────────────────
+
+# The reference_sample type check (C11). Both branches of
+# as_survey_nonprob() call it at the point where each ran it inline, so the
+# order of errors is unchanged when more than one input is bad.
+#
+# @param reference_sample The `reference_sample` argument.
+# @param call             The call the error names.
+# @return invisible(TRUE) when `reference_sample` is NULL or a survey_taylor.
+# @noRd
+.check_reference_sample <- function(
+  reference_sample,
+  call = rlang::caller_env()
+) {
+  if (
+    !is.null(reference_sample) &&
+      !S7::S7_inherits(reference_sample, survey_taylor)
+  ) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg reference_sample} must be a {.cls survey_taylor} object."
+        ),
+        "i" = "Got {.cls {class(reference_sample)[[1L]]}}.",
+        "v" = paste0(
+          "Pass the {.cls survey_taylor} object used to estimate ",
+          "propensity scores."
+        )
+      ),
+      class = "surveycore_error_reference_sample_nonprob",
+      call = call
+    )
+  }
+  invisible(TRUE)
+}
+
+# The replicate-weight branch of as_survey_nonprob(): resolve `repweights`,
+# normalise and check `type`, set `scale` and `rscales`, check
+# `reference_sample`, then run the provenance checks against `calibration`.
+# The steps run in that order.
+#
+# @param repweights_quo   A quosure for `repweights`; not NULL.
+# @param data             The data frame.
+# @param type,scale,rscales,calibration,reference_sample The arguments of
+#   as_survey_nonprob().
+# @param call             The call the errors name.
+# @return A list with `repweights` (column names), `type`, `scale` and
+#   `rscales`.
+# @noRd
+.resolve_nonprob_repweights <- function(
+  repweights_quo,
+  data,
+  type,
+  scale,
+  rscales,
+  calibration,
+  reference_sample,
+  call = rlang::caller_env()
+) {
+  repweights_cols <- .eval_select_typed(
+    repweights_quo,
+    data,
+    "repweights",
+    call = call
+  )
+
+  # Error: 0 columns selected
+  if (length(repweights_cols) == 0L) {
+    cli::cli_abort(
+      c("x" = "{.arg repweights} must select at least one column"),
+      class = "surveycore_error_repweights_empty",
+      call = call
+    )
+  }
+
+  # Error: exactly 1 column selected (replicate variance needs >= 2)
+  if (length(repweights_cols) == 1L) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg repweights} must name at least 2 replicate weight ",
+          "columns."
+        ),
+        "i" = "Replicate variance requires >= 2 replicates. Got {.val 1}."
+      ),
+      class = "surveycore_error_repweights_single",
+      call = call
+    )
+  }
+
+  repweights_vars <- names(repweights_cols)
+  n_rep <- length(repweights_vars)
+
+  # Step 8: normalize "jackknife" alias to "JK1"
+  if (
+    is.character(type) &&
+      length(type) == 1L &&
+      identical(type, "jackknife")
+  ) {
+    type <- "JK1"
+  }
+
+  # Step 9: validate type — must be a single string in the supported set
+  valid_types <- c("bootstrap", "JK1", "JK2", "JKn")
+  if (
+    !is.character(type) ||
+      length(type) != 1L ||
+      is.na(type) ||
+      !type %in% valid_types
+  ) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg type} must be one of {.val bootstrap}, {.val JK1},",
+          " {.val JK2}, {.val JKn}, or {.val jackknife} for",
+          " {.cls survey_nonprob} objects."
+        ),
+        "i" = "Got {.val {type}}."
+      ),
+      class = "surveycore_error_type_unsupported_for_nonprob",
+      call = call
+    )
+  }
+
+  # Step 10: rscales guard for stratified JK (JK2/JKn require explicit rscales)
+  if (.is_stratified_jk(type) && is.null(rscales)) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg type} = {.val {type}} requires explicit {.arg rscales}."
+        ),
+        "i" = paste0(
+          "Stratified jackknife rscales are stratum-specific: ",
+          "{.code (n_h - 1) / n_h}. Supplying {.code NULL} would silently ",
+          "use {.code rep(1, R)}, which is statistically incorrect for ",
+          "JK2/JKn."
+        ),
+        "v" = paste0(
+          "Compute {.code rscales} as {.code (n_h - 1) / n_h} where ",
+          "{.code n_h} is the number of units in stratum {.code h}, ",
+          "indexed to replicate order."
+        )
+      ),
+      class = "surveycore_error_stratified_jk_rscales_unset",
+      call = call
+    )
+  }
+
+  # Step 11: scale computation
+  if (is.null(scale)) {
+    scale <- .compute_nonprob_scale(type, n_rep)
+  } else if (scale < 0) {
+    cli::cli_abort(
+      c(
+        "x" = "{.arg scale} must be >= 0. Got {.val {scale}}.",
+        "i" = paste0(
+          "A negative scale factor produces negative variance, ",
+          "which is nonsensical."
+        ),
+        "v" = paste0(
+          "Use {.code scale = 0} to exclude a replicate's contribution, ",
+          "or omit {.arg scale} to use the type-specific default."
+        )
+      ),
+      class = "surveycore_error_scale_negative",
+      call = call
+    )
+  }
+
+  # Step 12: rscales default
+  if (is.null(rscales)) {
+    rscales <- rep(1, n_rep)
+  }
+
+  # Validate rscales (length mismatch and NA/negative)
+  .validate_rscales(rscales, n_rep, call = call)
+
+  # Validate reference_sample type if provided
+  .check_reference_sample(reference_sample, call = call)
+
+  # Provenance checks (only when BOTH calibration AND repweights non-NULL)
+  if (!is.null(calibration)) {
+    .check_nonprob_provenance(calibration, type, n_rep, call = call)
+  }
+
+  list(
+    repweights = repweights_vars,
+    type = type,
+    scale = scale,
+    rscales = rscales
+  )
+}
+
+# The provenance checks of as_survey_nonprob(), run when both `calibration`
+# and `repweights` are supplied. The bootstrap check fires for type
+# "bootstrap" only; the replicate-count check applies to every type.
+#
+# @param calibration The `calibration` argument; not NULL.
+# @param type        Character(1), the checked replicate type.
+# @param n_rep       Integer(1), the number of replicate columns.
+# @param call        The call the errors name.
+# @return invisible(TRUE) when both checks pass.
+# @noRd
+.check_nonprob_provenance <- function(calibration, type, n_rep, call) {
+  # bootstrap provenance check is type-gated: only fires for bootstrap type
+  if (type == "bootstrap" && !isTRUE(calibration$bootstrap)) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg calibration} indicates the replicate weights were not ",
+          "produced by re-running the adjustment procedure."
+        ),
+        "i" = paste0(
+          "{.code calibration$bootstrap} must be {.val TRUE} for ",
+          "bootstrap variance to be valid."
+        ),
+        "v" = paste0(
+          "Use {.fn surveywts::create_bootstrap_weights} to produce ",
+          "repweights with re-calibration."
+        )
+      ),
+      class = "surveycore_error_provenance_not_bootstrap",
+      call = call
+    )
+  }
+  # R mismatch check applies to ALL types (bootstrap and jackknife)
+  if (!is.null(calibration$R) && !identical(calibration$R, n_rep)) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "Provenance records {.val {calibration$R}} replicates but ",
+          "{.val {n_rep}} replicate weight columns were found."
+        ),
+        "i" = paste0(
+          "The {.arg calibration} object and {.arg repweights} columns ",
+          "must come from the same ",
+          "{.fn surveywts::create_bootstrap_weights} call."
+        )
+      ),
+      class = "surveycore_error_provenance_R_mismatch",
+      call = call
+    )
+  }
+  invisible(TRUE)
+}
+
 
 # ── as_survey_nonprob ───────────────────────────────────────────────────────
 
@@ -2278,187 +2638,25 @@ as_survey_nonprob <- function(
   # ── Resolve repweights (optional) ──────────────────────────────────────────
 
   repweights_quo <- rlang::enquo(repweights)
-  repweights_vars <- NULL
 
   if (!rlang::quo_is_null(repweights_quo)) {
-    repweights_cols <- .eval_select_typed(repweights_quo, data, "repweights")
-
-    # Error: 0 columns selected
-    if (length(repweights_cols) == 0L) {
-      cli::cli_abort(
-        c("x" = "{.arg repweights} must select at least one column"),
-        class = "surveycore_error_repweights_empty"
-      )
-    }
-
-    # Error: exactly 1 column selected (replicate variance needs >= 2)
-    if (length(repweights_cols) == 1L) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.arg repweights} must name at least 2 replicate weight ",
-            "columns."
-          ),
-          "i" = "Replicate variance requires >= 2 replicates. Got {.val 1}."
-        ),
-        class = "surveycore_error_repweights_single"
-      )
-    }
-
-    repweights_vars <- names(repweights_cols)
-    R <- length(repweights_vars)
-
-    # Step 8: normalize "jackknife" alias to "JK1"
-    if (
-      is.character(type) &&
-        length(type) == 1L &&
-        identical(type, "jackknife")
-    ) {
-      type <- "JK1"
-    }
-
-    # Step 9: validate type — must be a single string in the supported set
-    valid_types <- c("bootstrap", "JK1", "JK2", "JKn")
-    if (
-      !is.character(type) ||
-        length(type) != 1L ||
-        is.na(type) ||
-        !type %in% valid_types
-    ) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.arg type} must be one of {.val bootstrap}, {.val JK1},",
-            " {.val JK2}, {.val JKn}, or {.val jackknife} for",
-            " {.cls survey_nonprob} objects."
-          ),
-          "i" = "Got {.val {type}}."
-        ),
-        class = "surveycore_error_type_unsupported_for_nonprob"
-      )
-    }
-
-    # Step 10: rscales guard for stratified JK (JK2/JKn require explicit rscales)
-    if (.is_stratified_jk(type) && is.null(rscales)) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.arg type} = {.val {type}} requires explicit {.arg rscales}."
-          ),
-          "i" = paste0(
-            "Stratified jackknife rscales are stratum-specific: ",
-            "{.code (n_h - 1) / n_h}. Supplying {.code NULL} would silently ",
-            "use {.code rep(1, R)}, which is statistically incorrect for ",
-            "JK2/JKn."
-          ),
-          "v" = paste0(
-            "Compute {.code rscales} as {.code (n_h - 1) / n_h} where ",
-            "{.code n_h} is the number of units in stratum {.code h}, ",
-            "indexed to replicate order."
-          )
-        ),
-        class = "surveycore_error_stratified_jk_rscales_unset"
-      )
-    }
-
-    # Step 11: scale computation
-    if (is.null(scale)) {
-      scale <- .compute_nonprob_scale(type, R)
-    } else if (scale < 0) {
-      cli::cli_abort(
-        c(
-          "x" = "{.arg scale} must be >= 0. Got {.val {scale}}.",
-          "i" = paste0(
-            "A negative scale factor produces negative variance, ",
-            "which is nonsensical."
-          ),
-          "v" = paste0(
-            "Use {.code scale = 0} to exclude a replicate's contribution, ",
-            "or omit {.arg scale} to use the type-specific default."
-          )
-        ),
-        class = "surveycore_error_scale_negative"
-      )
-    }
-
-    # Step 12: rscales default
-    if (is.null(rscales)) {
-      rscales <- rep(1, R)
-    }
-
-    # Validate rscales (length mismatch and NA/negative)
-    .validate_rscales(rscales, R)
-
-    # Validate reference_sample type if provided
-    if (
-      !is.null(reference_sample) &&
-        !S7::S7_inherits(reference_sample, survey_taylor)
-    ) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.arg reference_sample} must be a {.cls survey_taylor} object."
-          ),
-          "i" = "Got {.cls {class(reference_sample)[[1L]]}}.",
-          "v" = paste0(
-            "Pass the {.cls survey_taylor} object used to estimate ",
-            "propensity scores."
-          )
-        ),
-        class = "surveycore_error_reference_sample_nonprob"
-      )
-    }
-
-    # Provenance checks (only when BOTH calibration AND repweights non-NULL)
-    if (!is.null(calibration)) {
-      # bootstrap provenance check is type-gated: only fires for bootstrap type
-      if (type == "bootstrap") {
-        if (!isTRUE(calibration$bootstrap)) {
-          cli::cli_abort(
-            c(
-              "x" = paste0(
-                "{.arg calibration} indicates the replicate weights were not ",
-                "produced by re-running the adjustment procedure."
-              ),
-              "i" = paste0(
-                "{.code calibration$bootstrap} must be {.val TRUE} for ",
-                "bootstrap variance to be valid."
-              ),
-              "v" = paste0(
-                "Use {.fn surveywts::create_bootstrap_weights} to produce ",
-                "repweights with re-calibration."
-              )
-            ),
-            class = "surveycore_error_provenance_not_bootstrap"
-          )
-        }
-      }
-      # R mismatch check applies to ALL types (bootstrap and jackknife)
-      if (!is.null(calibration$R) && !identical(calibration$R, R)) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "Provenance records {.val {calibration$R}} replicates but ",
-              "{.val {R}} replicate weight columns were found."
-            ),
-            "i" = paste0(
-              "The {.arg calibration} object and {.arg repweights} columns ",
-              "must come from the same ",
-              "{.fn surveywts::create_bootstrap_weights} call."
-            )
-          ),
-          class = "surveycore_error_provenance_R_mismatch"
-        )
-      }
-    }
+    rw <- .resolve_nonprob_repweights(
+      repweights_quo,
+      data,
+      type,
+      scale,
+      rscales,
+      calibration,
+      reference_sample
+    )
 
     # Build @variables with all 5 repweight keys populated
     variables <- list(
       weights = weights_var,
-      repweights = repweights_vars,
-      type = type,
-      scale = scale,
-      rscales = rscales,
+      repweights = rw$repweights,
+      type = rw$type,
+      scale = rw$scale,
+      rscales = rw$rscales,
       mse = isTRUE(mse),
       probs_provided = FALSE,
       ids = NULL,
@@ -2469,24 +2667,7 @@ as_survey_nonprob <- function(
     )
   } else {
     # No repweights — validate reference_sample type if provided
-    if (
-      !is.null(reference_sample) &&
-        !S7::S7_inherits(reference_sample, survey_taylor)
-    ) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "{.arg reference_sample} must be a {.cls survey_taylor} object."
-          ),
-          "i" = "Got {.cls {class(reference_sample)[[1L]]}}.",
-          "v" = paste0(
-            "Pass the {.cls survey_taylor} object used to estimate ",
-            "propensity scores."
-          )
-        ),
-        class = "surveycore_error_reference_sample_nonprob"
-      )
-    }
+    .check_reference_sample(reference_sample)
 
     # No-repweights path — all 5 keys present as NULL
     variables <- list(
@@ -2517,6 +2698,185 @@ as_survey_nonprob <- function(
     reference_sample = reference_sample
   )
   .set_call(design, call)
+}
+
+
+# ── .resolve_collection_groups() ──────────────────────────────────────────────
+
+# The @groups step of as_survey_collection() (Decision 4 / spec
+# §IV.behavior.2). With `group` supplied, it resolves against the first
+# member's @data, every other member must have those columns, and each
+# member's @groups is set to the target, with a warning for a member whose
+# non-empty @groups differ. With `group` missing, or selecting no column,
+# the members' @groups are adopted when they all agree; otherwise error G2.
+#
+# @param surveys   Named list of member designs.
+# @param group_quo A quosure for `group`.
+# @param call      The call the errors name. tidyselect's own error, the
+#   parent of the not-found error, names the same frame.
+# @return A list with `surveys` (the members, @groups set) and `target`.
+# @noRd
+.resolve_collection_groups <- function(
+  surveys,
+  group_quo,
+  call = rlang::caller_env()
+) {
+  group_supplied <- !rlang::quo_is_missing(group_quo)
+
+  if (group_supplied) {
+    # Resolve tidy-select against the FIRST member's @data, then verify
+    # every other member has those columns.
+    first_member <- surveys[[1L]]
+    target <- tryCatch(
+      tidyselect::eval_select(
+        group_quo,
+        data = first_member@data,
+        env = call,
+        error_call = call
+      ),
+      error = function(e) {
+        cli::cli_abort(
+          c(
+            "x" = paste0(
+              "Column (from {.arg group}) not found in member ",
+              "{.val {names(surveys)[[1L]]}}."
+            ),
+            "i" = "Members: {.val {names(surveys)}}.",
+            "i" = "Original error: {conditionMessage(e)}"
+          ),
+          class = "surveycore_error_collection_group_var_not_found",
+          parent = e,
+          call = call
+        )
+      }
+    )
+    target <- names(target)
+    # Empty resolution collapses to adopt-from-members branch.
+    if (length(target) == 0L) {
+      group_supplied <- FALSE
+    }
+  }
+
+  if (group_supplied) {
+    surveys <- .apply_collection_group(surveys, target, call = call)
+  } else {
+    # Adopt-from-members branch. Scan all member @groups. If identical
+    # (including all-empty), adopt. If divergent, error G2.
+    target <- surveys[[1L]]@groups
+    .check_collection_groups_agree(surveys, target, call = call)
+  }
+
+  list(surveys = surveys, target = target)
+}
+
+# The explicit-group branch of .resolve_collection_groups(): every member
+# after the first must have the `target` columns, then each member's @groups
+# is set to `target`. A member with non-empty, different @groups gets a
+# warning first.
+#
+# @param surveys Named list of member designs.
+# @param target  Character vector of group columns.
+# @param call    The call the error names.
+# @return `surveys`, with @groups set.
+# @noRd
+.apply_collection_group <- function(surveys, target, call) {
+  # Validate every OTHER member has all named columns in its @data.
+  for (idx in seq_along(surveys)[-1L]) {
+    member <- surveys[[idx]]
+    member_name <- names(surveys)[[idx]]
+    missing_cols <- setdiff(target, names(member@data))
+    if (length(missing_cols) > 0L) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "Column {.field {missing_cols[[1L]]}} (from {.arg group}) ",
+            "not found in member {.val {member_name}}."
+          ),
+          "i" = "Members: {.val {names(surveys)}}."
+        ),
+        class = "surveycore_error_collection_group_var_not_found",
+        call = call
+      )
+    }
+  }
+
+  # Three sub-cases per member (Decision 4).
+  for (idx in seq_along(surveys)) {
+    member <- surveys[[idx]]
+    member_name <- names(surveys)[[idx]]
+    member_groups <- member@groups
+    if (length(member_groups) > 0L && !identical(member_groups, target)) {
+      # Non-empty divergent: propagate + warn (one per member).
+      cli::cli_warn(
+        c(
+          "!" = paste0(
+            "Member {.val {member_name}} had @groups ",
+            "{.val {member_groups}}; overriding with {.val {target}}."
+          ),
+          "i" = paste0(
+            "The {.arg group} argument to {.fn as_survey_collection} ",
+            "takes precedence over pre-existing member grouping."
+          ),
+          "i" = paste0(
+            "If this was unintentional, call {.fn surveytidy::ungroup} ",
+            "on the member first, or omit {.arg group} to adopt from ",
+            "members."
+          )
+        ),
+        class = "surveycore_warning_collection_group_overridden"
+      )
+    }
+    # Silent propagate (empty), no-op (identical), or override (warned).
+    surveys[[idx]]@groups <- target
+  }
+  surveys
+}
+
+# Error G2: the members' @groups differ and no `group` was supplied.
+#
+# @param surveys      Named list of member designs.
+# @param first_groups The first member's @groups.
+# @param call         The call the error names.
+# @return invisible(TRUE) when every member has `first_groups`.
+# @noRd
+.check_collection_groups_agree <- function(surveys, first_groups, call) {
+  divergent <- !all(vapply(
+    surveys[-1L],
+    function(s) identical(s@groups, first_groups),
+    logical(1L)
+  ))
+  if (divergent) {
+    # Summarize divergence for the message.
+    member_groups_list <- lapply(surveys, function(s) s@groups)
+    summary_strs <- vapply(
+      seq_along(surveys),
+      function(idx) {
+        g <- member_groups_list[[idx]]
+        if (length(g) == 0L) {
+          paste0(names(surveys)[[idx]], ": <empty>")
+        } else {
+          paste0(names(surveys)[[idx]], ": ", paste(g, collapse = ", "))
+        }
+      },
+      character(1L)
+    )
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "Member surveys have different @groups, and no {.arg group} ",
+          "was supplied."
+        ),
+        "i" = "Found: {.val {summary_strs}}.",
+        "v" = paste0(
+          "Supply {.arg group} explicitly, or ungroup members first via ",
+          "{.fn surveytidy::ungroup}."
+        )
+      ),
+      class = "surveycore_error_collection_group_divergent",
+      call = call
+    )
+  }
+  invisible(TRUE)
 }
 
 
@@ -2645,130 +3005,9 @@ as_survey_collection <- function(
 
   # Resolve target @groups vector (Decision 4 / spec §IV.behavior.2).
   group_quo <- rlang::enquo(group)
-  group_supplied <- !rlang::quo_is_missing(group_quo)
-
-  if (group_supplied) {
-    # Resolve tidy-select against the FIRST member's @data, then verify
-    # every other member has those columns.
-    first_member <- surveys[[1L]]
-    target <- tryCatch(
-      tidyselect::eval_select(group_quo, data = first_member@data),
-      error = function(e) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "Column (from {.arg group}) not found in member ",
-              "{.val {names(surveys)[[1L]]}}."
-            ),
-            "i" = "Members: {.val {names(surveys)}}.",
-            "i" = "Original error: {conditionMessage(e)}"
-          ),
-          class = "surveycore_error_collection_group_var_not_found",
-          parent = e
-        )
-      }
-    )
-    target <- names(target)
-    # Empty resolution collapses to adopt-from-members branch.
-    if (length(target) == 0L) {
-      group_supplied <- FALSE
-    }
-  }
-
-  if (group_supplied) {
-    # Validate every OTHER member has all named columns in its @data.
-    for (idx in seq_along(surveys)[-1L]) {
-      member <- surveys[[idx]]
-      member_name <- names(surveys)[[idx]]
-      missing_cols <- setdiff(target, names(member@data))
-      if (length(missing_cols) > 0L) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "Column {.field {missing_cols[[1L]]}} (from {.arg group}) ",
-              "not found in member {.val {member_name}}."
-            ),
-            "i" = "Members: {.val {names(surveys)}}."
-          ),
-          class = "surveycore_error_collection_group_var_not_found"
-        )
-      }
-    }
-
-    # Three sub-cases per member (Decision 4).
-    for (idx in seq_along(surveys)) {
-      member <- surveys[[idx]]
-      member_name <- names(surveys)[[idx]]
-      member_groups <- member@groups
-      if (length(member_groups) == 0L || identical(member_groups, target)) {
-        # Silent propagate (empty) or no-op (identical).
-        surveys[[idx]]@groups <- target
-      } else {
-        # Non-empty divergent: propagate + warn (one per member).
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              "Member {.val {member_name}} had @groups ",
-              "{.val {member_groups}}; overriding with {.val {target}}."
-            ),
-            "i" = paste0(
-              "The {.arg group} argument to {.fn as_survey_collection} ",
-              "takes precedence over pre-existing member grouping."
-            ),
-            "i" = paste0(
-              "If this was unintentional, call {.fn surveytidy::ungroup} ",
-              "on the member first, or omit {.arg group} to adopt from ",
-              "members."
-            )
-          ),
-          class = "surveycore_warning_collection_group_overridden"
-        )
-        surveys[[idx]]@groups <- target
-      }
-    }
-  } else {
-    # Adopt-from-members branch. Scan all member @groups. If identical
-    # (including all-empty), adopt. If divergent, error G2.
-    first_groups <- surveys[[1L]]@groups
-    divergent <- FALSE
-    for (idx in seq_along(surveys)[-1L]) {
-      if (!identical(surveys[[idx]]@groups, first_groups)) {
-        divergent <- TRUE
-        break
-      }
-    }
-    if (divergent) {
-      # Summarize divergence for the message.
-      member_groups_list <- lapply(surveys, function(s) s@groups)
-      summary_strs <- vapply(
-        seq_along(surveys),
-        function(idx) {
-          g <- member_groups_list[[idx]]
-          if (length(g) == 0L) {
-            paste0(names(surveys)[[idx]], ": <empty>")
-          } else {
-            paste0(names(surveys)[[idx]], ": ", paste(g, collapse = ", "))
-          }
-        },
-        character(1L)
-      )
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "Member surveys have different @groups, and no {.arg group} ",
-            "was supplied."
-          ),
-          "i" = "Found: {.val {summary_strs}}.",
-          "v" = paste0(
-            "Supply {.arg group} explicitly, or ungroup members first via ",
-            "{.fn surveytidy::ungroup}."
-          )
-        ),
-        class = "surveycore_error_collection_group_divergent"
-      )
-    }
-    target <- first_groups
-  }
+  resolved <- .resolve_collection_groups(surveys, group_quo)
+  surveys <- resolved$surveys
+  target <- resolved$target
 
   survey_collection(
     surveys = surveys,

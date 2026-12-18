@@ -29,6 +29,180 @@
   names(cols)
 }
 
+# ── update_design() class steps ──────────────────────────────────────────────
+#
+# Each step resolves the arguments its class reads and returns the design,
+# the new @variables and the names of the changed variables. Neither step
+# writes @variables: update_design() does that once, after the calibration
+# warning.
+
+# The survey_taylor step: ids, weights, strata and fpc. A change to ids,
+# strata or fpc on a design whose weights as_survey() built rebuilds the
+# internal weight column and writes it to @data here.
+#
+# @param x          A survey_taylor object.
+# @param ids_quo,weights_quo,strata_quo,fpc_quo Quosures for the arguments.
+# @return A list with `x`, `variables` and `changed_vars`.
+# @noRd
+.update_taylor_vars <- function(x, ids_quo, weights_quo, strata_quo, fpc_quo) {
+  changed_vars <- character(0L)
+  new_variables <- x@variables
+
+  new_ids <- .resolve_update_arg(ids_quo, x@data, "ids", max_cols = Inf)
+  new_weights <- .resolve_update_arg(
+    weights_quo,
+    x@data,
+    "weights",
+    max_cols = 1L
+  )
+  new_strata <- .resolve_update_arg(
+    strata_quo,
+    x@data,
+    "strata",
+    max_cols = 1L
+  )
+  new_fpc <- .resolve_update_arg(fpc_quo, x@data, "fpc", max_cols = 1L)
+
+  if (!is.null(new_ids)) {
+    new_variables$ids <- new_ids
+    changed_vars <- c(changed_vars, "ids")
+  }
+  if (!is.null(new_weights)) {
+    new_variables$weights <- new_weights
+    changed_vars <- c(changed_vars, "weights")
+  }
+  if (!is.null(new_strata)) {
+    new_variables$strata <- new_strata
+    changed_vars <- c(changed_vars, "strata")
+  }
+  if (!is.null(new_fpc)) {
+    new_variables$fpc <- new_fpc
+    changed_vars <- c(changed_vars, "fpc")
+  }
+
+  # The internal weight column holds the weights as_survey() built from the
+  # design variables: from fpc when fpc gives them, 1 otherwise (#447).
+  # A change to ids, strata or fpc rebuilds it the same way, with a warning
+  # when the values change.
+  auto_weights <- identical(new_variables$weights, .SURVEYCORE_WT_COL) &&
+    !isTRUE(new_variables$probs_provided) &&
+    any(c("ids", "strata", "fpc") %in% changed_vars)
+  if (auto_weights) {
+    x <- .rebuild_auto_weights(x, new_variables)
+  }
+
+  list(x = x, variables = new_variables, changed_vars = changed_vars)
+}
+
+# Rebuild the internal weight column of a survey_taylor design from its new
+# design variables: from fpc when fpc gives the weights, 1 otherwise. When
+# the values change, it warns and writes the column to @data.
+#
+# @param x             A survey_taylor object.
+# @param new_variables The design's new @variables.
+# @return `x`, with @data updated when the weights changed.
+# @noRd
+.rebuild_auto_weights <- function(x, new_variables) {
+  fpc_gives <- .fpc_gives_weights(
+    x@data,
+    new_variables$ids,
+    new_variables$fpc
+  )
+  new_wt <- if (fpc_gives) {
+    .weights_from_fpc(x@data, new_variables)
+  } else {
+    rep(1, nrow(x@data))
+  }
+  if (!isTRUE(all.equal(new_wt, x@data[[.SURVEYCORE_WT_COL]]))) {
+    if (fpc_gives) {
+      .warn_weights_from_fpc()
+    } else {
+      cli::cli_warn(
+        c(
+          "!" = "No weights provided.",
+          "i" = paste0(
+            "{.arg fpc} no longer gives the weights, so every weight ",
+            "is 1."
+          ),
+          "v" = "Supply {.arg weights} to set the weights."
+        ),
+        class = "surveycore_warning_srs_no_weights"
+      )
+    }
+    new_data <- x@data
+    new_data[[.SURVEYCORE_WT_COL]] <- new_wt
+    x@data <- new_data
+  }
+  x
+}
+
+# The survey_replicate step: weights and repweights. A new repweights
+# selection must keep the replicate count (issue #300).
+#
+# @param x              A survey_replicate object.
+# @param weights_quo,repweights_quo Quosures for the arguments.
+# @param call           The call the error names.
+# @return A list with `x`, `variables` and `changed_vars`.
+# @noRd
+.update_replicate_vars <- function(
+  x,
+  weights_quo,
+  repweights_quo,
+  call = rlang::caller_env()
+) {
+  changed_vars <- character(0L)
+  new_variables <- x@variables
+
+  new_weights <- .resolve_update_arg(
+    weights_quo,
+    x@data,
+    "weights",
+    max_cols = 1L
+  )
+  new_repweights <- .resolve_update_arg(
+    repweights_quo,
+    x@data,
+    "repweights",
+    max_cols = Inf
+  )
+
+  if (!is.null(new_weights)) {
+    new_variables$weights <- new_weights
+    changed_vars <- c(changed_vars, "weights")
+  }
+  if (!is.null(new_repweights)) {
+    # scale, rscales and fpc_fraction were set for the old replicate count
+    # and the design does not record whether scale was a default, so a new
+    # count cannot be re-scaled safely (issue #300).
+    n_old <- length(x@variables$repweights)
+    n_new <- length(new_repweights)
+    if (n_new != n_old) {
+      cli::cli_abort(
+        c(
+          "x" = paste0(
+            "{.arg repweights} selects {n_new} column{?s}, but the design ",
+            "has {n_old} replicate{?s}."
+          ),
+          "i" = paste0(
+            "The design's {.field scale} and {.field rscales} were set for ",
+            "{n_old} replicate{?s} and would no longer match."
+          ),
+          "v" = paste0(
+            "Rebuild the design with {.fn as_survey_replicate} to change ",
+            "the number of replicates."
+          )
+        ),
+        class = "surveycore_error_repweights_count_changed",
+        call = call
+      )
+    }
+    new_variables$repweights <- new_repweights
+    changed_vars <- c(changed_vars, "repweights")
+  }
+
+  list(x = x, variables = new_variables, changed_vars = changed_vars)
+}
+
 
 # ── update_design ─────────────────────────────────────────────────────────────
 
@@ -111,179 +285,9 @@ update_design <- function(
   # ── Dispatch by class ───────────────────────────────────────────────────────
 
   if (S7::S7_inherits(x, survey_taylor)) {
-    changed_vars <- character(0L)
-    new_variables <- x@variables
-
-    new_ids <- .resolve_update_arg(ids_quo, x@data, "ids", max_cols = Inf)
-    new_weights <- .resolve_update_arg(
-      weights_quo,
-      x@data,
-      "weights",
-      max_cols = 1L
-    )
-    new_strata <- .resolve_update_arg(
-      strata_quo,
-      x@data,
-      "strata",
-      max_cols = 1L
-    )
-    new_fpc <- .resolve_update_arg(fpc_quo, x@data, "fpc", max_cols = 1L)
-
-    if (!is.null(new_ids)) {
-      new_variables$ids <- new_ids
-      changed_vars <- c(changed_vars, "ids")
-    }
-    if (!is.null(new_weights)) {
-      new_variables$weights <- new_weights
-      changed_vars <- c(changed_vars, "weights")
-    }
-    if (!is.null(new_strata)) {
-      new_variables$strata <- new_strata
-      changed_vars <- c(changed_vars, "strata")
-    }
-    if (!is.null(new_fpc)) {
-      new_variables$fpc <- new_fpc
-      changed_vars <- c(changed_vars, "fpc")
-    }
-
-    # The internal weight column holds the weights as_survey() built from the
-    # design variables: from fpc when fpc gives them, 1 otherwise (#447).
-    # A change to ids, strata or fpc rebuilds it the same way, with a warning
-    # when the values change.
-    auto_weights <- identical(new_variables$weights, .SURVEYCORE_WT_COL) &&
-      !isTRUE(new_variables$probs_provided) &&
-      any(c("ids", "strata", "fpc") %in% changed_vars)
-    if (auto_weights) {
-      fpc_gives <- .fpc_gives_weights(
-        x@data,
-        new_variables$ids,
-        new_variables$fpc
-      )
-      new_wt <- if (fpc_gives) {
-        .weights_from_fpc(x@data, new_variables)
-      } else {
-        rep(1, nrow(x@data))
-      }
-      if (!isTRUE(all.equal(new_wt, x@data[[.SURVEYCORE_WT_COL]]))) {
-        if (fpc_gives) {
-          .warn_weights_from_fpc()
-        } else {
-          cli::cli_warn(
-            c(
-              "!" = "No weights provided.",
-              "i" = paste0(
-                "{.arg fpc} no longer gives the weights, so every weight ",
-                "is 1."
-              ),
-              "v" = "Supply {.arg weights} to set the weights."
-            ),
-            class = "surveycore_warning_srs_no_weights"
-          )
-        }
-        new_data <- x@data
-        new_data[[.SURVEYCORE_WT_COL]] <- new_wt
-        x@data <- new_data
-      }
-    }
-
-    # Warn when weights change on a calibrated design (CAL-13)
-    if (!is.null(new_weights) && !is.null(x@calibration)) {
-      cli::cli_warn(
-        c(
-          "!" = "Weight column changed on a calibrated design.",
-          "i" = paste0(
-            "{.field @calibration} was built from the previous weight column."
-          ),
-          "v" = paste0(
-            "Re-run calibration or set ",
-            "{.code design@calibration <- NULL} before analysing."
-          )
-        ),
-        class = "surveycore_warning_weight_change_invalidates_calibration"
-      )
-    }
-
-    if (length(changed_vars) > 0L) {
-      if (!isTRUE(validate)) {
-        attr(x, ".should_validate") <- FALSE
-      }
-      x@variables <- new_variables
-      if (!isTRUE(validate)) attr(x, ".should_validate") <- NULL
-    }
+    step <- .update_taylor_vars(x, ids_quo, weights_quo, strata_quo, fpc_quo)
   } else if (S7::S7_inherits(x, survey_replicate)) {
-    changed_vars <- character(0L)
-    new_variables <- x@variables
-
-    new_weights <- .resolve_update_arg(
-      weights_quo,
-      x@data,
-      "weights",
-      max_cols = 1L
-    )
-    new_repweights <- .resolve_update_arg(
-      repweights_quo,
-      x@data,
-      "repweights",
-      max_cols = Inf
-    )
-
-    if (!is.null(new_weights)) {
-      new_variables$weights <- new_weights
-      changed_vars <- c(changed_vars, "weights")
-    }
-    if (!is.null(new_repweights)) {
-      # scale, rscales and fpc_fraction were set for the old replicate count
-      # and the design does not record whether scale was a default, so a new
-      # count cannot be re-scaled safely (issue #300).
-      n_old <- length(x@variables$repweights)
-      n_new <- length(new_repweights)
-      if (n_new != n_old) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "{.arg repweights} selects {n_new} column{?s}, but the design ",
-              "has {n_old} replicate{?s}."
-            ),
-            "i" = paste0(
-              "The design's {.field scale} and {.field rscales} were set for ",
-              "{n_old} replicate{?s} and would no longer match."
-            ),
-            "v" = paste0(
-              "Rebuild the design with {.fn as_survey_replicate} to change ",
-              "the number of replicates."
-            )
-          ),
-          class = "surveycore_error_repweights_count_changed"
-        )
-      }
-      new_variables$repweights <- new_repweights
-      changed_vars <- c(changed_vars, "repweights")
-    }
-
-    # Warn when weights change on a calibrated design (CAL-13)
-    if (!is.null(new_weights) && !is.null(x@calibration)) {
-      cli::cli_warn(
-        c(
-          "!" = "Weight column changed on a calibrated design.",
-          "i" = paste0(
-            "{.field @calibration} was built from the previous weight column."
-          ),
-          "v" = paste0(
-            "Re-run calibration or set ",
-            "{.code design@calibration <- NULL} before analysing."
-          )
-        ),
-        class = "surveycore_warning_weight_change_invalidates_calibration"
-      )
-    }
-
-    if (length(changed_vars) > 0L) {
-      if (!isTRUE(validate)) {
-        attr(x, ".should_validate") <- FALSE
-      }
-      x@variables <- new_variables
-      if (!isTRUE(validate)) attr(x, ".should_validate") <- NULL
-    }
+    step <- .update_replicate_vars(x, weights_quo, repweights_quo)
   } else if (S7::S7_inherits(x, survey_twophase)) {
     cli::cli_abort(
       c(
@@ -307,9 +311,36 @@ update_design <- function(
       class = "surveycore_error_unsupported_class"
     )
   }
+  x <- step$x
+  changed_vars <- step$changed_vars
 
-  # ── Inform message when variables changed (error-messages.md row 36) ────────
+  # Warn when weights change on a calibrated design (CAL-13)
+  if ("weights" %in% changed_vars && !is.null(x@calibration)) {
+    cli::cli_warn(
+      c(
+        "!" = "Weight column changed on a calibrated design.",
+        "i" = paste0(
+          "{.field @calibration} was built from the previous weight column."
+        ),
+        "v" = paste0(
+          "Re-run calibration or set ",
+          "{.code design@calibration <- NULL} before analysing."
+        )
+      ),
+      class = "surveycore_warning_weight_change_invalidates_calibration"
+    )
+  }
+
   if (length(changed_vars) > 0L) {
+    if (!isTRUE(validate)) {
+      attr(x, ".should_validate") <- FALSE
+    }
+    x@variables <- step$variables
+    if (!isTRUE(validate)) {
+      attr(x, ".should_validate") <- NULL
+    }
+
+    # ── Inform message when variables changed (error-messages.md row 36) ──────
     cli::cli_inform(
       c(
         "i" = "Survey design updated. This may affect statistical validity.",
