@@ -10,6 +10,16 @@ Speed round 2, step G2: `get_anova()` runs faster in plain R. Only
 `R/glm-anova.R` and `R/glm.R` change. Nothing new is stored on the design
 and nothing is kept between calls.
 
+## Changes
+
+- `get_anova()` fits each reduced model from the full model's matrix and
+  frame, where `.refit_drop_route()` covers the call, and reuses the full
+  model's design df for it.
+- The gaussian LRT deviance comes from one weighted QR; each LRT deviance
+  is computed once per call; the LRT's `cov.unscaled` comes from
+  `.glm_bread()`.
+- The steps of `survey_glm()` after the fit move into `.glm_finish()`.
+
 ## Decision
 
 Written before the code, from the speed report
