@@ -630,31 +630,50 @@
     ))
   }
 
-  # Weighted means over the pair domain
-  x_safe <- ifelse(pair_mask > 0, x_all, 0)
-  y_safe <- ifelse(pair_mask > 0, y_all, 0)
-  xbar <- sum(w * pair_mask * x_safe) / W_d
-  ybar <- sum(w * pair_mask * y_safe) / W_d
-
-  # Centered variables (0 for out-of-domain rows)
-  cx <- pair_mask * (x_safe - xbar)
-  cy <- pair_mask * (y_safe - ybar)
-
-  # Variance-covariance estimates
-  a <- sum(w * cx^2) / W_d
-  b <- sum(w * cx * cy) / W_d
-  c_val <- sum(w * cy^2) / W_d
-
-  # Linearized influence functions (full-length vectors)
-  # infl_j_i = w_i * pair_mask_i * (score_i^2 - estimand) / W_d
-  infl_a <- w * pair_mask * (cx^2 - a) / W_d
-  infl_b <- w * pair_mask * (cx * cy - b) / W_d
-  infl_c <- w * pair_mask * (cy^2 - c_val) / W_d
-
   lonely.psu <- getOption("survey.lonely.psu", "remove")
 
-  infl_mat <- cbind(infl_a, infl_b, infl_c)
-  colnames(infl_mat) <- c("a", "b", "c")
+  # Fast route: moments and influence on the pair rows only, summed to one
+  # total per stage-1 PSU. .svy_recvar() sums the n-length influence by PSU
+  # as its first step, and an out-of-pair row adds an exact zero there, so
+  # the PSU totals are the same numbers.
+  calibrated <- length(design@calibration) > 0L
+  frame <- if (!calibrated) .pair_psu_frame(mats)
+  if (!is.null(frame)) {
+    rows <- which(pair_mask > 0)
+    ws <- w[rows]
+    m <- .pair_moments(ws, x_all[rows], y_all[rows], 1, W_d)
+    infl <- .pair_influence(ws, 1, m, W_d)
+    if (all(is.finite(infl))) {
+      sigma <- .svy_onestage(
+        .psu_totals(infl, frame$psu[rows], frame$n_psu),
+        frame$strata,
+        seq_len(frame$n_psu),
+        frame$sampsize,
+        frame$popsize,
+        lonely.psu = lonely.psu,
+        stage = 1L,
+        call = call
+      )
+      dimnames(sigma) <- list(c("a", "b", "c"), c("a", "b", "c"))
+      return(
+        list(
+          a = m$a,
+          b = m$b,
+          c = m$c,
+          sigma = sigma,
+          n = n_d,
+          n_weighted = W_d
+        )
+      )
+    }
+  }
+
+  # Full route on n-length vectors (0 for rows outside the pair domain), for
+  # every case the fast route does not cover.
+  x_safe <- ifelse(pair_mask > 0, x_all, 0)
+  y_safe <- ifelse(pair_mask > 0, y_all, 0)
+  m <- .pair_moments(w, x_safe, y_safe, pair_mask, W_d)
+  infl_mat <- .pair_influence(w, pair_mask, m, W_d)
   infl_mat <- .project_finite_influence(infl_mat, design, call = call)
   sigma <- .svy_recvar(
     infl_mat,
@@ -665,5 +684,86 @@
     call = call
   )
 
-  list(a = a, b = b, c = c_val, sigma = sigma, n = n_d, n_weighted = W_d)
+  list(a = m$a, b = m$b, c = m$c, sigma = sigma, n = n_d, n_weighted = W_d)
+}
+
+# Weighted moments of a pair over the pair domain: the means, the centred
+# values (0 where mask is 0) and Var(X), Cov(X, Y), Var(Y). `mask` is the
+# n-length 0/1 pair mask on the full route, or the scalar 1 when `w`, `x`
+# and `y` hold the pair rows only. Multiplying by 1 changes no value, so
+# both calls give the same moments. .vcov_pair_replicate() calls it too, so
+# code-style.md places it in R/utils.R; that file belongs to another step of
+# speed round 2, and the move waits for it.
+.pair_moments <- function(w, x, y, mask, w_d) {
+  xbar <- sum(w * mask * x) / w_d
+  ybar <- sum(w * mask * y) / w_d
+  cx <- mask * (x - xbar)
+  cy <- mask * (y - ybar)
+  list(
+    a = sum(w * cx^2) / w_d,
+    b = sum(w * cx * cy) / w_d,
+    c = sum(w * cy^2) / w_d,
+    cx = cx,
+    cy = cy
+  )
+}
+
+# Linearized influence of (Var(X), Cov(X, Y), Var(Y)):
+#   infl_j_i = w_i * mask_i * (score_i - estimand_j) / w_d
+.pair_influence <- function(w, mask, m, w_d) {
+  cbind(
+    a = w * mask * (m$cx^2 - m$a) / w_d,
+    b = w * mask * (m$cx * m$cy - m$b) / w_d,
+    c = w * mask * (m$cy^2 - m$c) / w_d
+  )
+}
+
+# One row per stage-1 PSU for .vcov_pair_taylor()'s fast route: the PSU code
+# of every row, the PSU count, and each PSU's stratum, sampsize and
+# population size. NULL when the PSU totals would not give the variance
+# .svy_recvar() gives on the rows:
+#   - a later stage with a population size (.svy_multistage() recurses);
+#   - a PSU code in more than one stratum (nest = FALSE with an id repeated
+#     across strata; .svy_onestage() counts it once per stratum);
+#   - a population size that is NA or not constant within a PSU.
+.pair_psu_frame <- function(mats) {
+  popsize <- mats$fpcs$popsize
+  if (!is.null(popsize) && ncol(mats$clusters_mat) > 1L) {
+    return(NULL)
+  }
+  psu <- mats$clusters_mat[, 1L]
+  strata <- mats$strata_mat[, 1L]
+  n_psu <- max(psu)
+  # First row of each PSU: assigning in reverse leaves the first row
+  first <- integer(n_psu)
+  first[rev(psu)] <- rev(seq_along(psu))
+  if (!all(strata[first][psu] == strata)) {
+    return(NULL)
+  }
+  if (!is.null(popsize)) {
+    popsize <- popsize[, 1L]
+    if (!isTRUE(all(popsize[first][psu] == popsize))) {
+      return(NULL)
+    }
+    popsize <- popsize[first]
+  }
+  list(
+    psu = psu,
+    n_psu = n_psu,
+    strata = strata[first],
+    sampsize = mats$fpcs$sampsize[first, 1L],
+    popsize = popsize
+  )
+}
+
+# n_psu x k sums of the rows of `infl` by PSU code `psu` (1..n_psu). One zero
+# row per code makes rowsum() return every PSU in code order, including a
+# PSU with no row here; adding a zero changes no sum.
+.psu_totals <- function(infl, psu, n_psu) {
+  totals <- rowsum(
+    rbind(infl, matrix(0, n_psu, ncol(infl))),
+    c(psu, seq_len(n_psu)),
+    reorder = TRUE
+  )
+  unname(totals)
 }

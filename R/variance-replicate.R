@@ -226,37 +226,24 @@
     ))
   }
 
-  x_safe <- ifelse(pair_mask > 0, x_all, 0)
-  y_safe <- ifelse(pair_mask > 0, y_all, 0)
-
-  # Full-sample variance-covariance estimates
-  xbar <- sum(w * pair_mask * x_safe) / W_d
-  ybar <- sum(w * pair_mask * y_safe) / W_d
-  cx <- pair_mask * (x_safe - xbar)
-  cy <- pair_mask * (y_safe - ybar)
-  a <- sum(w * cx^2) / W_d
-  b <- sum(w * cx * cy) / W_d
-  c_val <- sum(w * cy^2) / W_d
-
-  # Per-replicate estimates of (Var(X), Cov(X,Y), Var(Y))
-  rep_mat <- as.matrix(data[, vars$repweights, drop = FALSE])
-  n_rep <- ncol(rep_mat)
-
-  rep_abc <- matrix(NA_real_, nrow = n_rep, ncol = 3L)
-  for (r in seq_len(n_rep)) {
-    wr <- rep_mat[, r]
-    W_r <- sum(wr * pair_mask)
-    if (W_r <= 0) {
-      next
-    }
-    xbar_r <- sum(wr * pair_mask * x_safe) / W_r
-    ybar_r <- sum(wr * pair_mask * y_safe) / W_r
-    cx_r <- pair_mask * (x_safe - xbar_r)
-    cy_r <- pair_mask * (y_safe - ybar_r)
-    rep_abc[r, 1L] <- sum(wr * cx_r^2) / W_r
-    rep_abc[r, 2L] <- sum(wr * cx_r * cy_r) / W_r
-    rep_abc[r, 3L] <- sum(wr * cy_r^2) / W_r
+  # Fast route: every replicate's moments from one product on the pair rows;
+  # NULL when a value is not finite. The full route below is the loop over
+  # replicates on n-length vectors.
+  rows <- which(pair_mask > 0)
+  ws <- w[rows]
+  m <- .pair_moments(ws, x_all[rows], y_all[rows], 1, W_d)
+  rep_abc <- .pair_rep_moments_product(data, vars$repweights, rows, m)
+  if (is.null(rep_abc)) {
+    x_safe <- ifelse(pair_mask > 0, x_all, 0)
+    y_safe <- ifelse(pair_mask > 0, y_all, 0)
+    m <- .pair_moments(w, x_safe, y_safe, pair_mask, W_d)
+    rep_mat <- as.matrix(data[, vars$repweights, drop = FALSE])
+    rep_abc <- .pair_rep_moments_loop(rep_mat, pair_mask, x_safe, y_safe)
   }
+  a <- m$a
+  b <- m$b
+  c_val <- m$c
+  n_rep <- nrow(rep_abc)
 
   rscales <- if (!is.null(vars$rscales)) vars$rscales else rep(1L, n_rep)
   scale <- vars$scale
@@ -307,4 +294,65 @@
   sigma <- .svy_rep_vcov(rep_abc, scale, rscales, mse = mse, coef = coef)
 
   list(a = a, b = b, c = c_val, sigma = sigma, n = n_d, n_weighted = W_d)
+}
+
+# R x 3 replicate estimates of (Var(X), Cov(X,Y), Var(Y)) from one
+# crossprod() of the pair rows' replicate weights with
+# (dx, dy, dx^2, dx dy, dy^2), where dx and dy are centred on the
+# full-sample means (m$cx, m$cy from .pair_moments() on the pair rows). For
+# replicate r with weight sum W_r and means mx = S_dx / W_r, my = S_dy / W_r:
+#   Var_r(X) = S_dx2 / W_r - mx^2, Cov_r = S_dxdy / W_r - mx * my, ...
+# W_r comes from colSums(), which adds in the order the loop's sum() adds, so
+# the same replicates have W_r <= 0 and get NA, as in the loop.
+#
+# @return The R x 3 matrix, or NULL when a moment, a cross-product or a
+#   weight sum is not finite (NA with na.rm = FALSE, Inf values, non-finite
+#   replicate weights); the caller then runs .pair_rep_moments_loop().
+.pair_rep_moments_product <- function(data, repweights, rows, m) {
+  if (!all(is.finite(c(m$a, m$b, m$c)))) {
+    return(NULL)
+  }
+  rep_rows <- matrix(
+    unlist(lapply(data[repweights], `[`, rows), use.names = FALSE),
+    ncol = length(repweights)
+  )
+  cx <- m$cx
+  cy <- m$cy
+  s <- crossprod(rep_rows, cbind(cx, cy, cx^2, cx * cy, cy^2))
+  w_r <- colSums(rep_rows)
+  if (!all(is.finite(s)) || !all(is.finite(w_r))) {
+    return(NULL)
+  }
+  mx <- s[, 1L] / w_r
+  my <- s[, 2L] / w_r
+  rep_abc <- cbind(
+    s[, 3L] / w_r - mx^2,
+    s[, 4L] / w_r - mx * my,
+    s[, 5L] / w_r - my^2
+  )
+  rep_abc[!(w_r > 0), ] <- NA_real_
+  unname(rep_abc)
+}
+
+# R x 3 replicate estimates of (Var(X), Cov(X,Y), Var(Y)), one replicate at
+# a time on n-length vectors (0 outside the pair domain). A replicate with
+# weight sum <= 0 stays NA.
+.pair_rep_moments_loop <- function(rep_mat, pair_mask, x_safe, y_safe) {
+  n_rep <- ncol(rep_mat)
+  rep_abc <- matrix(NA_real_, nrow = n_rep, ncol = 3L)
+  for (r in seq_len(n_rep)) {
+    wr <- rep_mat[, r]
+    w_sum <- sum(wr * pair_mask)
+    if (w_sum <= 0) {
+      next
+    }
+    xbar_r <- sum(wr * pair_mask * x_safe) / w_sum
+    ybar_r <- sum(wr * pair_mask * y_safe) / w_sum
+    cx_r <- pair_mask * (x_safe - xbar_r)
+    cy_r <- pair_mask * (y_safe - ybar_r)
+    rep_abc[r, 1L] <- sum(wr * cx_r^2) / w_sum
+    rep_abc[r, 2L] <- sum(wr * cx_r * cy_r) / w_sum
+    rep_abc[r, 3L] <- sum(wr * cy_r^2) / w_sum
+  }
+  rep_abc
 }
