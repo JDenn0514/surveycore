@@ -367,54 +367,9 @@ clean <- function(
   interaction_sep = " * ",
   ...
 ) {
-  # ── Validation ────────────────────────────────────────────────────────────
+  # ── Validation and the exponentiate warning ───────────────────────────────
 
-  if (!S7::S7_inherits(model, survey_glm_fit)) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.arg model} must be a {.cls survey_glm_fit} object, ",
-          "not {.cls {class(model)[[1L]]}}."
-        ),
-        "v" = "Create a model with {.fn survey_glm}."
-      ),
-      class = "surveycore_error_not_glm_fit"
-    )
-  }
-
-  if (
-    !is.numeric(conf_level) ||
-      length(conf_level) != 1L ||
-      is.na(conf_level) ||
-      conf_level <= 0 ||
-      conf_level >= 1
-  ) {
-    cli::cli_abort(
-      c(
-        "x" = "{.arg conf_level} must be a single number in (0, 1).",
-        "i" = "Got {.val {conf_level}}."
-      ),
-      class = "surveycore_error_invalid_conf_level"
-    )
-  }
-
-  # ── exponentiate warning ─────────────────────────────────────────────────
-
-  if (exponentiate) {
-    log_links <- c("log", "logit", "cloglog", "cauchit")
-    if (!model@family$link %in% log_links) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{.arg exponentiate = TRUE} with a non-log link ",
-            "({.val {model@family$link}}) may produce ",
-            "uninterpretable estimates."
-          )
-        ),
-        class = "surveycore_warning_exponentiate_nonlog"
-      )
-    }
-  }
+  .clean_check_args(model, conf_level, exponentiate)
 
   # ── Capture call ──────────────────────────────────────────────────────────
 
@@ -457,39 +412,7 @@ clean <- function(
 
     # Reference row(s) for unordered factors (inserted before estimated rows)
     if (identical(term_type, "factor") && include_reference) {
-      var_name <- term_label
-      ref_levels <- setdiff(
-        levels(mf[[var_name]]),
-        colnames(stats::contrasts(mf[[var_name]]))
-      )
-      for (ref_lev in ref_levels) {
-        ref_term <- paste0(var_name, ref_lev)
-        ref_var_lbl <- .glm_var_label_for(design, var_name)
-        ref_lbl <- .glm_value_label_for(design, var_name, ref_lev)
-        ref_n_obs <- if (n) {
-          as.integer(sum(mf[[var_name]] == ref_lev, na.rm = TRUE))
-        } else {
-          NULL
-        }
-
-        rows <- c(
-          rows,
-          list(list(
-            term = ref_term,
-            variable = var_name,
-            var_label = ref_var_lbl,
-            label = ref_lbl,
-            reference_row = TRUE,
-            estimate = NA_real_,
-            std_error = NA_real_,
-            statistic_val = NA_real_,
-            p_value = NA_real_,
-            conf_low = NA_real_,
-            conf_high = NA_real_,
-            n_obs = ref_n_obs
-          ))
-        )
-      }
+      rows <- c(rows, .glm_reference_rows(term_label, mf, design, n))
     }
 
     # Estimated coefficient rows for this term
@@ -498,47 +421,18 @@ clean <- function(
       cn <- coef_names[[ci]]
 
       # Determine variable, var_label, label
-      if (identical(term_type, "intercept")) {
-        var_nm <- "(Intercept)"
-        var_lbl <- NA_character_
-        lbl <- "(Intercept)"
-      } else if (identical(term_type, "continuous")) {
-        var_nm <- term_label
-        var_lbl <- .glm_var_label_for(design, var_nm)
-        lbl <- var_lbl
-      } else if (identical(term_type, "factor")) {
-        var_nm <- term_label
-        var_lbl <- .glm_var_label_for(design, var_nm)
-        lvl_name <- .glm_find_level(cn, var_nm, levels(mf[[var_nm]]))
-        lbl <- if (!is.na(lvl_name)) {
-          .glm_value_label_for(design, var_nm, lvl_name)
-        } else {
-          cn # fallback
-        }
-      } else if (identical(term_type, "ordered_factor")) {
-        var_nm <- term_label
-        var_lbl <- .glm_var_label_for(design, var_nm)
-        lbl <- cn # polynomial contrast names kept as-is
-      } else if (identical(term_type, "interaction")) {
-        var_nm <- term_label
-        var_lbl <- NA_character_
-        lbl <- .glm_interaction_label(
-          cn,
-          term_label,
-          mf,
-          design,
-          interaction_sep
-        )
-      } else {
-        # transformation
-        var_nm <- term_label
-        var_lbl <- NA_character_
-        lbl <- cn
-      }
+      labs <- .glm_coef_labels(
+        term_type,
+        term_label,
+        cn,
+        mf,
+        design,
+        interaction_sep
+      )
 
       # n_obs (only computed when n = TRUE)
       n_obs_val <- if (n) {
-        .glm_n_obs_for(term_type, var_nm, cn, term_label, mf)
+        .glm_n_obs_for(term_type, labs$variable, cn, term_label, mf)
       } else {
         NULL
       }
@@ -547,9 +441,9 @@ clean <- function(
         rows,
         list(list(
           term = cn,
-          variable = var_nm,
-          var_label = var_lbl,
-          label = lbl,
+          variable = labs$variable,
+          var_label = labs$var_label,
+          label = labs$label,
           reference_row = FALSE,
           estimate = estimates[[ci]],
           std_error = se_vec[[ci]],
@@ -565,36 +459,7 @@ clean <- function(
 
   # ── Assemble tibble ───────────────────────────────────────────────────────
 
-  nr <- length(rows)
-
-  result_df <- tibble::tibble(
-    term = vapply(rows, `[[`, character(1L), "term"),
-    variable = vapply(rows, `[[`, character(1L), "variable"),
-    var_label = vapply(rows, `[[`, character(1L), "var_label"),
-    label = vapply(rows, `[[`, character(1L), "label"),
-    reference_row = vapply(rows, `[[`, logical(1L), "reference_row"),
-    estimate = vapply(rows, `[[`, double(1L), "estimate"),
-    std_error = vapply(rows, `[[`, double(1L), "std_error")
-  )
-
-  if (statistic) {
-    result_df$statistic <- vapply(rows, `[[`, double(1L), "statistic_val")
-  }
-
-  result_df$p_value <- vapply(rows, `[[`, double(1L), "p_value")
-  result_df$conf_low <- vapply(rows, `[[`, double(1L), "conf_low")
-  result_df$conf_high <- vapply(rows, `[[`, double(1L), "conf_high")
-
-  if (n) {
-    result_df$n_obs <- vapply(
-      rows,
-      function(r) {
-        v <- r$n_obs
-        if (is.null(v)) NA_integer_ else v
-      },
-      integer(1L)
-    )
-  }
+  result_df <- .glm_tidy_table(rows, statistic, n)
 
   # ── exponentiate ─────────────────────────────────────────────────────────
 
@@ -623,6 +488,199 @@ clean <- function(
     .meta = meta_list,
     class = c("survey_glm_tidy", "survey_result", "tbl_df", "tbl", "data.frame")
   )
+}
+
+
+# ── clean() helpers ───────────────────────────────────────────────────────────
+
+# Refuse a `model` that is not a survey_glm_fit and a `conf_level` outside
+# (0, 1); warn when `exponentiate = TRUE` meets a link that is not log-based.
+# `call` is clean()'s own frame, so the errors name clean().
+#' @noRd
+.clean_check_args <- function(
+  model,
+  conf_level,
+  exponentiate,
+  call = rlang::caller_env()
+) {
+  if (!S7::S7_inherits(model, survey_glm_fit)) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg model} must be a {.cls survey_glm_fit} object, ",
+          "not {.cls {class(model)[[1L]]}}."
+        ),
+        "v" = "Create a model with {.fn survey_glm}."
+      ),
+      call = call,
+      class = "surveycore_error_not_glm_fit"
+    )
+  }
+
+  if (
+    !is.numeric(conf_level) ||
+      length(conf_level) != 1L ||
+      is.na(conf_level) ||
+      conf_level <= 0 ||
+      conf_level >= 1
+  ) {
+    cli::cli_abort(
+      c(
+        "x" = "{.arg conf_level} must be a single number in (0, 1).",
+        "i" = "Got {.val {conf_level}}."
+      ),
+      call = call,
+      class = "surveycore_error_invalid_conf_level"
+    )
+  }
+
+  if (exponentiate) {
+    log_links <- c("log", "logit", "cloglog", "cauchit")
+    if (!model@family$link %in% log_links) {
+      cli::cli_warn(
+        c(
+          "!" = paste0(
+            "{.arg exponentiate = TRUE} with a non-log link ",
+            "({.val {model@family$link}}) may produce ",
+            "uninterpretable estimates."
+          )
+        ),
+        class = "surveycore_warning_exponentiate_nonlog"
+      )
+    }
+  }
+  invisible(TRUE)
+}
+
+# The reference-level rows of one unordered factor term: the levels with no
+# contrast column, each with NA estimates. n_obs is the level's row count
+# when `n` is TRUE, else NULL.
+#
+# @return A list of row lists.
+#' @noRd
+.glm_reference_rows <- function(term_label, mf, design, n) {
+  var_name <- term_label
+  ref_levels <- setdiff(
+    levels(mf[[var_name]]),
+    colnames(stats::contrasts(mf[[var_name]]))
+  )
+  rows <- vector("list", 0L)
+  for (ref_lev in ref_levels) {
+    ref_term <- paste0(var_name, ref_lev)
+    ref_var_lbl <- .glm_var_label_for(design, var_name)
+    ref_lbl <- .glm_value_label_for(design, var_name, ref_lev)
+    ref_n_obs <- if (n) {
+      as.integer(sum(mf[[var_name]] == ref_lev, na.rm = TRUE))
+    } else {
+      NULL
+    }
+
+    rows <- c(
+      rows,
+      list(list(
+        term = ref_term,
+        variable = var_name,
+        var_label = ref_var_lbl,
+        label = ref_lbl,
+        reference_row = TRUE,
+        estimate = NA_real_,
+        std_error = NA_real_,
+        statistic_val = NA_real_,
+        p_value = NA_real_,
+        conf_low = NA_real_,
+        conf_high = NA_real_,
+        n_obs = ref_n_obs
+      ))
+    )
+  }
+  rows
+}
+
+# The variable, variable label and row label of coefficient `cn`, by the
+# type of its term.
+#
+# @return list(variable, var_label, label).
+#' @noRd
+.glm_coef_labels <- function(
+  term_type,
+  term_label,
+  cn,
+  mf,
+  design,
+  interaction_sep
+) {
+  if (identical(term_type, "intercept")) {
+    return(list(
+      variable = "(Intercept)",
+      var_label = NA_character_,
+      label = "(Intercept)"
+    ))
+  }
+  var_nm <- term_label
+  if (identical(term_type, "continuous")) {
+    var_lbl <- .glm_var_label_for(design, var_nm)
+    lbl <- var_lbl
+  } else if (identical(term_type, "factor")) {
+    var_lbl <- .glm_var_label_for(design, var_nm)
+    lvl_name <- .glm_find_level(cn, var_nm, levels(mf[[var_nm]]))
+    lbl <- if (!is.na(lvl_name)) {
+      .glm_value_label_for(design, var_nm, lvl_name)
+    } else {
+      cn # fallback
+    }
+  } else if (identical(term_type, "ordered_factor")) {
+    var_lbl <- .glm_var_label_for(design, var_nm)
+    lbl <- cn # polynomial contrast names kept as-is
+  } else if (identical(term_type, "interaction")) {
+    var_lbl <- NA_character_
+    lbl <- .glm_interaction_label(
+      cn,
+      term_label,
+      mf,
+      design,
+      interaction_sep
+    )
+  } else {
+    # transformation
+    var_lbl <- NA_character_
+    lbl <- cn
+  }
+  list(variable = var_nm, var_label = var_lbl, label = lbl)
+}
+
+# The survey_glm_tidy columns from the row lists of clean(): `statistic`
+# only when `statistic` is TRUE, `n_obs` only when `n` is TRUE.
+#' @noRd
+.glm_tidy_table <- function(rows, statistic, n) {
+  result_df <- tibble::tibble(
+    term = vapply(rows, `[[`, character(1L), "term"),
+    variable = vapply(rows, `[[`, character(1L), "variable"),
+    var_label = vapply(rows, `[[`, character(1L), "var_label"),
+    label = vapply(rows, `[[`, character(1L), "label"),
+    reference_row = vapply(rows, `[[`, logical(1L), "reference_row"),
+    estimate = vapply(rows, `[[`, double(1L), "estimate"),
+    std_error = vapply(rows, `[[`, double(1L), "std_error")
+  )
+
+  if (statistic) {
+    result_df$statistic <- vapply(rows, `[[`, double(1L), "statistic_val")
+  }
+
+  result_df$p_value <- vapply(rows, `[[`, double(1L), "p_value")
+  result_df$conf_low <- vapply(rows, `[[`, double(1L), "conf_low")
+  result_df$conf_high <- vapply(rows, `[[`, double(1L), "conf_high")
+
+  if (n) {
+    result_df$n_obs <- vapply(
+      rows,
+      function(r) {
+        v <- r$n_obs
+        if (is.null(v)) NA_integer_ else v
+      },
+      integer(1L)
+    )
+  }
+  result_df
 }
 
 

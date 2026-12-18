@@ -11,7 +11,13 @@
 #   print.survey_anova()         -- S3 print method
 #
 # Internal:
-#   .reg_term_test()             -- one-term Rao-Scott / Wald test
+#   .reg_term_test()             -- one-term Rao-Scott / Wald test, with
+#                                   .anova_test_labels(),
+#                                   .anova_test_columns(),
+#                                   .wald_term_stat(), .lrt_term_stat() and
+#                                   .lrt_design_effects()
+#   .check_same_fit_rows()       -- the n-invariance guard of both paths
+#   .abort_lrt_needs_fit()       -- the fit-object guard of both paths
 #   .anova_sequential()          -- sequential term drop
 #   .anova_compare()             -- nested-model comparison
 #   .refit_drop_terms()          -- reduced-model refit helper
@@ -26,6 +32,13 @@
 #   .glm_fit_weighted()          -- LRT deviance refit on survey weights
 #   .lrt_one_qr_ok()             -- when that refit is one QR
 #   .lrt_deviance()              -- LRT deviance of one fit
+#   .anova_check_fits(), .anova_check_mode(), .anova_check_tolerance()
+#                                -- the input checks of .get_anova_single()
+#   .anova_result_table()        -- the survey_anova tibble
+#   .anova_attach_row_labels()   -- per-row composed variable labels
+#   .anova_design_type()         -- the design type .meta records
+#   .anova_fit_summary()         -- one model's .meta summary
+#   .anova_meta_args()           -- the .meta keys ANOVA_META_KEYS lists
 #   .anova_design_label()        -- header design-type rendering
 #   .anova_design_df_string()    -- header design-df rendering
 #   .anova_compose_term_labels() -- variable-label composition for `term`
@@ -506,43 +519,8 @@
   call,
   dev_full = NULL
 ) {
-  term_labels <- attr(stats::terms(model@formula), "term.labels")
-  assign <- model@term_assign
-
-  if (is.character(test_terms)) {
-    these_labels <- test_terms
-  } else {
-    # test_terms is a formula / call; extract term labels
-    tt_form <- stats::as.formula(
-      paste0("~ ", paste(deparse(test_terms), collapse = " "))
-    )
-    these_labels <- attr(stats::terms(tt_form), "term.labels")
-  }
-
-  # Canonicalize: match on sorted interaction operands so `a:b` and `b:a` match.
-  canon <- function(lbls) {
-    vapply(
-      strsplit(lbls, ":", fixed = TRUE),
-      function(parts) paste(sort(trimws(parts)), collapse = ":"),
-      character(1L)
-    )
-  }
-  term_labels_c <- canon(term_labels)
-  these_labels_c <- canon(these_labels)
-
-  # Resolve positions in term_labels for each requested label. Intercept column
-  # has assign == 0; k-th term column has assign == k.
-  term_positions <- match(these_labels_c, term_labels_c)
-  if (any(is.na(term_positions))) {
-    cli::cli_abort(
-      c(
-        "x" = "Term(s) {.field {paste(these_labels[is.na(term_positions)], collapse = ', ')}} not found in model formula."
-      ),
-      call = call,
-      class = "surveycore_error_term_not_in_model"
-    )
-  }
-  idx <- which(assign %in% term_positions)
+  these_labels <- .anova_test_labels(test_terms)
+  idx <- .anova_test_columns(model, these_labels, call)
   q <- length(idx)
 
   term_label_for_msg <- paste(these_labels, collapse = " + ")
@@ -571,172 +549,280 @@
     beta <- beta - null
   }
 
-  raw_chisq <- NA_real_
-  lambda <- NULL
-  p_value <- NA_real_
-  statistic_val <- NA_real_
-  deff_val <- NA_real_
-  dev_reduced <- NULL
   ddf_reported <- if (identical(test, "Chisq")) NA_real_ else ddf
 
   if (identical(method, "Wald")) {
-    # Wald: beta' V^{-1} beta
-    chisq <- tryCatch(
-      as.numeric(t(beta) %*% solve(V, beta)),
-      error = function(e) NA_real_
-    )
-    raw_chisq <- chisq
-    if (identical(test, "F")) {
-      statistic_val <- chisq / q
-      p_value <- stats::pf(
-        statistic_val,
-        df1 = q,
-        df2 = ddf,
-        lower.tail = FALSE
-      )
-    } else {
-      statistic_val <- chisq
-      p_value <- stats::pchisq(chisq, df = q, lower.tail = FALSE)
-    }
+    res <- .wald_term_stat(beta, V, q, test, ddf)
   } else {
     # LRT: both callers pass the reduced fit. .anova_sequential() refits it
     # once; .anova_compare() passes the smaller model.
 
     # n-invariance check: row identifiers must match between full and reduced.
-    full_rows <- rownames(stats::model.frame(model@fit_))
-    red_rows <- rownames(stats::model.frame(reduced@fit_))
-    if (!identical(full_rows, red_rows)) {
-      cli::cli_abort(
-        c(
-          "x" = "Full model was fit on {length(full_rows)} row(s); reduced fit has {length(red_rows)}.",
-          "i" = "LRT requires the two fits to cover the same rows -- usually this means a dropped term was the only source of NAs in some rows.",
-          "v" = "Filter the design to rows complete on all predictors, then re-fit both models."
-        ),
-        call = call,
-        class = "surveycore_error_n_mismatch"
-      )
-    }
-    stopifnot(length(model@weights) == length(reduced@weights))
-
-    # Rao-Scott working-LRT: the chi-square is built on rescaled weights,
-    # as survey::svyglm(rescale = TRUE) does. Recompute both deviances on
-    # that scale via stats::glm.fit(). The divisor is the mean weight of the
-    # domain rows (#462); see .lrt_weight_divisor(). survey_glm() fits on
-    # its own scale (#456), so fit_scale below converts the inner fit back
-    # to raw weights.
-    w_mean <- .lrt_weight_divisor(model@design)
-
-    w_full <- model@weights
-    w_red <- reduced@weights
-    # Raw weights over the weights the inner glm was fitted with.
-    fit_scale <- sum(w_full) / sum(model@fit_$prior.weights)
-
-    dev_full_scaled <- dev_full %||%
-      .lrt_deviance(model, w_mean = w_mean, fit_scale = fit_scale)
-    dev_red_scaled <- .lrt_deviance(
+    .check_same_fit_rows(
+      model,
       reduced,
-      w_mean = w_mean,
-      fit_scale = fit_scale
+      hint = "LRT requires the two fits to cover the same rows -- usually this means a dropped term was the only source of NAs in some rows.",
+      call = call
     )
-    # survey::regTermTest rescale factor: mean(model$prior.weights) /
-    # mean(model0$prior.weights). Since both w_full and w_red are divided
-    # by the same w_mean (the domain-row scale), the rescale factor is
-    # mean(w_full) / mean(w_red).
-    w_mean_full <- mean(w_full / w_mean)
-    w_mean_red <- mean(w_red / w_mean)
-    rescale_factor <- if (w_mean_red > 0) w_mean_full / w_mean_red else 1
-    dev_reduced <- dev_red_scaled
-    chisq <- dev_red_scaled * rescale_factor - dev_full_scaled
-    neg_tol <- sqrt(.Machine$double.eps) * abs(dev_full_scaled)
-    if (chisq < -neg_tol) {
-      cli::cli_warn(
-        c(
-          "!" = "Deviance difference is negative for term {.field {term_label_for_msg}} ({.val {signif(chisq, 3)}}); the reduced fit may not have converged.",
-          "i" = "Treating as 0 to keep the LRT well-defined.",
-          "v" = "Inspect reduced-model convergence via {.fn summary} on a manual refit."
-        ),
-        class = "surveycore_warning_negative_deviance_diff"
-      )
-    }
-    chisq <- max(chisq, 0)
-    raw_chisq <- chisq
-
-    # V0 block (q x q) from naive model-based covariance. cov.unscaled is on
-    # the scale of the weights the inner glm used; divide by fit_scale for
-    # the raw-weight scale, then multiply by w_mean to put it on the same
-    # rescaled weights as the deviances above, which matches
-    # survey::regTermTest()'s V0.
-    # .glm_bread() (R/glm.R) is summary(fit)$cov.unscaled from the fit's QR.
-    cov_unsc <- .glm_bread(model@fit_) / fit_scale * w_mean
-    V0 <- cov_unsc[idx, idx, drop = FALSE]
-
-    use_ginv <- FALSE
-    rc <- tryCatch(rcond(V0), error = function(e) 0)
-    if (!is.finite(rc) || rc < tolerance) {
-      cli::cli_warn(
-        c(
-          "!" = "Naive covariance V\u2080 is near-singular for term {.field {term_label_for_msg}}; using pseudoinverse.",
-          "i" = "Reciprocal condition number: {.val {signif(rc, 3)}} (threshold: {.val {signif(tolerance, 3)}}).",
-          "v" = "Inspect the model for collinearity in the tested coefficients."
-        ),
-        class = "surveycore_warning_singular_v0"
-      )
-      use_ginv <- TRUE
-    }
-
-    lambda <- tryCatch(
-      {
-        if (use_ginv) {
-          eigen(.ginv_svd(V0) %*% V, only.values = TRUE)$values
-        } else {
-          eigen(solve(V0) %*% V, only.values = TRUE)$values
-        }
-      },
-      error = function(e) {
-        # Fall through to chi^2(q) reference; saddlepoint helpers will return NaN
-        # but callers expect finite lambda, so use a unit vector.
-        rep(1, q)
-      }
+    stopifnot(length(model@weights) == length(reduced@weights))
+    res <- .lrt_term_stat(
+      model,
+      reduced,
+      V,
+      idx,
+      test = test,
+      ddf = ddf,
+      tolerance = tolerance,
+      dev_full = dev_full,
+      term_label_for_msg = term_label_for_msg
     )
-    lambda <- Re(lambda)
-    mean_lambda <- mean(lambda)
-
-    # Statistic is the raw deviance difference (spec sec. 3.7.2)
-    statistic_val <- chisq
-    deff_val <- mean_lambda
-
-    # Reference distribution
-    if (identical(test, "Chisq")) {
-      p_value <- .pchisqsum_sad(
-        chisq,
-        df = rep(1L, q),
-        a = lambda,
-        lower.tail = FALSE
-      )
-    } else {
-      p_value <- .pFsum_sad(
-        chisq / mean_lambda,
-        df = rep(1L, q),
-        a = lambda,
-        ddf = ddf,
-        mean.deff = mean_lambda,
-        lower.tail = FALSE
-      )
-    }
   }
 
   list(
     term = term_label_for_msg,
-    statistic = statistic_val,
+    statistic = res$statistic,
     df = as.numeric(q),
     ddf = ddf_reported,
-    deff = deff_val,
-    p_value = p_value,
-    raw_chisq = raw_chisq,
-    lambda = lambda,
+    deff = res$deff %||% NA_real_,
+    p_value = res$p_value,
+    raw_chisq = res$raw_chisq,
+    lambda = res$lambda,
     ddf_used = ddf,
     test_terms = these_labels,
-    dev_reduced = dev_reduced
+    dev_reduced = res$dev_reduced
+  )
+}
+
+# The term labels a test names: `test_terms` itself when it is character,
+# else the labels of the formula right-hand side it holds (comparison mode).
+.anova_test_labels <- function(test_terms) {
+  if (is.character(test_terms)) {
+    return(test_terms)
+  }
+  tt_form <- stats::as.formula(
+    paste0("~ ", paste(deparse(test_terms), collapse = " "))
+  )
+  attr(stats::terms(tt_form), "term.labels")
+}
+
+# The coefficient columns of `model` that belong to the terms in `labels`.
+# Interaction operands are sorted before the match, so `a:b` and `b:a` name
+# the same term. The intercept column has assign == 0; the k-th term's
+# columns have assign == k. Refuses a label that is not a model term.
+.anova_test_columns <- function(model, labels, call) {
+  canon <- function(lbls) {
+    vapply(
+      strsplit(lbls, ":", fixed = TRUE),
+      function(parts) paste(sort(trimws(parts)), collapse = ":"),
+      character(1L)
+    )
+  }
+  these_labels <- labels
+  term_labels <- attr(stats::terms(model@formula), "term.labels")
+  term_positions <- match(canon(these_labels), canon(term_labels))
+  if (any(is.na(term_positions))) {
+    cli::cli_abort(
+      c(
+        "x" = "Term(s) {.field {paste(these_labels[is.na(term_positions)], collapse = ', ')}} not found in model formula."
+      ),
+      call = call,
+      class = "surveycore_error_term_not_in_model"
+    )
+  }
+  which(model@term_assign %in% term_positions)
+}
+
+# The Wald statistic beta' V^{-1} beta and its p-value, on F(q, ddf) or
+# chi-square(q). A V that solve() refuses gives NA.
+#
+# @return list(raw_chisq, statistic, p_value).
+.wald_term_stat <- function(beta, V, q, test, ddf) {
+  chisq <- tryCatch(
+    as.numeric(t(beta) %*% solve(V, beta)),
+    error = function(e) NA_real_
+  )
+  if (identical(test, "F")) {
+    statistic_val <- chisq / q
+    p_value <- stats::pf(
+      statistic_val,
+      df1 = q,
+      df2 = ddf,
+      lower.tail = FALSE
+    )
+  } else {
+    statistic_val <- chisq
+    p_value <- stats::pchisq(chisq, df = q, lower.tail = FALSE)
+  }
+  list(raw_chisq = chisq, statistic = statistic_val, p_value = p_value)
+}
+
+# The Rao-Scott working LRT of `reduced` against `model`: the deviance
+# difference on rescaled weights, the design effects (eigenvalues of
+# V0^{-1} V) and the saddlepoint p-value.
+#
+# @param V   The design-based covariance of the tested coefficients.
+# @param idx The tested coefficient columns.
+# @return list(raw_chisq, statistic, p_value, lambda, deff, dev_reduced).
+.lrt_term_stat <- function(
+  model,
+  reduced,
+  V,
+  idx,
+  test,
+  ddf,
+  tolerance,
+  dev_full,
+  term_label_for_msg
+) {
+  q <- length(idx)
+
+  # Rao-Scott working-LRT: the chi-square is built on rescaled weights,
+  # as survey::svyglm(rescale = TRUE) does. Recompute both deviances on
+  # that scale via stats::glm.fit(). The divisor is the mean weight of the
+  # domain rows (#462); see .lrt_weight_divisor(). survey_glm() fits on
+  # its own scale (#456), so fit_scale below converts the inner fit back
+  # to raw weights.
+  w_mean <- .lrt_weight_divisor(model@design)
+
+  w_full <- model@weights
+  w_red <- reduced@weights
+  # Raw weights over the weights the inner glm was fitted with.
+  fit_scale <- sum(w_full) / sum(model@fit_$prior.weights)
+
+  dev_full_scaled <- dev_full %||%
+    .lrt_deviance(model, w_mean = w_mean, fit_scale = fit_scale)
+  dev_red_scaled <- .lrt_deviance(
+    reduced,
+    w_mean = w_mean,
+    fit_scale = fit_scale
+  )
+  # survey::regTermTest rescale factor: mean(model$prior.weights) /
+  # mean(model0$prior.weights). Since both w_full and w_red are divided
+  # by the same w_mean (the domain-row scale), the rescale factor is
+  # mean(w_full) / mean(w_red).
+  w_mean_full <- mean(w_full / w_mean)
+  w_mean_red <- mean(w_red / w_mean)
+  rescale_factor <- if (w_mean_red > 0) w_mean_full / w_mean_red else 1
+  chisq <- dev_red_scaled * rescale_factor - dev_full_scaled
+  neg_tol <- sqrt(.Machine$double.eps) * abs(dev_full_scaled)
+  if (chisq < -neg_tol) {
+    cli::cli_warn(
+      c(
+        "!" = "Deviance difference is negative for term {.field {term_label_for_msg}} ({.val {signif(chisq, 3)}}); the reduced fit may not have converged.",
+        "i" = "Treating as 0 to keep the LRT well-defined.",
+        "v" = "Inspect reduced-model convergence via {.fn summary} on a manual refit."
+      ),
+      class = "surveycore_warning_negative_deviance_diff"
+    )
+  }
+  chisq <- max(chisq, 0)
+
+  # V0 block (q x q) from naive model-based covariance. cov.unscaled is on
+  # the scale of the weights the inner glm used; divide by fit_scale for
+  # the raw-weight scale, then multiply by w_mean to put it on the same
+  # rescaled weights as the deviances above, which matches
+  # survey::regTermTest()'s V0.
+  # .glm_bread() (R/glm.R) is summary(fit)$cov.unscaled from the fit's QR.
+  cov_unsc <- .glm_bread(model@fit_) / fit_scale * w_mean
+  V0 <- cov_unsc[idx, idx, drop = FALSE]
+  lambda <- .lrt_design_effects(V0, V, q, tolerance, term_label_for_msg)
+  mean_lambda <- mean(lambda)
+
+  # Reference distribution
+  p_value <- if (identical(test, "Chisq")) {
+    .pchisqsum_sad(
+      chisq,
+      df = rep(1L, q),
+      a = lambda,
+      lower.tail = FALSE
+    )
+  } else {
+    .pFsum_sad(
+      chisq / mean_lambda,
+      df = rep(1L, q),
+      a = lambda,
+      ddf = ddf,
+      mean.deff = mean_lambda,
+      lower.tail = FALSE
+    )
+  }
+
+  # Statistic is the raw deviance difference (spec sec. 3.7.2)
+  list(
+    raw_chisq = chisq,
+    statistic = chisq,
+    p_value = p_value,
+    lambda = lambda,
+    deff = mean_lambda,
+    dev_reduced = dev_red_scaled
+  )
+}
+
+# The eigenvalues of V0^{-1} V, real parts. A near-singular V0 warns and
+# uses the pseudoinverse; an eigen() or solve() error gives rep(1, q).
+.lrt_design_effects <- function(V0, V, q, tolerance, term_label_for_msg) {
+  use_ginv <- FALSE
+  rc <- tryCatch(rcond(V0), error = function(e) 0)
+  if (!is.finite(rc) || rc < tolerance) {
+    cli::cli_warn(
+      c(
+        "!" = "Naive covariance V\u2080 is near-singular for term {.field {term_label_for_msg}}; using pseudoinverse.",
+        "i" = "Reciprocal condition number: {.val {signif(rc, 3)}} (threshold: {.val {signif(tolerance, 3)}}).",
+        "v" = "Inspect the model for collinearity in the tested coefficients."
+      ),
+      class = "surveycore_warning_singular_v0"
+    )
+    use_ginv <- TRUE
+  }
+
+  lambda <- tryCatch(
+    {
+      if (use_ginv) {
+        eigen(.ginv_svd(V0) %*% V, only.values = TRUE)$values
+      } else {
+        eigen(solve(V0) %*% V, only.values = TRUE)$values
+      }
+    },
+    error = function(e) {
+      # Fall through to chi^2(q) reference; saddlepoint helpers will return NaN
+      # but callers expect finite lambda, so use a unit vector.
+      rep(1, q)
+    }
+  )
+  Re(lambda)
+}
+
+# Abort with surveycore_error_n_mismatch when `full` and `reduced` were fit
+# on different rows. `hint` is the "i" bullet: each caller keeps its own.
+.check_same_fit_rows <- function(full, reduced, hint, call) {
+  full_rows <- rownames(stats::model.frame(full@fit_))
+  red_rows <- rownames(stats::model.frame(reduced@fit_))
+  if (!identical(full_rows, red_rows)) {
+    cli::cli_abort(
+      c(
+        "x" = "Full model was fit on {length(full_rows)} row(s); reduced fit has {length(red_rows)}.",
+        "i" = hint,
+        "v" = "Filter the design to rows complete on all predictors, then re-fit both models."
+      ),
+      call = call,
+      class = "surveycore_error_n_mismatch"
+    )
+  }
+  invisible(TRUE)
+}
+
+# Abort with surveycore_error_lrt_requires_fit_object: a fit read back from
+# disk has no @fit_. `hint` and `fix` are the "i" and "v" bullets, which
+# differ between the sequential and the comparison path.
+.abort_lrt_needs_fit <- function(hint, fix, call) {
+  cli::cli_abort(
+    c(
+      "x" = "Variance / n-invariance checks require the underlying GLM fit object(s), which are not persisted after serialization.",
+      "i" = hint,
+      "v" = fix
+    ),
+    call = call,
+    class = "surveycore_error_lrt_requires_fit_object"
   )
 }
 
@@ -891,31 +977,20 @@
   # fit_ guard for n-invariance comparison (A-11 applies in comparison mode
   # regardless of method; see spec sec. 3.3.1 / sec. 3.5 step 5).
   if (is.null(model@fit_) || is.null(model2@fit_)) {
-    cli::cli_abort(
-      c(
-        "x" = "Variance / n-invariance checks require the underlying GLM fit object(s), which are not persisted after serialization.",
-        "i" = "Sequential LRT needs {.field model@fit_}. Comparison mode (both LRT and Wald) needs {.field model@fit_} and {.field model2@fit_} for the row-identity check.",
-        "v" = "Re-fit the model(s) in the current R session. Sequential Wald is unaffected and remains serialization-safe."
-      ),
-      call = call,
-      class = "surveycore_error_lrt_requires_fit_object"
+    .abort_lrt_needs_fit(
+      hint = "Sequential LRT needs {.field model@fit_}. Comparison mode (both LRT and Wald) needs {.field model@fit_} and {.field model2@fit_} for the row-identity check.",
+      fix = "Re-fit the model(s) in the current R session. Sequential Wald is unaffected and remains serialization-safe.",
+      call = call
     )
   }
 
   # n-invariance (A-12)
-  full_rows <- rownames(stats::model.frame(bigger@fit_))
-  red_rows <- rownames(stats::model.frame(reduced@fit_))
-  if (!identical(full_rows, red_rows)) {
-    cli::cli_abort(
-      c(
-        "x" = "Full model was fit on {length(full_rows)} row(s); reduced fit has {length(red_rows)}.",
-        "i" = "Comparison requires the two fits to cover the same rows.",
-        "v" = "Filter the design to rows complete on all predictors, then re-fit both models."
-      ),
-      call = call,
-      class = "surveycore_error_n_mismatch"
-    )
-  }
+  .check_same_fit_rows(
+    bigger,
+    reduced,
+    hint = "Comparison requires the two fits to cover the same rows.",
+    call = call
+  )
 
   # Design df invariance (spec sec. 3.5 step 7)
   stopifnot(isTRUE(all.equal(bigger@degf, reduced@degf)))
@@ -1036,6 +1111,72 @@
 ) {
   cl <- call %||% match.call()
 
+  # 1-2. Validate `model` and `model2`
+  .anova_check_fits(model, model2, cl)
+
+  # 3. Validate `method` / `test`
+  method <- match.arg(method)
+  test <- match.arg(test)
+
+  # 4-6a. The checks that depend on the mode and the method
+  .anova_check_mode(model, model2, method, null, cl)
+
+  # 7. Validate decimals / name_style
+  .validate_decimals_namestyle(decimals, name_style)
+
+  # 7a. Validate tolerance
+  .anova_check_tolerance(tolerance, cl)
+
+  # 8. Mode dispatch
+  rows <- if (is.null(model2)) {
+    .anova_sequential(
+      model,
+      method = method,
+      test = test,
+      null = null,
+      tolerance = tolerance,
+      call = cl
+    )
+  } else {
+    .anova_compare(
+      model,
+      model2,
+      method = method,
+      test = test,
+      null = null,
+      tolerance = tolerance,
+      call = cl
+    )
+  }
+
+  result <- .anova_result_table(rows, method, test, decimals, name_style)
+  result_class <- class(result)
+
+  # label_vars composition -- attach per-row labels to individual term cells
+  if (isTRUE(label_vars)) {
+    result <- .anova_attach_row_labels(result, model@design, rows)
+  }
+
+  # Assemble .meta
+  meta_args <- .anova_meta_args(model, model2, rows, method, test, cl)
+  full_meta <- c(
+    list(
+      design_type = .anova_design_type(model@design),
+      n_respondents = as.integer(nrow(model@design@data))
+    ),
+    meta_args
+  )
+  stopifnot(all(ANOVA_META_KEYS %in% names(meta_args)))
+
+  attr(result, ".meta") <- full_meta
+  class(result) <- result_class
+
+  result
+}
+
+# Steps 1 and 2 of .get_anova_single(): `model`, and `model2` when given,
+# are survey_glm_fit objects.
+.anova_check_fits <- function(model, model2, call) {
   # 1. Validate `model`
   if (!S7::S7_inherits(model, survey_glm_fit)) {
     cli::cli_abort(
@@ -1043,7 +1184,7 @@
         "x" = "{.arg model} must be a {.cls survey_glm_fit} object, not {.cls {class(model)[1]}}."
       ),
       class = "surveycore_error_not_glm_fit",
-      call = cl
+      call = call
     )
   }
 
@@ -1054,14 +1195,16 @@
         "x" = "{.arg model2} must be a {.cls survey_glm_fit} object, not {.cls {class(model2)[1]}}."
       ),
       class = "surveycore_error_not_glm_fit",
-      call = cl
+      call = call
     )
   }
+  invisible(TRUE)
+}
 
-  # 3. Validate `method` / `test`
-  method <- match.arg(method)
-  test <- match.arg(test)
-
+# Steps 4 to 6a of .get_anova_single(), in that order: `null` against the
+# method, the sequential LRT's fit object, the sequential residual df, and
+# the nonprob notice.
+.anova_check_mode <- function(model, model2, method, null, cl) {
   # 4. Validate `null` in LRT mode
   if (!is.null(null) && identical(method, "LRT")) {
     cli::cli_abort(
@@ -1090,13 +1233,9 @@
       identical(method, "LRT") &&
       is.null(model@fit_)
   ) {
-    cli::cli_abort(
-      c(
-        "x" = "Variance / n-invariance checks require the underlying GLM fit object(s), which are not persisted after serialization.",
-        "i" = "Sequential LRT needs {.field model@fit_}.",
-        "v" = "Re-fit the model in the current R session. Sequential Wald is unaffected and remains serialization-safe."
-      ),
-      class = "surveycore_error_lrt_requires_fit_object",
+    .abort_lrt_needs_fit(
+      hint = "Sequential LRT needs {.field model@fit_}.",
+      fix = "Re-fit the model in the current R session. Sequential Wald is unaffected and remains serialization-safe.",
       call = cl
     )
   }
@@ -1130,10 +1269,12 @@
     )
   }
 
-  # 7. Validate decimals / name_style
-  .validate_decimals_namestyle(decimals, name_style)
+  invisible(TRUE)
+}
 
-  # 7a. Validate tolerance
+# Step 7a of .get_anova_single(): `tolerance` is one finite number, 0 or
+# more.
+.anova_check_tolerance <- function(tolerance, call) {
   if (
     !is.numeric(tolerance) ||
       length(tolerance) != 1L ||
@@ -1147,32 +1288,16 @@
         "v" = "Use the default {.code sqrt(.Machine$double.eps)}, or supply any {.val 0}-or-positive numeric scalar."
       ),
       class = "surveycore_error_invalid_tolerance",
-      call = cl
+      call = call
     )
   }
+  invisible(TRUE)
+}
 
-  # 8. Mode dispatch
-  if (is.null(model2)) {
-    rows <- .anova_sequential(
-      model,
-      method = method,
-      test = test,
-      null = null,
-      tolerance = tolerance,
-      call = cl
-    )
-  } else {
-    rows <- .anova_compare(
-      model,
-      model2,
-      method = method,
-      test = test,
-      null = null,
-      tolerance = tolerance,
-      call = cl
-    )
-  }
-
+# The survey_anova tibble of .get_anova_single() from its test rows: the
+# columns, rounded to `decimals`, renamed for `name_style`, with column
+# labels and the survey_anova class. .meta is attached by the caller.
+.anova_result_table <- function(rows, method, test, decimals, name_style) {
   # Stack rows into columns
   term_vec <- vapply(rows, function(r) r$term, character(1L))
   statistic_vec <- vapply(
@@ -1261,83 +1386,84 @@
     }
   }
   class(result) <- result_class
+  result
+}
 
-  # label_vars composition -- attach per-row labels to individual term cells
-  if (isTRUE(label_vars)) {
-    design_src <- model@design
-    composed <- .anova_compose_term_labels(
-      design_src,
-      term_vec,
-      label_vars = TRUE
-    )
-    if (!is.null(composed)) {
-      # Store composed labels in a parallel attribute; cell-level attr() on
-      # scalar character elements requires wrapping -- we attach as a named
-      # list on the `term` column.
-      non_na <- which(!is.na(composed))
-      if (length(non_na) > 0L) {
-        composed_list <- stats::setNames(
-          as.list(composed[non_na]),
-          term_vec[non_na]
-        )
-        # Attach parallel "labels_by_row" attribute for programmatic access.
-        labels_by_row <- vector("list", length(term_vec))
-        for (i in non_na) {
-          labels_by_row[[i]] <- composed[[i]]
-        }
-        attr(result$term, "labels_by_row") <- labels_by_row
-        # Column-level label is "Term"; per-cell labels live on `labels_by_row`.
+# Attach the composed variable labels of each test row to the `term` column,
+# as its "labels_by_row" attribute: a list with one entry per row, NULL
+# where a term has no composed label. Nothing is attached when no term has
+# one.
+.anova_attach_row_labels <- function(result, design, rows) {
+  term_vec <- vapply(rows, function(r) r$term, character(1L))
+  composed <- .anova_compose_term_labels(
+    design,
+    term_vec,
+    label_vars = TRUE
+  )
+  if (!is.null(composed)) {
+    # Store composed labels in a parallel attribute; cell-level attr() on
+    # scalar character elements requires wrapping -- we attach as a list on
+    # the `term` column.
+    non_na <- which(!is.na(composed))
+    if (length(non_na) > 0L) {
+      # Attach parallel "labels_by_row" attribute for programmatic access.
+      labels_by_row <- vector("list", length(term_vec))
+      for (i in non_na) {
+        labels_by_row[[i]] <- composed[[i]]
       }
+      attr(result$term, "labels_by_row") <- labels_by_row
+      # Column-level label is "Term"; per-cell labels live on `labels_by_row`.
     }
   }
+  result
+}
 
-  # Assemble .meta
-  design_type <-
-    if (S7::S7_inherits(model@design, survey_taylor)) {
-      # SRS is represented as survey_taylor with no ids/strata
-      if (
-        is.null(model@design@variables$ids) &&
-          is.null(model@design@variables$strata)
-      ) {
-        "srs"
-      } else {
-        "taylor"
-      }
-    } else if (S7::S7_inherits(model@design, survey_replicate)) {
-      "replicate"
-    } else if (S7::S7_inherits(model@design, survey_twophase)) {
-      "twophase"
-    } else if (S7::S7_inherits(model@design, survey_nonprob)) {
-      "nonprob"
+# The design type .meta records: "srs" for a survey_taylor design with no
+# ids and no strata, else the design class.
+.anova_design_type <- function(design) {
+  if (S7::S7_inherits(design, survey_taylor)) {
+    # SRS is represented as survey_taylor with no ids/strata
+    if (is.null(design@variables$ids) && is.null(design@variables$strata)) {
+      "srs"
     } else {
-      "unknown"
+      "taylor"
     }
+  } else if (S7::S7_inherits(design, survey_replicate)) {
+    "replicate"
+  } else if (S7::S7_inherits(design, survey_twophase)) {
+    "twophase"
+  } else if (S7::S7_inherits(design, survey_nonprob)) {
+    "nonprob"
+  } else {
+    "unknown"
+  }
+}
 
-  replicate_type <- if (identical(design_type, "replicate")) {
+# The fit summary .meta records for each model: formula, family and link
+# names, the number of rows fitted and the coefficient names. survey_glm()
+# stores @family with as.list(), so a missing name becomes NA.
+.anova_fit_summary <- function(fit) {
+  list(
+    formula = fit@formula,
+    family = fit@family$family %||% NA_character_,
+    link = fit@family$link %||% NA_character_,
+    n_obs = as.integer(length(fit@fitted_values)),
+    coefficients = names(fit@coefficients)
+  )
+}
+
+# The .meta keys of .get_anova_single() that ANOVA_META_KEYS lists: the call,
+# the fit summaries, the method and test, the per-row test detail and the
+# replicate type.
+.anova_meta_args <- function(model, model2, rows, method, test, call) {
+  replicate_type <- if (
+    identical(.anova_design_type(model@design), "replicate")
+  ) {
     rt <- model@design@variables$type
     if (is.null(rt) || length(rt) == 0L) NA_character_ else as.character(rt)
   } else {
     NA_character_
   }
-
-  fam_name <- if (inherits(model@family, "family")) {
-    model@family$family
-  } else {
-    model@family$family %||% NA_character_
-  }
-  link_name <- if (inherits(model@family, "family")) {
-    model@family$link
-  } else {
-    model@family$link %||% NA_character_
-  }
-
-  model_meta <- list(
-    formula = model@formula,
-    family = fam_name,
-    link = link_name,
-    n_obs = as.integer(length(model@fitted_values)),
-    coefficients = names(model@coefficients)
-  )
 
   terms_meta <- lapply(rows, function(r) {
     sub <- list(
@@ -1352,52 +1478,18 @@
     sub
   })
 
-  model2_meta <- NULL
-  if (!is.null(model2)) {
-    fam2_name <- if (inherits(model2@family, "family")) {
-      model2@family$family
-    } else {
-      model2@family$family %||% NA_character_
-    }
-    link2_name <- if (inherits(model2@family, "family")) {
-      model2@family$link
-    } else {
-      model2@family$link %||% NA_character_
-    }
-    model2_meta <- list(
-      formula = model2@formula,
-      family = fam2_name,
-      link = link2_name,
-      n_obs = as.integer(length(model2@fitted_values)),
-      coefficients = names(model2@coefficients)
-    )
-  }
-
   meta_args <- list(
-    call = cl,
-    model = model_meta,
+    call = call,
+    model = .anova_fit_summary(model),
     method = method,
     test = test,
     terms = terms_meta,
     replicate_type = replicate_type
   )
-  if (!is.null(model2_meta)) {
-    meta_args$model2 <- model2_meta
+  if (!is.null(model2)) {
+    meta_args$model2 <- .anova_fit_summary(model2)
   }
-
-  full_meta <- c(
-    list(
-      design_type = design_type,
-      n_respondents = as.integer(nrow(model@design@data))
-    ),
-    meta_args
-  )
-  stopifnot(all(ANOVA_META_KEYS %in% names(meta_args)))
-
-  attr(result, ".meta") <- full_meta
-  class(result) <- result_class
-
-  result
+  meta_args
 }
 
 
