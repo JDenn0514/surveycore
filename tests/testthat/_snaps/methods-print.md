@@ -1540,7 +1540,7 @@
       3 psu_2 stratum_1   218  14.4  50.4 0.721     0 B                     1
       # i 27 more rows
 
-# print.survey_taylor probs design_info=TRUE output matches snapshot
+# print.survey_taylor design_info=TRUE with probs matches snapshot
 
     Code
       print(d, design_info = TRUE, n = 3L)
@@ -1594,7 +1594,7 @@
       
       Metadata: 0 of 9 variable(s) labeled
 
-# print and summary of a two-phase design with Phase 2 fields match snapshot
+# two-phase print and summary with Phase 2 fields match snapshot
 
     Code
       print(d, full = TRUE, n = 3L)
@@ -1659,7 +1659,7 @@
       
       Metadata: 0 of 11 variable(s) labeled
 
-# summary.survey_twophase with an SRS phase 1 output matches snapshot
+# two-phase print and summary with an SRS phase 1 match snapshot
 
     Code
       print(d, design_info = TRUE, n = 3L)
@@ -1713,7 +1713,7 @@
       
       Metadata: 0 of 11 variable(s) labeled
 
-# print shows the Groups line on the replicate, two-phase and nonprob classes
+# print shows the Groups line on the other three design classes
 
     Code
       print(d_rep, n = 3L)
@@ -1771,7 +1771,7 @@
       3 psu_1 stratum_1   145  17.8  42.2  0.336     1 A    
       # i 27 more rows
 
-# print and summary of a nonprob design with full = TRUE match snapshot
+# nonprob print with full = TRUE and summary match snapshot
 
     Code
       print(d, full = TRUE, n = 3L)
@@ -1831,7 +1831,7 @@
       
       Metadata: 0 of 9 variable(s) labeled
 
-# print and summary of a nonprob design with stored calibration match snapshot
+# nonprob print and summary with stored calibration match snapshot
 
     Code
       print(d, design_info = TRUE, n = 1L)
@@ -1876,7 +1876,7 @@
       
       Metadata: 0 of 9 variable(s) labeled
 
-# print() hidden-variable note matches snapshot on every design class
+# print() hidden-variable note matches snapshot on three classes
 
     Code
       print(designs$replicate, n = 1L)

@@ -19,6 +19,23 @@ constant `.SURVEYCORE_WT_COL` in `R/utils.R`, not from a literal (C16).
 snapshot blocks were recorded on the code before the refactor and pass
 unchanged after it. Print methods still return `invisible(x)`.
 
+Cyclomatic complexity (`cyclocomp::cyclocomp()`) of each changed method:
+
+| Function | Before | After |
+|---|---|---|
+| `print(survey_taylor)` | 19 | 12 |
+| `print(survey_replicate)` | 10 | 5 |
+| `print(survey_twophase)` | 22 | 8 |
+| `print(survey_nonprob)` | 11 | 7 |
+| `print(survey_collection)` | 9 | 8 |
+| `summary(survey_taylor)` | 7 | 2 |
+| `summary(survey_replicate)` | 4 | 1 |
+| `summary(survey_twophase)` | 15 | 2 |
+| `summary(survey_nonprob)` | 4 | 2 |
+| `.print_replicate_fpc()` | 9 | 8 |
+
+The largest new helper is `.print_sample_size()` at 6.
+
 ## Files Modified
 
 - `R/methods-print.R`: 18 new internal helpers; the four print methods,

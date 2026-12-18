@@ -2205,7 +2205,7 @@ test_that("print.survey_taylor SRS design_info=TRUE output matches snapshot", {
   expect_snapshot(print(d, design_info = TRUE, n = 3L))
 })
 
-test_that("print.survey_taylor probs design_info=TRUE output matches snapshot", {
+test_that("print.survey_taylor design_info=TRUE with probs matches snapshot", {
   withr::local_options(list(width = 80L, cli.width = 80L))
   df <- make_survey_data(n = 50L, n_psu = 10L, n_strata = 2L, seed = 42L)
   df$prob <- 1 / df$wt
@@ -2218,7 +2218,7 @@ test_that("summary.survey_taylor SRS output matches snapshot", {
   expect_snapshot(summary(make_srs_design()))
 })
 
-test_that("print and summary of a two-phase design with Phase 2 fields match snapshot", {
+test_that("two-phase print and summary with Phase 2 fields match snapshot", {
   withr::local_options(list(width = 80L, cli.width = 80L))
   df <- make_survey_data(
     n = 80L,
@@ -2247,7 +2247,7 @@ test_that("print and summary of a two-phase design with Phase 2 fields match sna
   })
 })
 
-test_that("summary.survey_twophase with an SRS phase 1 output matches snapshot", {
+test_that("two-phase print and summary with an SRS phase 1 match snapshot", {
   withr::local_options(list(width = 80L, cli.width = 80L))
   df <- make_survey_data(
     n = 60L,
@@ -2264,7 +2264,7 @@ test_that("summary.survey_twophase with an SRS phase 1 output matches snapshot",
   })
 })
 
-test_that("print shows the Groups line on the replicate, two-phase and nonprob classes", {
+test_that("print shows the Groups line on the other three design classes", {
   withr::local_options(list(width = 80L, cli.width = 80L))
   df_np <- make_survey_data(n = 30L, n_psu = 6L, n_strata = 2L, seed = 42L)
   d_rep <- make_rep_design()
@@ -2280,7 +2280,7 @@ test_that("print shows the Groups line on the replicate, two-phase and nonprob c
   })
 })
 
-test_that("print and summary of a nonprob design with full = TRUE match snapshot", {
+test_that("nonprob print with full = TRUE and summary match snapshot", {
   withr::local_options(list(width = 80L, cli.width = 80L))
   df <- make_survey_data(n = 30L, n_psu = 6L, n_strata = 2L, seed = 42L)
   set.seed(123L)
@@ -2292,7 +2292,7 @@ test_that("print and summary of a nonprob design with full = TRUE match snapshot
   })
 })
 
-test_that("print and summary of a nonprob design with stored calibration match snapshot", {
+test_that("nonprob print and summary with stored calibration match snapshot", {
   withr::local_options(list(width = 80L, cli.width = 80L))
   df <- make_survey_data(n = 30L, n_psu = 6L, n_strata = 2L, seed = 42L)
   g <- rep(c(0.95, 1.05), length.out = nrow(df))
@@ -2305,7 +2305,7 @@ test_that("print and summary of a nonprob design with stored calibration match s
   })
 })
 
-test_that("print() hidden-variable note matches snapshot on every design class", {
+test_that("print() hidden-variable note matches snapshot on three classes", {
   withr::local_options(list(width = 80L, cli.width = 80L))
   designs <- make_visible_designs()
   expect_snapshot({
