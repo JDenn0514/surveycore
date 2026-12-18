@@ -416,6 +416,44 @@ test_that("remove_survey() rejects non-survey_collection first arg", {
   )
 })
 
+test_that("add_survey() guard names add_survey() and .collection", {
+  s <- .coll_surveys()
+  cnd <- expect_error(
+    add_survey(s$d1, new = s$d2),
+    class = "surveycore_error_not_survey_collection"
+  )
+  expect_identical(cnd$call, quote(add_survey(s$d1, new = s$d2)))
+  expect_match(conditionMessage(cnd), "`.collection` must be a", fixed = TRUE)
+})
+
+test_that("remove_survey() guard names remove_survey() and x", {
+  s <- .coll_surveys()
+  cnd <- expect_error(
+    remove_survey(s$d1, "a"),
+    class = "surveycore_error_not_survey_collection"
+  )
+  expect_identical(cnd$call, quote(remove_survey(s$d1, "a")))
+  expect_match(conditionMessage(cnd), "`x` must be a", fixed = TRUE)
+})
+
+test_that("set_collection_id() guard names set_collection_id() and x", {
+  cnd <- expect_error(
+    set_collection_id(list(), "wave"),
+    class = "surveycore_error_not_survey_collection"
+  )
+  expect_identical(cnd$call, quote(set_collection_id(list(), "wave")))
+  expect_match(conditionMessage(cnd), "`x` must be a", fixed = TRUE)
+})
+
+test_that("set_collection_if_missing_var() guard names the setter and x", {
+  cnd <- expect_error(
+    set_collection_if_missing_var(1L, "skip"),
+    class = "surveycore_error_not_survey_collection"
+  )
+  expect_identical(cnd$call, quote(set_collection_if_missing_var(1L, "skip")))
+  expect_match(conditionMessage(cnd), "`x` must be a", fixed = TRUE)
+})
+
 test_that("remove_survey() rejects integer name with surveycore_error_invalid_name_type", {
   s <- .coll_surveys()
   coll <- as_survey_collection(a = s$d1, b = s$d2)
