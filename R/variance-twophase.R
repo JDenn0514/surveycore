@@ -743,14 +743,11 @@
   call = rlang::caller_env()
 ) {
   data <- design@data
-  ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]] # logical, full length
   n_total <- nrow(data)
 
   # Calibrated weights (Phase 1 weight / conditional Phase 2 inclusion prob)
-  w_full <- data[[ph1_vars$weights]]
-  pi2_full <- .compute_phase2_probs(design, subset)
-  cal_wt <- w_full / pi2_full
+  cal_wt <- .twophase_cal_weights(design, subset)
 
   x_all_full <- data[[x_col]]
   y_all_full <- data[[y_col]]
@@ -780,55 +777,13 @@
   m <- .pair_moments(cal_ph2, x_safe, y_safe, pair_ph2, W_d)
   infl <- .pair_influence(cal_ph2, pair_ph2, m, W_d)
 
-  # Full-length influence vectors (0 for Phase 1-only rows)
-  ph2_idx <- which(subset)
-  infl_a <- numeric(n_total)
-  infl_b <- numeric(n_total)
-  infl_c <- numeric(n_total)
-  infl_a[ph2_idx] <- infl[, "a"]
-  infl_b[ph2_idx] <- infl[, "b"]
-  infl_c[ph2_idx] <- infl[, "c"]
+  # Full-length influence matrix, columns a, b, c (0 for Phase 1-only rows)
+  infl_full <- matrix(0.0, n_total, 3L)
+  infl_full[which(subset), ] <- infl[, c("a", "b", "c")]
 
-  lonely.psu <- getOption("survey.lonely.psu", "remove")
-
-  # Diagonal variances
-  var_a <- .twophasevar(infl_a, design, lonely.psu, dropped, call = call)
-  var_b <- .twophasevar(infl_b, design, lonely.psu, dropped, call = call)
-  var_c <- .twophasevar(infl_c, design, lonely.psu, dropped, call = call)
-
-  # Off-diagonal covariances via polarization identity:
-  # Cov(T_a, T_b) = (Var(T_a + T_b) - Var(T_a) - Var(T_b)) / 2
-  var_ab <- .twophasevar(
-    infl_a + infl_b,
-    design,
-    lonely.psu,
-    dropped,
-    call = call
-  )
-  var_ac <- .twophasevar(
-    infl_a + infl_c,
-    design,
-    lonely.psu,
-    dropped,
-    call = call
-  )
-  var_bc <- .twophasevar(
-    infl_b + infl_c,
-    design,
-    lonely.psu,
-    dropped,
-    call = call
-  )
-
-  cov_ab <- (var_ab - var_a - var_b) / 2
-  cov_ac <- (var_ac - var_a - var_c) / 2
-  cov_bc <- (var_bc - var_b - var_c) / 2
-
-  sigma <- matrix(
-    c(var_a, cov_ab, cov_ac, cov_ab, var_b, cov_bc, cov_ac, cov_bc, var_c),
-    nrow = 3L,
-    ncol = 3L
-  )
+  # The 3x3 covariance: .twophasevar() of each column, then of each pair
+  # through the polarization identity.
+  sigma <- .twophase_var_score_matrix(infl_full, design, dropped, call = call)
 
   .pair_result(m$a, m$b, m$c, n_d, W_d, sigma)
 }
