@@ -9,7 +9,7 @@
 `get_corr()` with `method = "pearson"` computes its pair variance faster.
 The Taylor route sums the influence values to PSU totals before the
 variance step. The replicate route takes every replicate from one matrix
-product. Results are unchanged: on 72 `get_corr()` calls across design
+product. Results are unchanged: on 63 `get_corr()` calls across design
 types, `lonely.psu` rules, domains, groups and edge cases, the Taylor route
 is bit-identical to `develop` and the replicate route agrees to 1.3e-13
 relative. Warnings and errors are the same.
