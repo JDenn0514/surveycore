@@ -2166,9 +2166,17 @@ ENGINE_PSU_BLOCK <- 32L
 # can only come from an @data write without validation (a file saved before
 # the check). The per-cell path of factor totals and Taylor ratios writes
 # columns to @data, which runs the validator and aborts there; sending the
-# design to the per-cell path keeps that abort for every statistic.
+# design to the per-cell path keeps that abort for every statistic. min()
+# and max() read the column without a copy; only a column with NA is
+# subset first.
 .cell_engine_weights_valid <- function(w) {
-  is.numeric(w) && !any(w <= 0 | is.infinite(w), na.rm = TRUE)
+  if (!is.numeric(w)) {
+    return(FALSE)
+  }
+  if (anyNA(w)) {
+    w <- w[!is.na(w)]
+  }
+  length(w) == 0L || (min(w) > 0 && max(w) < Inf)
 }
 
 # The cell of each data row (1..cells$n), 0 for a row in no cell.

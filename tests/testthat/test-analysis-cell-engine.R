@@ -272,6 +272,10 @@ test_that("a non-finite value sends the call to the per-cell path", {
 test_that("a weight column the validator refuses takes the per-cell path", {
   expect_true(.cell_engine_weights_valid(c(1, 2.5)))
   expect_true(.cell_engine_weights_valid(c(1, NA)))
+  expect_true(.cell_engine_weights_valid(c(1, NaN)))
+  expect_true(.cell_engine_weights_valid(c(NA_real_, NA_real_)))
+  expect_true(.cell_engine_weights_valid(c(1L, 3L)))
+  expect_false(.cell_engine_weights_valid(c(1L, 0L)))
   expect_false(.cell_engine_weights_valid(c(1, 0)))
   expect_false(.cell_engine_weights_valid(c(1, -1)))
   expect_false(.cell_engine_weights_valid(c(1, Inf)))
