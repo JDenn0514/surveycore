@@ -1218,3 +1218,348 @@ test_that("an error in a refit without variance clears the skip flag", {
   )
   expect_false(.surveycore_session$glm_skip_variance)
 })
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 11. Reduced models from the full fit
+# ═══════════════════════════════════════════════════════════════════════════
+
+# A Taylor and a replicate design with a factor and a character predictor,
+# an NA in the response and an NA in a predictor on the same rows.
+.anova_refit_data <- function(design = "taylor") {
+  df <- make_survey_data(
+    n = 300L,
+    n_psu = 30L,
+    n_strata = 5L,
+    design = design,
+    type = "bootstrap",
+    seed = 7L
+  )
+  df$grp <- factor(df$group)
+  df$chr <- ifelse(df$y3 > stats::median(df$y3), "hi", "lo")
+  df$bin <- as.integer(df$y1 > stats::median(df$y1))
+  df$cnt <- as.integer(round(abs(df$y2)))
+  df$y1_na <- df$y1
+  df$y1_na[c(3L, 8L, 21L)] <- NA
+  df$y2_na <- df$y2
+  df$y2_na[c(3L, 8L)] <- NA
+  df$y3_own_na <- df$y3
+  df$y3_own_na[c(5L, 40L)] <- NA
+  if (identical(design, "taylor")) {
+    as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  } else {
+    as_survey_replicate(
+      df,
+      weights = wt,
+      repweights = tidyselect::starts_with("repwt_"),
+      type = "bootstrap"
+    )
+  }
+}
+
+# The reduced model .refit_drop_terms() gives, and the one survey_glm()
+# gives for the same formula.
+.anova_refit_pair <- function(fit, drop, formula, family = gaussian()) {
+  list(
+    route = .refit_drop_terms(fit, drop, call = NULL),
+    refit = survey_glm(
+      fit@design,
+      formula,
+      family = family,
+      quiet = TRUE
+    )
+  )
+}
+
+test_that("a Taylor reduced model from the full fit matches survey_glm()", {
+  fit <- survey_glm(.anova_refit_data(), y1 ~ y2 + grp + chr)
+  pair <- .anova_refit_pair(fit, "chr", y1 ~ y2 + grp)
+  # The route keeps the reduced model matrix on the fit.
+  expect_false(is.null(pair$route@fit_$x))
+  expect_equal(
+    pair$route@coefficients,
+    pair$refit@coefficients,
+    tolerance = 1e-10
+  )
+  expect_equal(pair$route@vcov, pair$refit@vcov, tolerance = 1e-8)
+  expect_equal(pair$route@deviance, pair$refit@deviance, tolerance = 1e-10)
+  expect_identical(pair$route@degf, pair$refit@degf)
+  expect_identical(pair$route@term_assign, pair$refit@term_assign)
+  expect_identical(pair$route@weights, pair$refit@weights)
+  expect_identical(
+    rownames(stats::model.frame(pair$route@fit_)),
+    rownames(stats::model.frame(pair$refit@fit_))
+  )
+})
+
+test_that("a replicate reduced model from the full fit matches survey_glm()", {
+  fit <- survey_glm(.anova_refit_data("replicate"), y1_na ~ y2_na + grp)
+  pair <- .anova_refit_pair(fit, "grp", y1_na ~ y2_na)
+  expect_false(is.null(pair$route@fit_$x))
+  expect_equal(
+    pair$route@coefficients,
+    pair$refit@coefficients,
+    tolerance = 1e-10
+  )
+  expect_equal(pair$route@vcov, pair$refit@vcov, tolerance = 1e-8)
+  expect_identical(pair$route@degf, pair$refit@degf)
+  expect_identical(pair$route@weights, pair$refit@weights)
+})
+
+test_that("a binomial reduced model from the full fit matches survey_glm()", {
+  fit <- survey_glm(
+    .anova_refit_data(),
+    bin ~ y2 + grp,
+    family = binomial()
+  )
+  pair <- .anova_refit_pair(fit, "grp", bin ~ y2, family = binomial())
+  expect_false(is.null(pair$route@fit_$x))
+  expect_equal(
+    pair$route@coefficients,
+    pair$refit@coefficients,
+    tolerance = 1e-10
+  )
+  expect_equal(pair$route@vcov, pair$refit@vcov, tolerance = 1e-8)
+  expect_identical(pair$route@converged, pair$refit@converged)
+})
+
+test_that("the last LRT reduced model from the full fit has no variance", {
+  fit <- survey_glm(.anova_refit_data(), y1 ~ y2)
+  reduced <- .refit_drop_terms(fit, "y2", call = NULL, variance = FALSE)
+  expect_false(is.null(reduced@fit_$x))
+  expect_true(all(is.na(reduced@vcov)))
+  expect_identical(names(reduced@coefficients), "(Intercept)")
+  expect_identical(reduced@degf, fit@degf)
+})
+
+# get_anova() with the route, and with the route turned off (today's refit
+# through survey_glm()).
+.anova_with_and_without_route <- function(fit, method, test = "F") {
+  with_route <- get_anova(fit, method = method, test = test)
+  without_route <- local({
+    local_mocked_bindings(.refit_from_full = function(...) NULL)
+    get_anova(fit, method = method, test = test)
+  })
+  list(with = with_route, without = without_route)
+}
+
+test_that("the Wald test is the same with and without the route", {
+  fit <- survey_glm(.anova_refit_data(), y1_na ~ y2_na + grp + chr)
+  r <- .anova_with_and_without_route(fit, "Wald")
+  expect_equal(r$with$statistic, r$without$statistic, tolerance = 1e-10)
+  expect_equal(r$with$p_value, r$without$p_value, tolerance = 1e-10)
+  expect_identical(r$with$ddf, r$without$ddf)
+})
+
+test_that("the replicate Wald test is the same with and without the route", {
+  fit <- survey_glm(.anova_refit_data("replicate"), y1 ~ y2 + y3 + grp)
+  r <- .anova_with_and_without_route(fit, "Wald", test = "Chisq")
+  expect_equal(r$with$statistic, r$without$statistic, tolerance = 1e-10)
+  expect_equal(r$with$p_value, r$without$p_value, tolerance = 1e-10)
+})
+
+test_that("the LRT moves by rounding only with the route", {
+  fit <- survey_glm(.anova_refit_data(), y1_na ~ y2_na + grp + chr)
+  r <- .anova_with_and_without_route(fit, "LRT")
+  expect_equal(r$with$statistic, r$without$statistic, tolerance = 1e-8)
+  expect_equal(r$with$p_value, r$without$p_value, tolerance = 1e-6)
+  expect_equal(r$with$deff, r$without$deff, tolerance = 1e-8)
+})
+
+test_that("the poisson LRT is the same with and without the route", {
+  fit <- survey_glm(
+    .anova_refit_data("replicate"),
+    cnt ~ y3 + grp,
+    family = poisson()
+  )
+  r <- .anova_with_and_without_route(fit, "LRT", test = "Chisq")
+  expect_equal(r$with$statistic, r$without$statistic, tolerance = 1e-8)
+  expect_equal(r$with$p_value, r$without$p_value, tolerance = 1e-6)
+})
+
+test_that("the domain LRT is the same with and without the route", {
+  d <- set_domain_marker(
+    .anova_refit_data(),
+    "logical",
+    mask = .anova_refit_data()@data$y2 > 0
+  )
+  fit <- survey_glm(d, y1_na ~ y2 + grp)
+  expect_false(is.null(.refit_drop_route(fit, "grp", y1_na ~ y2)))
+  r <- .anova_with_and_without_route(fit, "LRT")
+  expect_equal(r$with$statistic, r$without$statistic, tolerance = 1e-8)
+  expect_equal(r$with$p_value, r$without$p_value, tolerance = 1e-6)
+})
+
+test_that("the calibrated LRT is the same with and without the route", {
+  df <- .anova_refit_data()@data
+  g <- ifelse(df$grp == levels(df$grp)[1L], 1.1, 0.95)
+  df$cal_wt <- df$wt * g
+  d <- as_survey(
+    df,
+    ids = psu,
+    weights = cal_wt,
+    strata = strata,
+    nest = TRUE,
+    calibration = list(
+      as_caldata(df$wt, g, stats::model.matrix(~ 0 + grp, df))
+    )
+  )
+  fit <- survey_glm(d, y1 ~ y2 + grp)
+  r <- .anova_with_and_without_route(fit, "LRT")
+  expect_equal(r$with$statistic, r$without$statistic, tolerance = 1e-8)
+  expect_equal(r$with$p_value, r$without$p_value, tolerance = 1e-6)
+})
+
+test_that("each LRT deviance is refitted once per get_anova() call", {
+  # Three terms: one deviance for the full model and one per reduced model.
+  # The reduced model of one step is the full model of the next.
+  fit <- survey_glm(.anova_refit_data(), y1 ~ y2 + grp + chr)
+  refit <- .glm_fit_weighted
+  n_dev <- 0L
+  local_mocked_bindings(
+    .glm_fit_weighted = function(...) {
+      n_dev <<- n_dev + 1L
+      refit(...)
+    }
+  )
+  get_anova(fit, method = "LRT")
+  expect_identical(n_dev, 4L)
+})
+
+test_that("reduced models from the full fit reuse the full model's degf", {
+  fit <- survey_glm(.anova_refit_data(), y1 ~ y2 + grp + chr)
+  n_degf <- 0L
+  degf <- .degf
+  local_mocked_bindings(
+    .degf = function(...) {
+      n_degf <<- n_degf + 1L
+      degf(...)
+    }
+  )
+  get_anova(fit, method = "LRT")
+  expect_identical(n_degf, 0L)
+})
+
+test_that("the gaussian LRT deviance from one QR matches glm.fit()", {
+  x <- cbind(1, c(1, 2, 3, 4, 5, 6), c(0, 1, 0, 1, 1, 0))
+  y <- c(1.2, 2.9, 3.1, 4.8, 5.5, 5.9)
+  w <- c(1.5, 2.5, 0, 2.5, 1.5, 2.5)
+  one_qr <- .glm_fit_weighted(x, y, w, stats::gaussian())
+  full <- stats::glm.fit(x, y, weights = w, family = stats::gaussian())
+  expect_identical(names(one_qr), "deviance")
+  expect_equal(one_qr$deviance, full$deviance, tolerance = 1e-10)
+})
+
+test_that("a negative LRT weight keeps glm.fit() for the deviance", {
+  x <- cbind(1, c(1, 2, 3, 4, 5, 6))
+  y <- c(1.2, 2.9, 3.1, 4.8, 5.5, 5.9)
+  w <- c(1.5, 2.5, -1, 2.5, 1.5, 2.5)
+  # glm.fit() takes the square root of the negative weight.
+  expect_warning(
+    f <- .glm_fit_weighted(x, y, w, stats::gaussian()),
+    "NaNs produced"
+  )
+  expect_false(is.null(f$coefficients))
+  expect_warning(
+    ref <- stats::glm.fit(x, y, weights = w, family = stats::gaussian()),
+    "NaNs produced"
+  )
+  expect_equal(f$deviance, ref$deviance, tolerance = 1e-10)
+})
+
+# ── The cases the route does not cover keep today's refit ───────────────────
+
+test_that("a dropped term with NA rows of its own keeps the refit", {
+  fit <- survey_glm(.anova_refit_data(), y1 ~ y2 + y3_own_na)
+  expect_null(.refit_drop_route(fit, "y3_own_na", y1 ~ y2))
+  expect_error(
+    get_anova(fit, method = "LRT"),
+    class = "surveycore_error_n_mismatch"
+  )
+})
+
+test_that("a dropped term whose NA rows the response shares takes the route", {
+  # y2_na is NA on rows where y1_na is NA too, so no row comes back.
+  fit <- survey_glm(.anova_refit_data(), y1_na ~ grp + y2_na)
+  expect_false(is.null(.refit_drop_route(fit, "y2_na", y1_na ~ grp)))
+})
+
+test_that("an interaction keeps the refit", {
+  fit <- survey_glm(.anova_refit_data(), y1 ~ y2 * grp)
+  expect_null(.refit_drop_route(fit, "y2:grp", y1 ~ y2 + grp))
+})
+
+test_that("a transformed response keeps the refit", {
+  fit <- survey_glm(.anova_refit_data(), log(y3 + 1) ~ y2 + grp)
+  expect_null(.refit_drop_route(fit, "grp", log(y3 + 1) ~ y2))
+})
+
+test_that("a transformed predictor keeps the refit", {
+  fit <- survey_glm(.anova_refit_data(), y1 ~ log(y3 + 1) + grp)
+  expect_null(.refit_drop_route(fit, "grp", y1 ~ log(y3 + 1)))
+})
+
+test_that("a response that is a design variable keeps the refit", {
+  expect_warning(
+    fit <- survey_glm(.anova_refit_data(), wt ~ y2 + grp),
+    class = "surveycore_warning_response_is_design_var"
+  )
+  expect_null(.refit_drop_route(fit, "grp", wt ~ y2))
+})
+
+test_that("an offset keeps the refit", {
+  fit <- survey_glm(.anova_refit_data(), y1 ~ y2 + grp + offset(y3))
+  expect_null(.refit_drop_route(fit, "grp", y1 ~ y2 + offset(y3)))
+})
+
+test_that("a predictor with a contrasts attribute keeps the refit", {
+  d <- .anova_refit_data()
+  data <- d@data
+  stats::contrasts(data$grp) <- stats::contr.sum(nlevels(data$grp))
+  d@data <- data
+  fit <- survey_glm(d, y1 ~ y2 + grp)
+  expect_null(.refit_drop_route(fit, "y2", y1 ~ grp))
+})
+
+test_that("na.exclude with dropped rows keeps the refit", {
+  fit <- survey_glm(
+    .anova_refit_data(),
+    y1_na ~ y2 + grp,
+    na.action = na.exclude
+  )
+  expect_null(.refit_drop_route(fit, "grp", y1_na ~ y2))
+})
+
+test_that("a two-phase design keeps the refit", {
+  fit <- survey_glm(make_all_designs()$twophase, y1 ~ y2 + y3)
+  expect_null(.refit_drop_route(fit, "y3", y1 ~ y2))
+})
+
+test_that("a nonprob design keeps the refit", {
+  # survey_glm() warns once per session on a nonprob design (SRS variance),
+  # so whether this call warns depends on the tests before it.
+  fit <- suppressWarnings(
+    survey_glm(make_all_designs()$calibrated, y1 ~ y2 + y3)
+  )
+  expect_null(.refit_drop_route(fit, "y3", y1 ~ y2))
+})
+
+test_that("a grouped design keeps the refit", {
+  d <- .anova_refit_data()
+  d@groups <- "group"
+  expect_warning(
+    fit <- survey_glm(d, y1 ~ y2 + grp),
+    class = "surveycore_warning_groups_ignored_in_glm"
+  )
+  expect_null(.refit_drop_route(fit, "grp", y1 ~ y2))
+  # Each refit warns again, as survey_glm() warns on every call.
+  expect_warning(
+    get_anova(fit, method = "Wald"),
+    class = "surveycore_warning_groups_ignored_in_glm"
+  )
+})
+
+test_that("a fit without its glm object keeps the refit", {
+  fit <- survey_glm(.anova_refit_data(), y1 ~ y2 + grp)
+  attr(fit, "fit_") <- NULL
+  expect_null(.refit_drop_route(fit, "grp", y1 ~ y2))
+})
