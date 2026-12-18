@@ -1439,301 +1439,6 @@ survey_glm_fit <- S7::new_class(
 }
 
 
-# ── survey_glm() input checks ─────────────────────────────────────────────────
-#
-# The checks survey_glm() runs before its fit, in the order it runs them.
-# `call` is survey_glm()'s own frame: errors name survey_glm(), as they do
-# when cli_abort() is called from survey_glm() itself.
-
-# Warn that a grouped design's @groups is ignored.
-#' @noRd
-.glm_warn_groups <- function(design) {
-  if (length(design@groups) > 0L) {
-    cli::cli_warn(
-      c(
-        "!" = "{.fn survey_glm} does not support grouped designs.",
-        "i" = paste0(
-          "The {.field @groups} property is ignored. ",
-          "Use {.fn surveytidy::group_by} after fitting to group results."
-        )
-      ),
-      class = "surveycore_warning_groups_ignored_in_glm"
-    )
-  }
-  invisible(TRUE)
-}
-
-# The model formula: `formula`, or the one built from `response` and
-# `predictors`. Refuses both forms at once, no formula, a formula that is
-# not a formula object, and a cbind() response.
-#
-# @return A formula.
-#' @noRd
-.glm_resolve_formula <- function(formula, response, predictors, call) {
-  has_formula <- !is.null(formula)
-  has_response <- !is.null(response)
-  has_predictors <- !is.null(predictors)
-
-  if (has_formula && (has_response || has_predictors)) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.arg formula} and {.arg response}/{.arg predictors} ",
-          "are mutually exclusive."
-        ),
-        "i" = paste0(
-          "Specify the model using either {.arg formula} or ",
-          "{.arg response}/{.arg predictors}, not both."
-        )
-      ),
-      call = call,
-      class = "surveycore_error_formula_conflict"
-    )
-  }
-
-  if (!has_formula && !has_response && !has_predictors) {
-    cli::cli_abort(
-      c("x" = "{.arg formula} is required."),
-      call = call,
-      class = "surveycore_error_formula_missing"
-    )
-  }
-
-  if (!has_formula && !has_response && has_predictors) {
-    cli::cli_abort(
-      c(
-        "x" = "{.arg formula} is required.",
-        "i" = "{.arg response} is required when using {.arg predictors}."
-      ),
-      call = call,
-      class = "surveycore_error_formula_missing"
-    )
-  }
-
-  # Build formula from programmatic interface
-  if (!has_formula && has_response) {
-    formula <- stats::reformulate(
-      termlabels = if (!is.null(predictors)) predictors else "1",
-      response = response
-    )
-    # Reset environment: reformulate() inherits the calling frame, which
-    # would embed its local variables in the stored object. Use baseenv() so
-    # the stored formula is portable and CRAN-policy compliant (no reliance
-    # on .GlobalEnv).
-    environment(formula) <- baseenv()
-  }
-
-  # Validate formula type
-  if (!inherits(formula, "formula")) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.arg formula} must be a formula object, ",
-          "not {.cls {class(formula)[1]}}."
-        )
-      ),
-      call = call,
-      class = "surveycore_error_formula_invalid"
-    )
-  }
-
-  # Check for cbind() LHS (multinomial — unsupported)
-  lhs <- formula[[2L]]
-  if (is.call(lhs) && identical(lhs[[1L]], quote(cbind))) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.code cbind()} on the left-hand side of {.arg formula} ",
-          "is not supported."
-        ),
-        "i" = paste0(
-          "Multinomial logistic regression is deferred to a later phase. ",
-          "Use a single binary or continuous response variable."
-        )
-      ),
-      call = call,
-      class = "surveycore_error_cbind_response_unsupported"
-    )
-  }
-
-  formula
-}
-
-# The response and predictor variables of `formula`. Refuses a response or
-# predictor that is not a data column; warns when the response is a design
-# variable.
-#
-# @return list(resp_vars, pred_vars).
-#' @noRd
-.glm_check_model_vars <- function(design, formula, call) {
-  resp_vars <- all.vars(formula[[2L]])
-  missing_resp <- setdiff(resp_vars, names(design@data))
-  if (length(missing_resp) > 0L) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "Response variable {.field {missing_resp[1L]}} not found ",
-          "in survey data."
-        )
-      ),
-      call = call,
-      class = "surveycore_error_response_not_found"
-    )
-  }
-
-  .glm_warn_design_var_response(design, resp_vars)
-
-  pred_vars <- setdiff(all.vars(formula[[3L]]), resp_vars)
-  missing_preds <- setdiff(pred_vars, names(design@data))
-  if (length(missing_preds) > 0L) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "Predictor {.field {missing_preds[1L]}} not found ",
-          "in survey data."
-        ),
-        "i" = paste0(
-          "Available columns: ",
-          "{.field {head(names(design@data), 10L)}}."
-        )
-      ),
-      call = call,
-      class = "surveycore_error_predictor_not_found"
-    )
-  }
-
-  list(resp_vars = resp_vars, pred_vars = pred_vars)
-}
-
-# Warn once for each response variable that is a design variable.
-#' @noRd
-.glm_warn_design_var_response <- function(design, resp_vars) {
-  design_vars <- c(
-    design@variables$ids,
-    design@variables$weights,
-    design@variables$strata,
-    design@variables$fpc
-  )
-  design_vars <- design_vars[!is.null(design_vars)]
-  for (rv in resp_vars) {
-    if (rv %in% design_vars) {
-      role <- if (rv == design@variables$weights) {
-        "weight"
-      } else if (rv %in% design@variables$ids) {
-        "id"
-      } else if (rv == design@variables$strata) {
-        "stratum"
-      } else {
-        "fpc"
-      }
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Response variable {.field {rv}} is a design variable ",
-            "({.field {role}}). Results may be misleading."
-          )
-        ),
-        class = "surveycore_warning_response_is_design_var"
-      )
-    }
-  }
-  invisible(TRUE)
-}
-
-# Refuse an NA weight among the fitting rows and warn on a non-positive one.
-#
-# @param wt_fit The raw weights of the domain rows.
-#' @noRd
-.glm_check_fit_weights <- function(design, wt_fit, call) {
-  wt_var <- if (S7::S7_inherits(design, survey_twophase)) {
-    NULL # calibrated weight, no single column name
-  } else {
-    design@variables$weights
-  }
-
-  # Check for NA weights. Only the calibrated weights of a two-phase design
-  # can reach this point with an NA: the constructors refuse or drop an NA
-  # main weight, and .check_unsupported_class() refuses one written later.
-  n_na_wt <- sum(is.na(wt_fit))
-  if (n_na_wt > 0L) {
-    cli::cli_abort(
-      c(
-        "x" = "Calibrated weights contain {n_na_wt} NA value(s).",
-        "i" = paste0(
-          "Survey weights must be fully observed. Remove rows with missing ",
-          "weights or impute before calling {.fn survey_glm}."
-        )
-      ),
-      call = call,
-      class = "surveycore_error_na_weights"
-    )
-  }
-
-  # Warn for non-positive weights. The survey_nonprob validator accepts a
-  # zero weight, which surveywts's adjust_nonresponse() writes into @data
-  # after construction, so a nonprob design reaches this branch.
-  n_nonpos <- sum(wt_fit <= 0, na.rm = TRUE)
-  if (n_nonpos > 0L) {
-    msg_nonpos_x <- if (S7::S7_inherits(design, survey_twophase)) {
-      "Calibrated weights contain {n_nonpos} non-positive value(s)."
-    } else {
-      paste0(
-        "Weight column {.field {wt_var}} contains ",
-        "{n_nonpos} non-positive value(s)."
-      )
-    }
-    cli::cli_warn(
-      c(
-        "!" = msg_nonpos_x,
-        "i" = paste0(
-          "Zero-weight rows are excluded from fitting by {.fn stats::glm}. ",
-          "Negative weights are statistically invalid."
-        )
-      ),
-      class = "surveycore_warning_nonpositive_weights"
-    )
-  }
-  invisible(TRUE)
-}
-
-# With na.action = na.fail, refuse NA values in the model variables with a
-# typed error that lists each column and its NA count.
-#
-# @param fit_data   The data passed to stats::glm().
-# @param model_vars The response and predictor variables.
-#' @noRd
-.glm_check_na_fail <- function(fit_data, model_vars, call) {
-  na_info <- vapply(
-    model_vars,
-    function(v) {
-      col <- fit_data[[v]]
-      n_miss <- sum(is.na(col))
-      if (n_miss > 0L) paste0(v, " (", n_miss, " NA)") else NA_character_
-    },
-    character(1L)
-  )
-  na_info <- na_info[!is.na(na_info)]
-  if (length(na_info) > 0L) {
-    n_na_cols <- length(na_info)
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{n_na_cols} column{?s} in the model {?has/have} NA values ",
-          "with {.arg na.action = na.fail}: {.field {na_info}}."
-        ),
-        "v" = paste0(
-          "Set {.arg na.action = na.omit} to drop rows with NA, ",
-          "or remove them manually before calling {.fn survey_glm}."
-        )
-      ),
-      call = call,
-      class = "surveycore_error_na_in_data"
-    )
-  }
-  invisible(TRUE)
-}
-
-
 # ===========================================================================
 # Section 3: survey_glm() constructor
 # ===========================================================================
@@ -2078,4 +1783,299 @@ survey_glm <- function(
     variance = !isTRUE(.surveycore_session$glm_skip_variance),
     call = err_call
   )
+}
+
+
+# ── survey_glm() input checks ─────────────────────────────────────────────────
+#
+# The checks survey_glm() runs before its fit, in the order it runs them.
+# `call` is survey_glm()'s own frame: errors name survey_glm(), as they do
+# when cli_abort() is called from survey_glm() itself.
+
+# Warn that a grouped design's @groups is ignored.
+#' @noRd
+.glm_warn_groups <- function(design) {
+  if (length(design@groups) > 0L) {
+    cli::cli_warn(
+      c(
+        "!" = "{.fn survey_glm} does not support grouped designs.",
+        "i" = paste0(
+          "The {.field @groups} property is ignored. ",
+          "Use {.fn surveytidy::group_by} after fitting to group results."
+        )
+      ),
+      class = "surveycore_warning_groups_ignored_in_glm"
+    )
+  }
+  invisible(TRUE)
+}
+
+# The model formula: `formula`, or the one built from `response` and
+# `predictors`. Refuses both forms at once, no formula, a formula that is
+# not a formula object, and a cbind() response.
+#
+# @return A formula.
+#' @noRd
+.glm_resolve_formula <- function(formula, response, predictors, call) {
+  has_formula <- !is.null(formula)
+  has_response <- !is.null(response)
+  has_predictors <- !is.null(predictors)
+
+  if (has_formula && (has_response || has_predictors)) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg formula} and {.arg response}/{.arg predictors} ",
+          "are mutually exclusive."
+        ),
+        "i" = paste0(
+          "Specify the model using either {.arg formula} or ",
+          "{.arg response}/{.arg predictors}, not both."
+        )
+      ),
+      call = call,
+      class = "surveycore_error_formula_conflict"
+    )
+  }
+
+  if (!has_formula && !has_response && !has_predictors) {
+    cli::cli_abort(
+      c("x" = "{.arg formula} is required."),
+      call = call,
+      class = "surveycore_error_formula_missing"
+    )
+  }
+
+  if (!has_formula && !has_response && has_predictors) {
+    cli::cli_abort(
+      c(
+        "x" = "{.arg formula} is required.",
+        "i" = "{.arg response} is required when using {.arg predictors}."
+      ),
+      call = call,
+      class = "surveycore_error_formula_missing"
+    )
+  }
+
+  # Build formula from programmatic interface
+  if (!has_formula && has_response) {
+    formula <- stats::reformulate(
+      termlabels = if (!is.null(predictors)) predictors else "1",
+      response = response
+    )
+    # Reset environment: reformulate() inherits the calling frame, which
+    # would embed its local variables in the stored object. Use baseenv() so
+    # the stored formula is portable and CRAN-policy compliant (no reliance
+    # on .GlobalEnv).
+    environment(formula) <- baseenv()
+  }
+
+  # Validate formula type
+  if (!inherits(formula, "formula")) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg formula} must be a formula object, ",
+          "not {.cls {class(formula)[1]}}."
+        )
+      ),
+      call = call,
+      class = "surveycore_error_formula_invalid"
+    )
+  }
+
+  # Check for cbind() LHS (multinomial — unsupported)
+  lhs <- formula[[2L]]
+  if (is.call(lhs) && identical(lhs[[1L]], quote(cbind))) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.code cbind()} on the left-hand side of {.arg formula} ",
+          "is not supported."
+        ),
+        "i" = paste0(
+          "Multinomial logistic regression is deferred to a later phase. ",
+          "Use a single binary or continuous response variable."
+        )
+      ),
+      call = call,
+      class = "surveycore_error_cbind_response_unsupported"
+    )
+  }
+
+  formula
+}
+
+# The response and predictor variables of `formula`. Refuses a response or
+# predictor that is not a data column; warns when the response is a design
+# variable.
+#
+# @return list(resp_vars, pred_vars).
+#' @noRd
+.glm_check_model_vars <- function(design, formula, call) {
+  resp_vars <- all.vars(formula[[2L]])
+  missing_resp <- setdiff(resp_vars, names(design@data))
+  if (length(missing_resp) > 0L) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "Response variable {.field {missing_resp[1L]}} not found ",
+          "in survey data."
+        )
+      ),
+      call = call,
+      class = "surveycore_error_response_not_found"
+    )
+  }
+
+  .glm_warn_design_var_response(design, resp_vars)
+
+  pred_vars <- setdiff(all.vars(formula[[3L]]), resp_vars)
+  missing_preds <- setdiff(pred_vars, names(design@data))
+  if (length(missing_preds) > 0L) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "Predictor {.field {missing_preds[1L]}} not found ",
+          "in survey data."
+        ),
+        "i" = paste0(
+          "Available columns: ",
+          "{.field {head(names(design@data), 10L)}}."
+        )
+      ),
+      call = call,
+      class = "surveycore_error_predictor_not_found"
+    )
+  }
+
+  list(resp_vars = resp_vars, pred_vars = pred_vars)
+}
+
+# Warn once for each response variable that is a design variable.
+#' @noRd
+.glm_warn_design_var_response <- function(design, resp_vars) {
+  design_vars <- c(
+    design@variables$ids,
+    design@variables$weights,
+    design@variables$strata,
+    design@variables$fpc
+  )
+  design_vars <- design_vars[!is.null(design_vars)]
+  for (rv in resp_vars) {
+    if (rv %in% design_vars) {
+      role <- if (rv == design@variables$weights) {
+        "weight"
+      } else if (rv %in% design@variables$ids) {
+        "id"
+      } else if (rv == design@variables$strata) {
+        "stratum"
+      } else {
+        "fpc"
+      }
+      cli::cli_warn(
+        c(
+          "!" = paste0(
+            "Response variable {.field {rv}} is a design variable ",
+            "({.field {role}}). Results may be misleading."
+          )
+        ),
+        class = "surveycore_warning_response_is_design_var"
+      )
+    }
+  }
+  invisible(TRUE)
+}
+
+# Refuse an NA weight among the fitting rows and warn on a non-positive one.
+#
+# @param wt_fit The raw weights of the domain rows.
+#' @noRd
+.glm_check_fit_weights <- function(design, wt_fit, call) {
+  wt_var <- if (S7::S7_inherits(design, survey_twophase)) {
+    NULL # calibrated weight, no single column name
+  } else {
+    design@variables$weights
+  }
+
+  # Check for NA weights. Only the calibrated weights of a two-phase design
+  # can reach this point with an NA: the constructors refuse or drop an NA
+  # main weight, and .check_unsupported_class() refuses one written later.
+  n_na_wt <- sum(is.na(wt_fit))
+  if (n_na_wt > 0L) {
+    cli::cli_abort(
+      c(
+        "x" = "Calibrated weights contain {n_na_wt} NA value(s).",
+        "i" = paste0(
+          "Survey weights must be fully observed. Remove rows with missing ",
+          "weights or impute before calling {.fn survey_glm}."
+        )
+      ),
+      call = call,
+      class = "surveycore_error_na_weights"
+    )
+  }
+
+  # Warn for non-positive weights. The survey_nonprob validator accepts a
+  # zero weight, which surveywts's adjust_nonresponse() writes into @data
+  # after construction, so a nonprob design reaches this branch.
+  n_nonpos <- sum(wt_fit <= 0, na.rm = TRUE)
+  if (n_nonpos > 0L) {
+    msg_nonpos_x <- if (S7::S7_inherits(design, survey_twophase)) {
+      "Calibrated weights contain {n_nonpos} non-positive value(s)."
+    } else {
+      paste0(
+        "Weight column {.field {wt_var}} contains ",
+        "{n_nonpos} non-positive value(s)."
+      )
+    }
+    cli::cli_warn(
+      c(
+        "!" = msg_nonpos_x,
+        "i" = paste0(
+          "Zero-weight rows are excluded from fitting by {.fn stats::glm}. ",
+          "Negative weights are statistically invalid."
+        )
+      ),
+      class = "surveycore_warning_nonpositive_weights"
+    )
+  }
+  invisible(TRUE)
+}
+
+# With na.action = na.fail, refuse NA values in the model variables with a
+# typed error that lists each column and its NA count.
+#
+# @param fit_data   The data passed to stats::glm().
+# @param model_vars The response and predictor variables.
+#' @noRd
+.glm_check_na_fail <- function(fit_data, model_vars, call) {
+  na_info <- vapply(
+    model_vars,
+    function(v) {
+      col <- fit_data[[v]]
+      n_miss <- sum(is.na(col))
+      if (n_miss > 0L) paste0(v, " (", n_miss, " NA)") else NA_character_
+    },
+    character(1L)
+  )
+  na_info <- na_info[!is.na(na_info)]
+  if (length(na_info) > 0L) {
+    n_na_cols <- length(na_info)
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{n_na_cols} column{?s} in the model {?has/have} NA values ",
+          "with {.arg na.action = na.fail}: {.field {na_info}}."
+        ),
+        "v" = paste0(
+          "Set {.arg na.action = na.omit} to drop rows with NA, ",
+          "or remove them manually before calling {.fn survey_glm}."
+        )
+      ),
+      call = call,
+      class = "surveycore_error_na_in_data"
+    )
+  }
+  invisible(TRUE)
 }

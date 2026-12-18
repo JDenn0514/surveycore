@@ -561,7 +561,10 @@
     .check_same_fit_rows(
       model,
       reduced,
-      hint = "LRT requires the two fits to cover the same rows -- usually this means a dropped term was the only source of NAs in some rows.",
+      hint = paste0(
+        "LRT requires the two fits to cover the same rows -- usually this ",
+        "means a dropped term was the only source of NAs in some rows."
+      ),
       call = call
     )
     stopifnot(length(model@weights) == length(reduced@weights))
@@ -623,7 +626,10 @@
   if (any(is.na(term_positions))) {
     cli::cli_abort(
       c(
-        "x" = "Term(s) {.field {paste(these_labels[is.na(term_positions)], collapse = ', ')}} not found in model formula."
+        "x" = paste0(
+          "Term(s) {.field {paste(these_labels[is.na(term_positions)], ",
+          "collapse = ', ')}} not found in model formula."
+        )
       ),
       call = call,
       class = "surveycore_error_term_not_in_model"
@@ -633,12 +639,12 @@
 }
 
 # The Wald statistic beta' V^{-1} beta and its p-value, on F(q, ddf) or
-# chi-square(q). A V that solve() refuses gives NA.
+# chi-square(q). A v_design that solve() refuses gives NA.
 #
 # @return list(raw_chisq, statistic, p_value).
-.wald_term_stat <- function(beta, V, q, test, ddf) {
+.wald_term_stat <- function(beta, v_design, q, test, ddf) {
   chisq <- tryCatch(
-    as.numeric(t(beta) %*% solve(V, beta)),
+    as.numeric(t(beta) %*% solve(v_design, beta)),
     error = function(e) NA_real_
   )
   if (identical(test, "F")) {
@@ -660,13 +666,13 @@
 # difference on rescaled weights, the design effects (eigenvalues of
 # V0^{-1} V) and the saddlepoint p-value.
 #
-# @param V   The design-based covariance of the tested coefficients.
+# @param v_design The design-based covariance of the tested coefficients.
 # @param idx The tested coefficient columns.
 # @return list(raw_chisq, statistic, p_value, lambda, deff, dev_reduced).
 .lrt_term_stat <- function(
   model,
   reduced,
-  V,
+  v_design,
   idx,
   test,
   ddf,
@@ -708,9 +714,16 @@
   if (chisq < -neg_tol) {
     cli::cli_warn(
       c(
-        "!" = "Deviance difference is negative for term {.field {term_label_for_msg}} ({.val {signif(chisq, 3)}}); the reduced fit may not have converged.",
+        "!" = paste0(
+          "Deviance difference is negative for term ",
+          "{.field {term_label_for_msg}} ({.val {signif(chisq, 3)}}); ",
+          "the reduced fit may not have converged."
+        ),
         "i" = "Treating as 0 to keep the LRT well-defined.",
-        "v" = "Inspect reduced-model convergence via {.fn summary} on a manual refit."
+        "v" = paste0(
+          "Inspect reduced-model convergence via {.fn summary} on a ",
+          "manual refit."
+        )
       ),
       class = "surveycore_warning_negative_deviance_diff"
     )
@@ -724,8 +737,8 @@
   # survey::regTermTest()'s V0.
   # .glm_bread() (R/glm.R) is summary(fit)$cov.unscaled from the fit's QR.
   cov_unsc <- .glm_bread(model@fit_) / fit_scale * w_mean
-  V0 <- cov_unsc[idx, idx, drop = FALSE]
-  lambda <- .lrt_design_effects(V0, V, q, tolerance, term_label_for_msg)
+  v0 <- cov_unsc[idx, idx, drop = FALSE]
+  lambda <- .lrt_design_effects(v0, v_design, q, tolerance, term_label_for_msg)
   mean_lambda <- mean(lambda)
 
   # Reference distribution
@@ -758,16 +771,29 @@
   )
 }
 
-# The eigenvalues of V0^{-1} V, real parts. A near-singular V0 warns and
-# uses the pseudoinverse; an eigen() or solve() error gives rep(1, q).
-.lrt_design_effects <- function(V0, V, q, tolerance, term_label_for_msg) {
+# The eigenvalues of v0^{-1} v_design, real parts: v0 is the naive covariance
+# V0 and v_design the design-based one. A near-singular v0 warns and uses the
+# pseudoinverse; an eigen() or solve() error gives rep(1, q).
+.lrt_design_effects <- function(
+  v0,
+  v_design,
+  q,
+  tolerance,
+  term_label_for_msg
+) {
   use_ginv <- FALSE
-  rc <- tryCatch(rcond(V0), error = function(e) 0)
+  rc <- tryCatch(rcond(v0), error = function(e) 0)
   if (!is.finite(rc) || rc < tolerance) {
     cli::cli_warn(
       c(
-        "!" = "Naive covariance V\u2080 is near-singular for term {.field {term_label_for_msg}}; using pseudoinverse.",
-        "i" = "Reciprocal condition number: {.val {signif(rc, 3)}} (threshold: {.val {signif(tolerance, 3)}}).",
+        "!" = paste0(
+          "Naive covariance V\u2080 is near-singular for term ",
+          "{.field {term_label_for_msg}}; using pseudoinverse."
+        ),
+        "i" = paste0(
+          "Reciprocal condition number: {.val {signif(rc, 3)}} ",
+          "(threshold: {.val {signif(tolerance, 3)}})."
+        ),
         "v" = "Inspect the model for collinearity in the tested coefficients."
       ),
       class = "surveycore_warning_singular_v0"
@@ -778,9 +804,9 @@
   lambda <- tryCatch(
     {
       if (use_ginv) {
-        eigen(.ginv_svd(V0) %*% V, only.values = TRUE)$values
+        eigen(.ginv_svd(v0) %*% v_design, only.values = TRUE)$values
       } else {
-        eigen(solve(V0) %*% V, only.values = TRUE)$values
+        eigen(solve(v0) %*% v_design, only.values = TRUE)$values
       }
     },
     error = function(e) {
@@ -800,9 +826,15 @@
   if (!identical(full_rows, red_rows)) {
     cli::cli_abort(
       c(
-        "x" = "Full model was fit on {length(full_rows)} row(s); reduced fit has {length(red_rows)}.",
+        "x" = paste0(
+          "Full model was fit on {length(full_rows)} row(s); ",
+          "reduced fit has {length(red_rows)}."
+        ),
         "i" = hint,
-        "v" = "Filter the design to rows complete on all predictors, then re-fit both models."
+        "v" = paste0(
+          "Filter the design to rows complete on all predictors, ",
+          "then re-fit both models."
+        )
       ),
       call = call,
       class = "surveycore_error_n_mismatch"
@@ -817,7 +849,10 @@
 .abort_lrt_needs_fit <- function(hint, fix, call) {
   cli::cli_abort(
     c(
-      "x" = "Variance / n-invariance checks require the underlying GLM fit object(s), which are not persisted after serialization.",
+      "x" = paste0(
+        "Variance / n-invariance checks require the underlying GLM fit ",
+        "object(s), which are not persisted after serialization."
+      ),
       "i" = hint,
       "v" = fix
     ),
@@ -978,8 +1013,15 @@
   # regardless of method; see spec sec. 3.3.1 / sec. 3.5 step 5).
   if (is.null(model@fit_) || is.null(model2@fit_)) {
     .abort_lrt_needs_fit(
-      hint = "Sequential LRT needs {.field model@fit_}. Comparison mode (both LRT and Wald) needs {.field model@fit_} and {.field model2@fit_} for the row-identity check.",
-      fix = "Re-fit the model(s) in the current R session. Sequential Wald is unaffected and remains serialization-safe.",
+      hint = paste0(
+        "Sequential LRT needs {.field model@fit_}. Comparison mode (both ",
+        "LRT and Wald) needs {.field model@fit_} and {.field model2@fit_} ",
+        "for the row-identity check."
+      ),
+      fix = paste0(
+        "Re-fit the model(s) in the current R session. Sequential Wald is ",
+        "unaffected and remains serialization-safe."
+      ),
       call = call
     )
   }
@@ -1235,7 +1277,10 @@
   ) {
     .abort_lrt_needs_fit(
       hint = "Sequential LRT needs {.field model@fit_}.",
-      fix = "Re-fit the model in the current R session. Sequential Wald is unaffected and remains serialization-safe.",
+      fix = paste0(
+        "Re-fit the model in the current R session. Sequential Wald is ",
+        "unaffected and remains serialization-safe."
+      ),
       call = cl
     )
   }
