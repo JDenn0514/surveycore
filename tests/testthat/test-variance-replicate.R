@@ -1,6 +1,7 @@
 # test-variance-replicate.R
-# Tests for the replicate-weight variance engine: .svy_rep_var(),
-# .replicate_estimate(), .replicate_mean(), .replicate_total().
+# Tests for the replicate-weight variance engine: .svy_rep_var() and
+# .svy_rep_vcov(), directly and through get_means(), get_totals() and
+# get_corr().
 #
 # Numerical tolerance: 1e-10 for point estimates, 1e-8 for SE/variance.
 # Oracle tests skip if the 'survey' package is not installed.
@@ -575,7 +576,7 @@ test_that("get_totals() ACS SE matches survey::svytotal()", {
 # Block 12: na.rm = FALSE paths
 # ---------------------------------------------------------------------------
 
-test_that("get_means() na.rm = FALSE on replicate design covers .replicate_mean FALSE path", {
+test_that("get_means() na.rm = FALSE is finite on NA-free replicate data", {
   df <- make_survey_data(
     n = 50L,
     n_psu = 10L,
@@ -596,7 +597,7 @@ test_that("get_means() na.rm = FALSE on replicate design covers .replicate_mean 
   expect_true(is.finite(result$se[[1L]]))
 })
 
-test_that("get_totals() na.rm = FALSE on replicate design covers .replicate_total FALSE path", {
+test_that("get_totals() na.rm = FALSE is finite on NA-free replicate data", {
   df <- make_survey_data(
     n = 50L,
     n_psu = 10L,
@@ -652,10 +653,10 @@ test_that(".svy_rep_var() errors when all replicates are NA [direct]", {
 })
 
 # ---------------------------------------------------------------------------
-# Block 22: Direct .replicate_mean() and .replicate_total() calls
+# Block 22: get_means() and get_totals() on the replicate variance engine
 # ---------------------------------------------------------------------------
 
-test_that(".replicate_mean() returns finite mean and se for BRR design", {
+test_that("get_means() gives a finite mean, SE and variance on a BRR design", {
   d <- make_survey_data(
     n = 100,
     n_psu = 10,
@@ -672,14 +673,14 @@ test_that(".replicate_mean() returns finite mean and se for BRR design", {
     type = "BRR"
   )
 
-  result <- surveycore:::.replicate_mean(sc, "y1")
+  result <- get_means(sc, y1, variance = c("se", "var"))
   expect_true(is.finite(result$mean))
   expect_true(is.finite(result$se))
   expect_gte(result$se, 0)
   expect_true(is.finite(result$var))
 })
 
-test_that(".replicate_mean() na.rm = FALSE errors when all replicates produce NA", {
+test_that("get_means() na.rm = FALSE errors when all replicates produce NA", {
   d <- make_survey_data(
     n = 60,
     n_psu = 10,
@@ -698,12 +699,12 @@ test_that(".replicate_mean() na.rm = FALSE errors when all replicates produce NA
   )
 
   expect_error(
-    surveycore:::.replicate_mean(sc, "y1", na.rm = FALSE),
+    get_means(sc, y1, na.rm = FALSE),
     class = "surveycore_error_all_replicates_na"
   )
 })
 
-test_that(".replicate_total() returns finite total and se for BRR design", {
+test_that("get_totals() returns a finite total and SE for a BRR design", {
   d <- make_survey_data(
     n = 100,
     n_psu = 10,
@@ -720,13 +721,13 @@ test_that(".replicate_total() returns finite total and se for BRR design", {
     type = "BRR"
   )
 
-  result <- surveycore:::.replicate_total(sc, "y1")
+  result <- get_totals(sc, y1, variance = "se")
   expect_true(is.finite(result$total))
   expect_true(is.finite(result$se))
   expect_gte(result$se, 0)
 })
 
-test_that(".replicate_total() na.rm = FALSE errors when all replicates produce NA", {
+test_that("get_totals() na.rm = FALSE errors when all replicates produce NA", {
   d <- make_survey_data(
     n = 60,
     n_psu = 10,
@@ -745,7 +746,7 @@ test_that(".replicate_total() na.rm = FALSE errors when all replicates produce N
   )
 
   expect_error(
-    surveycore:::.replicate_total(sc, "y1", na.rm = FALSE),
+    get_totals(sc, y1, na.rm = FALSE),
     class = "surveycore_error_all_replicates_na"
   )
 })

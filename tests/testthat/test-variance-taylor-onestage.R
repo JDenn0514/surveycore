@@ -254,7 +254,7 @@ test_that(".svy_onestage() gives zero variance for an all-zero column", {
   expect_identical(res$sc[2L, ], c(0, 0))
 })
 
-test_that(".taylor_mean() matches survey::svymean() when NA empties a PSU", {
+test_that("get_means() matches survey::svymean() when NA empties a PSU", {
   skip_if_not_installed("survey")
   # Dropping the NA rows leaves stratum_1 with fewer observed PSUs than its
   # sampsize, so .svy_onestage() pads it with zero PSU totals.
@@ -276,7 +276,7 @@ test_that(".taylor_mean() matches survey::svymean() when NA empties a PSU", {
     data = df,
     nest = TRUE
   )
-  sc_mean <- surveycore:::.taylor_mean(sc, "y1")
+  sc_mean <- get_means(sc, y1, variance = "se")
   sv_mean <- survey::svymean(~y1, sv, na.rm = TRUE)
   expect_equal(sc_mean$se, as.numeric(survey::SE(sv_mean)), tolerance = 1e-8)
 })

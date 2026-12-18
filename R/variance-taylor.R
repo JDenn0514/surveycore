@@ -135,6 +135,20 @@
     return(matrix(0, NCOL(x), NCOL(x)))
   } # nocov — empty subsets excluded before call
 
+  # The vendored loop, for the inputs the vectorised route does not cover
+  loop <- function() {
+    .svy_onestage_loop(
+      x,
+      strata,
+      clusters,
+      nPSU,
+      fpc,
+      lonely.psu = lonely.psu,
+      stage = stage,
+      call = call
+    )
+  }
+
   x_tot <- colSums(x)
   f <- if (is.null(fpc)) 1 else ifelse(fpc == Inf, 1, (fpc - nPSU) / fpc)
   use_loop <- !all(is.finite(x_tot)) ||
@@ -144,16 +158,7 @@
     !.onestage_whole(nPSU) ||
     anyNA(f)
   if (use_loop) {
-    return(.svy_onestage_loop(
-      x,
-      strata,
-      clusters,
-      nPSU,
-      fpc,
-      lonely.psu = lonely.psu,
-      stage = stage,
-      call = call
-    ))
+    return(loop())
   }
 
   s <- .onestage_bins(strata, n)
@@ -165,16 +170,7 @@
   f <- rep_len(f, n)
   f_h[rev(s)] <- rev(f)
   if (!all(f == f_h[s])) {
-    return(.svy_onestage_loop(
-      x,
-      strata,
-      clusters,
-      nPSU,
-      fpc,
-      lonely.psu = lonely.psu,
-      stage = stage,
-      call = call
-    ))
+    return(loop())
   }
 
   # PSU index: the cluster code when each cluster lies in one stratum,
@@ -404,165 +400,7 @@
 
 
 # ===========================================================================
-# Section 2: Design input extractor for survey_taylor
-# ===========================================================================
-
-# Build all inputs needed for .svy_recvar() from a survey_taylor object.
-# Returns a list ready for calling the variance functions.
-.taylor_build_inputs <- function(design, y_col, na.rm = TRUE) {
-  data <- design@data
-  vars <- design@variables
-
-  y <- data[[y_col]]
-
-  # Build cluster/strata/FPC matrices from full dataset BEFORE na.rm
-  # filtering. sampsize is a design property (number of PSUs per
-  # stratum), not an outcome property — it must reflect the full
-  # dataset. This matches survey package semantics.
-  mats <- .build_cluster_matrices(data, vars)
-
-  # --- Handle na.rm ---
-  keep <- if (na.rm) !is.na(y) else seq_along(y)
-  y <- y[keep]
-  w <- data[[vars$weights]][keep]
-  mats$clusters_mat <- mats$clusters_mat[keep, , drop = FALSE]
-  mats$strata_mat <- mats$strata_mat[keep, , drop = FALSE]
-  mats$fpcs$sampsize <- mats$fpcs$sampsize[keep, , drop = FALSE]
-  if (!is.null(mats$fpcs$popsize)) {
-    mats$fpcs$popsize <- mats$fpcs$popsize[keep, , drop = FALSE]
-  }
-
-  list(
-    y = y,
-    w = w,
-    clusters = mats$clusters_mat,
-    stratas = mats$strata_mat,
-    fpcs = mats$fpcs
-  )
-}
-
-
-# ===========================================================================
-# Section 3: Core Taylor series estimation functions (internal)
-# ===========================================================================
-
-# Compute weighted mean and its variance for a single numeric variable.
-# Returns list(mean, var, se, df).
-.taylor_mean <- function(
-  design,
-  y_col,
-  # nolint next: object_name_linter.
-  na.rm = TRUE,
-  call = rlang::caller_env()
-) {
-  inp <- .taylor_build_inputs(design, y_col, na.rm = na.rm)
-  lonely.psu <- getOption("survey.lonely.psu", "remove")
-
-  x <- matrix(inp$y, ncol = 1L, dimnames = list(NULL, y_col))
-  w <- inp$w
-  psum <- sum(w)
-  average <- drop(crossprod(x, w) / psum) # weighted mean
-
-  x_centered <- sweep(x, 2L, average)
-  linearized <- .maybe_apply_calibration(
-    x_centered * w / psum,
-    design,
-    call = call
-  )
-  cal_df_reduction <- .get_calibration_df_reduction(design)
-
-  v <- .svy_recvar(
-    linearized,
-    inp$clusters,
-    inp$stratas,
-    inp$fpcs,
-    lonely.psu = lonely.psu,
-    call = call
-  )
-
-  df_design <- max(1L, .degf_taylor(design@data, design@variables))
-  df_final <- df_design - cal_df_reduction
-  if (df_final <= 0L) {
-    cli::cli_warn(
-      c(
-        "!" = paste0(
-          "Calibration reduces design df ({df_design}) to {df_final}."
-        ),
-        "i" = "CIs and p-values may be invalid.",
-        "v" = paste0(
-          "Reduce the number of calibration columns or use a larger design."
-        )
-      ),
-      class = "surveycore_warning_zero_df_after_calibration"
-    )
-    df_final <- max(1L, df_final)
-  }
-
-  list(
-    mean = average[[1L]],
-    var = v[[1L, 1L]],
-    se = sqrt(v[[1L, 1L]]),
-    df = df_final
-  )
-}
-
-# Compute weighted total and its variance for a single numeric variable.
-# Returns list(total, var, se, df).
-.taylor_total <- function(
-  design,
-  y_col,
-  # nolint next: object_name_linter.
-  na.rm = TRUE,
-  call = rlang::caller_env()
-) {
-  inp <- .taylor_build_inputs(design, y_col, na.rm = na.rm)
-  lonely.psu <- getOption("survey.lonely.psu", "remove")
-
-  x <- matrix(inp$y, ncol = 1L, dimnames = list(NULL, y_col))
-  w <- inp$w
-  total <- drop(crossprod(x, w)) # weighted total
-
-  linearized <- .maybe_apply_calibration(x * w, design, call = call)
-  cal_df_reduction <- .get_calibration_df_reduction(design)
-
-  v <- .svy_recvar(
-    linearized,
-    inp$clusters,
-    inp$stratas,
-    inp$fpcs,
-    lonely.psu = lonely.psu,
-    call = call
-  )
-
-  df_design <- max(1L, .degf_taylor(design@data, design@variables))
-  df_final <- df_design - cal_df_reduction
-  if (df_final <= 0L) {
-    cli::cli_warn(
-      c(
-        "!" = paste0(
-          "Calibration reduces design df ({df_design}) to {df_final}."
-        ),
-        "i" = "CIs and p-values may be invalid.",
-        "v" = paste0(
-          "Reduce the number of calibration columns or use a larger design."
-        )
-      ),
-      class = "surveycore_warning_zero_df_after_calibration"
-    )
-    df_final <- max(1L, df_final)
-  }
-
-  list(
-    total = total[[1L]],
-    var = v[[1L, 1L]],
-    se = sqrt(v[[1L, 1L]]),
-    df = df_final
-  )
-}
-
-
-# ===========================================================================
-# Section 4: Variance-covariance pair estimation for survey_taylor
+# Section 2: Variance-covariance pair estimation for survey_taylor
 # (used by get_corr())
 # ===========================================================================
 
@@ -608,26 +446,13 @@
   x_all <- data[[x_col]]
   y_all <- data[[y_col]]
 
-  # Pair mask: domain AND non-NA for both variables
-  if (na.rm) {
-    pair_mask <- domain * as.numeric(!is.na(x_all) & !is.na(y_all))
-  } else {
-    pair_mask <- domain
-  }
-
-  n_d <- as.integer(sum(pair_mask))
-  W_d <- sum(w * pair_mask)
-
+  pd <- .pair_domain(x_all, y_all, w, domain, na.rm)
+  pair_mask <- pd$mask
+  n_d <- pd$n
+  # nolint next: object_name_linter.
+  W_d <- pd$w_d
   if (n_d < 2L || W_d <= 0) {
-    sigma <- matrix(NA_real_, 3L, 3L)
-    return(list(
-      a = NA_real_,
-      b = NA_real_,
-      c = NA_real_,
-      sigma = sigma,
-      n = n_d,
-      n_weighted = W_d
-    ))
+    return(.pair_result(NA_real_, NA_real_, NA_real_, n_d, W_d))
   }
 
   lonely.psu <- getOption("survey.lonely.psu", "remove")
@@ -655,16 +480,7 @@
         call = call
       )
       dimnames(sigma) <- list(c("a", "b", "c"), c("a", "b", "c"))
-      return(
-        list(
-          a = m$a,
-          b = m$b,
-          c = m$c,
-          sigma = sigma,
-          n = n_d,
-          n_weighted = W_d
-        )
-      )
+      return(.pair_result(m$a, m$b, m$c, n_d, W_d, sigma))
     }
   }
 
@@ -684,38 +500,7 @@
     call = call
   )
 
-  list(a = m$a, b = m$b, c = m$c, sigma = sigma, n = n_d, n_weighted = W_d)
-}
-
-# Weighted moments of a pair over the pair domain: the means, the centred
-# values (0 where mask is 0) and Var(X), Cov(X, Y), Var(Y). `mask` is the
-# n-length 0/1 pair mask on the full route, or the scalar 1 when `w`, `x`
-# and `y` hold the pair rows only. Multiplying by 1 changes no value, so
-# both calls give the same moments. .vcov_pair_replicate() calls it too, so
-# code-style.md places it in R/utils.R; that file belongs to another step of
-# speed round 2, and the move waits for it.
-.pair_moments <- function(w, x, y, mask, w_d) {
-  xbar <- sum(w * mask * x) / w_d
-  ybar <- sum(w * mask * y) / w_d
-  cx <- mask * (x - xbar)
-  cy <- mask * (y - ybar)
-  list(
-    a = sum(w * cx^2) / w_d,
-    b = sum(w * cx * cy) / w_d,
-    c = sum(w * cy^2) / w_d,
-    cx = cx,
-    cy = cy
-  )
-}
-
-# Linearized influence of (Var(X), Cov(X, Y), Var(Y)):
-#   infl_j_i = w_i * mask_i * (score_i - estimand_j) / w_d
-.pair_influence <- function(w, mask, m, w_d) {
-  cbind(
-    a = w * mask * (m$cx^2 - m$a) / w_d,
-    b = w * mask * (m$cx * m$cy - m$b) / w_d,
-    c = w * mask * (m$cy^2 - m$c) / w_d
-  )
+  .pair_result(m$a, m$b, m$c, n_d, W_d, sigma)
 }
 
 # One row per stage-1 PSU for .vcov_pair_taylor()'s fast route: the PSU code

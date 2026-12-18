@@ -81,104 +81,6 @@
   t(diff_mat * rscales) %*% diff_mat * scale
 }
 
-# Shared scaffolding for replicate-weight variance estimation.
-#
-# Replicate weights are full survey weights (surveycore always uses the
-# combined.weights = TRUE mode): replicate mean is sum(repwt * y) / sum(repwt).
-# The base weights are used only for the full-sample statistic denominator.
-#
-# @param design       A survey_replicate object.
-# @param y_col        Character(1). Name of the response column.
-# @param na.rm        Logical. Exclude NA y values before estimation?
-# @param full_stat_fn function(y, w) → scalar. Full-sample statistic.
-# @param rep_stat_fn  function(y, rep_mat) → numeric(n_rep). Per-replicate
-#                     statistics, vectorised over the replicate weight matrix
-#                     using BLAS matrix operations.
-# @return list(stat, var, se) where stat is the full-sample estimate.
-.replicate_estimate <- function(
-  design,
-  y_col,
-  na.rm,
-  full_stat_fn,
-  rep_stat_fn,
-  call = rlang::caller_env()
-) {
-  data <- design@data
-  vars <- design@variables
-
-  y <- data[[y_col]]
-  w <- data[[vars$weights]] # base/full-sample weights
-
-  if (na.rm) {
-    keep <- !is.na(y)
-    y <- y[keep]
-    w <- w[keep]
-    rep_mat <- as.matrix(data[keep, vars$repweights, drop = FALSE])
-  } else {
-    rep_mat <- as.matrix(data[, vars$repweights, drop = FALSE])
-  }
-
-  n_rep <- ncol(rep_mat)
-  full_est <- full_stat_fn(y, w)
-  rep_ests <- rep_stat_fn(y, rep_mat) # vectorised; see callers below
-
-  v <- .svy_rep_var(
-    rep_ests,
-    scale = vars$scale,
-    rscales = if (!is.null(vars$rscales)) vars$rscales else rep(1L, n_rep),
-    mse = isTRUE(vars$mse),
-    coef = full_est,
-    call = call
-  )
-
-  list(stat = full_est, var = v, se = sqrt(v))
-}
-
-# Compute weighted mean and its variance for a survey_replicate design.
-# Returns list(mean, var, se).
-.replicate_mean <- function(
-  design,
-  y_col,
-  # nolint next: object_name_linter.
-  na.rm = TRUE,
-  call = rlang::caller_env()
-) {
-  res <- .replicate_estimate(
-    design,
-    y_col,
-    na.rm,
-    full_stat_fn = function(y, w) sum(y * w) / sum(w),
-    # BLAS matrix multiply: (y %*% rep_mat) gives row sums, colSums(rep_mat)
-    # gives column (replicate) weight sums. Both are O(N*R) with BLAS.
-    rep_stat_fn = function(y, rep_mat) {
-      as.numeric(y %*% rep_mat) / colSums(rep_mat)
-    },
-    call = call
-  )
-  list(mean = res$stat, var = res$var, se = res$se)
-}
-
-# Compute weighted total and its variance for a survey_replicate design.
-# Returns list(total, var, se).
-.replicate_total <- function(
-  design,
-  y_col,
-  # nolint next: object_name_linter.
-  na.rm = TRUE,
-  call = rlang::caller_env()
-) {
-  res <- .replicate_estimate(
-    design,
-    y_col,
-    na.rm,
-    full_stat_fn = function(y, w) sum(y * w),
-    # BLAS matrix multiply: (y %*% rep_mat) gives per-replicate weighted totals.
-    rep_stat_fn = function(y, rep_mat) as.numeric(y %*% rep_mat),
-    call = call
-  )
-  list(total = res$stat, var = res$var, se = res$se)
-}
-
 
 # ===========================================================================
 # Section 4: Variance-covariance pair estimation for survey_replicate
@@ -205,25 +107,13 @@
   y_all <- data[[y_col]]
   w <- data[[vars$weights]] # base/full-sample weights
 
-  if (na.rm) {
-    pair_mask <- domain * as.numeric(!is.na(x_all) & !is.na(y_all))
-  } else {
-    pair_mask <- domain
-  }
-
-  n_d <- as.integer(sum(pair_mask))
-  W_d <- sum(w * pair_mask)
-
+  pd <- .pair_domain(x_all, y_all, w, domain, na.rm)
+  pair_mask <- pd$mask
+  n_d <- pd$n
+  # nolint next: object_name_linter.
+  W_d <- pd$w_d
   if (n_d < 2L || W_d <= 0) {
-    sigma <- matrix(NA_real_, 3L, 3L)
-    return(list(
-      a = NA_real_,
-      b = NA_real_,
-      c = NA_real_,
-      sigma = sigma,
-      n = n_d,
-      n_weighted = W_d
-    ))
+    return(.pair_result(NA_real_, NA_real_, NA_real_, n_d, W_d))
   }
 
   # Fast route: every replicate's moments from one product on the pair rows;
@@ -254,37 +144,13 @@
   ok <- apply(rep_abc, 1L, function(row) !any(is.na(row)))
   na_dropped_abc <- sum(!ok)
   na_frac_abc <- na_dropped_abc / n_rep
-  if (
-    isTRUE(
-      .nonprob_rep_na_warn(
-        design,
-        na_frac_abc,
-        na_dropped_abc,
-        n_rep,
-        scale
-      )
-    )
-  ) {
-    sigma <- matrix(NA_real_, 3L, 3L)
-    return(list(
-      a = a,
-      b = b,
-      c = c_val,
-      sigma = sigma,
-      n = n_d,
-      n_weighted = W_d
-    ))
-  }
-  if (!any(ok)) {
-    sigma <- matrix(NA_real_, 3L, 3L)
-    return(list(
-      a = a,
-      b = b,
-      c = c_val,
-      sigma = sigma,
-      n = n_d,
-      n_weighted = W_d
-    ))
+  # An all-NA sigma when the non-probability NA rule refuses the replicates
+  # (it warns), or when no replicate is usable
+  na_refused <- isTRUE(
+    .nonprob_rep_na_warn(design, na_frac_abc, na_dropped_abc, n_rep, scale)
+  )
+  if (na_refused || !any(ok)) {
+    return(.pair_result(a, b, c_val, n_d, W_d))
   }
   if (any(!ok)) {
     rscales <- rscales[ok]
@@ -293,7 +159,7 @@
 
   sigma <- .svy_rep_vcov(rep_abc, scale, rscales, mse = mse, coef = coef)
 
-  list(a = a, b = b, c = c_val, sigma = sigma, n = n_d, n_weighted = W_d)
+  .pair_result(a, b, c_val, n_d, W_d, sigma)
 }
 
 # R x 3 replicate estimates of (Var(X), Cov(X,Y), Var(Y)) from one

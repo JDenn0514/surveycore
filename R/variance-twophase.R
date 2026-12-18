@@ -140,11 +140,7 @@
 
   # The labels that name a lonely stratum in the "fail" error, one column per
   # stage: the stage 1 strata, then the parent unit of each lower stage
-  strata_lab <- if (!is.null(ph1_vars$strata)) {
-    as.character(data[[ph1_vars$strata]])
-  } else {
-    rep("1", nrow(data))
-  }
+  strata_lab <- .phase_units(data, ph1_vars)$strata
   parent_lab <- lapply(ph1_vars$ids, function(v) as.character(data[[v]]))
   labels <- do.call(cbind, c(list(strata_lab), parent_lab))
   labels <- labels[, seq_len(ncol(mats$clusters_mat)), drop = FALSE]
@@ -409,19 +405,10 @@
   }
   score_mat <- matrix(score_ph2, ncol = 1L)
 
-  # Phase 2 strata column
-  strata2_col <- if (!is.null(ph2_vars$strata)) {
-    ph2_data[[ph2_vars$strata]]
-  } else {
-    rep(1L, n_ph2)
-  }
-
-  # Phase 2 PSU column (each row is own PSU if no ids2)
-  psu2_col <- if (!is.null(ph2_vars$ids)) {
-    ph2_data[[ph2_vars$ids[[1L]]]]
-  } else {
-    seq_len(n_ph2)
-  }
+  # Phase 2 strata and PSU columns (each row is own PSU if no ids2)
+  cols2 <- .phase_columns(ph2_data, ph2_vars)
+  strata2_col <- cols2$strata
+  psu2_col <- cols2$psu
 
   clusters2_mat <- matrix(psu2_col, ncol = 1L)
   # Integer codes, as the Taylor path passes: .svy_onestage() counts PSUs by
@@ -452,17 +439,8 @@
     matrix(popsize2_vec, ncol = 1L)
   } else if (!is.null(ph2_vars$strata) || !is.null(ph2_vars$ids)) {
     # Auto-compute popsize from all Phase 1 rows
-    strata2_all <- if (!is.null(ph2_vars$strata)) {
-      design@data[[ph2_vars$strata]]
-    } else {
-      rep(1L, nrow(design@data))
-    }
-    psu2_all <- if (!is.null(ph2_vars$ids)) {
-      design@data[[ph2_vars$ids[[1L]]]]
-    } else {
-      seq_len(nrow(design@data))
-    }
-    pop2_per_stratum <- tapply(psu2_all, strata2_all, function(ps) {
+    all2 <- .phase_columns(design@data, ph2_vars)
+    pop2_per_stratum <- tapply(all2$psu, all2$strata, function(ps) {
       length(unique(ps))
     })
     popsize2_vec <- as.integer(pop2_per_stratum[as.character(strata2_col)])
@@ -525,11 +503,7 @@
   unit1 <- if (is.null(ph1_vars$ids)) {
     as.character(seq_len(n))
   } else {
-    strata1 <- if (!is.null(ph1_vars$strata)) {
-      as.character(data[[ph1_vars$strata]])
-    } else {
-      rep("1", n)
-    }
+    strata1 <- .phase_units(data, ph1_vars)$strata
     stages <- lapply(ph1_vars$ids, function(v) as.character(data[[v]]))
     do.call(paste, c(list(strata1), stages, sep = "\r"))
   }
@@ -578,17 +552,9 @@
   n <- nrow(data)
 
   # Phase 1 units (keyed by stratum, so nested and unique ids agree)
-  strata1 <- if (!is.null(ph1_vars$strata)) {
-    as.character(data[[ph1_vars$strata]])
-  } else {
-    rep("1", n)
-  }
-  ids1 <- if (!is.null(ph1_vars$ids)) {
-    as.character(data[[ph1_vars$ids[[1L]]]])
-  } else {
-    as.character(seq_len(n))
-  }
-  psu1 <- paste(strata1, ids1, sep = "\r")
+  units1 <- .phase_units(data, ph1_vars)
+  strata1 <- units1$strata
+  psu1 <- units1$psu
   n1_h <- .count_units(psu1, strata1, rep(TRUE, n))
 
   phase1_is_iid <- .twophase_phase1_is_iid(design)
@@ -705,26 +671,32 @@
 }
 
 
-# Phase 2 stratum and first-stage sampling-unit keys for every row. The unit
-# key carries the stratum, so a unit is counted within its own stratum.
+# The strata and first-stage PSU columns one phase names (`vars` is
+# @variables$phase1 or $phase2), as stored in `data`. A phase with no strata
+# is one stratum, 1L; a phase with no ids makes each row its own PSU.
+#' @noRd
+.phase_columns <- function(data, vars) {
+  n <- nrow(data)
+  list(
+    strata = if (!is.null(vars$strata)) data[[vars$strata]] else rep(1L, n),
+    psu = if (!is.null(vars$ids)) data[[vars$ids[[1L]]]] else seq_len(n)
+  )
+}
+
+# Stratum and first-stage sampling-unit keys of one phase for every row, as
+# character. The unit key carries the stratum, so a unit is counted within
+# its own stratum.
+#' @noRd
+.phase_units <- function(data, vars) {
+  cols <- .phase_columns(data, vars)
+  strata <- as.character(cols$strata)
+  list(strata = strata, psu = paste(strata, as.character(cols$psu), sep = "\r"))
+}
+
+# The phase 2 keys of .phase_units().
 #' @noRd
 .phase2_units <- function(design) {
-  vars <- design@variables$phase2
-  data <- design@data
-  n <- nrow(data)
-
-  strata <- if (!is.null(vars$strata)) {
-    as.character(data[[vars$strata]])
-  } else {
-    rep("1", n)
-  }
-  ids <- if (!is.null(vars$ids)) {
-    as.character(data[[vars$ids[[1L]]]])
-  } else {
-    as.character(seq_len(n))
-  }
-
-  list(strata = strata, psu = paste(strata, ids, sep = "\r"))
+  .phase_units(design@data, design@variables$phase2)
 }
 
 
@@ -794,47 +766,28 @@
   dropped <- if (na.rm) is.na(x_all_full) | is.na(y_all_full)
 
   # Pair mask over Phase 2 rows
-  if (na.rm) {
-    pair_ph2 <- dom_ph2 * as.numeric(!is.na(x_ph2) & !is.na(y_ph2))
-  } else {
-    pair_ph2 <- dom_ph2
-  }
-
-  n_d <- as.integer(sum(pair_ph2))
-  W_d <- sum(cal_ph2 * pair_ph2)
-
+  pd <- .pair_domain(x_ph2, y_ph2, cal_ph2, dom_ph2, na.rm)
+  pair_ph2 <- pd$mask
+  n_d <- pd$n
+  # nolint next: object_name_linter.
+  W_d <- pd$w_d
   if (n_d < 2L || W_d <= 0) {
-    sigma <- matrix(NA_real_, 3L, 3L)
-    return(list(
-      a = NA_real_,
-      b = NA_real_,
-      c = NA_real_,
-      sigma = sigma,
-      n = n_d,
-      n_weighted = W_d
-    ))
+    return(.pair_result(NA_real_, NA_real_, NA_real_, n_d, W_d))
   }
 
   x_safe <- ifelse(pair_ph2 > 0, x_ph2, 0)
   y_safe <- ifelse(pair_ph2 > 0, y_ph2, 0)
-  xbar <- sum(cal_ph2 * pair_ph2 * x_safe) / W_d
-  ybar <- sum(cal_ph2 * pair_ph2 * y_safe) / W_d
-
-  cx <- pair_ph2 * (x_safe - xbar)
-  cy <- pair_ph2 * (y_safe - ybar)
-
-  a <- sum(cal_ph2 * cx^2) / W_d
-  b <- sum(cal_ph2 * cx * cy) / W_d
-  c_val <- sum(cal_ph2 * cy^2) / W_d
+  m <- .pair_moments(cal_ph2, x_safe, y_safe, pair_ph2, W_d)
+  infl <- .pair_influence(cal_ph2, pair_ph2, m, W_d)
 
   # Full-length influence vectors (0 for Phase 1-only rows)
   ph2_idx <- which(subset)
   infl_a <- numeric(n_total)
   infl_b <- numeric(n_total)
   infl_c <- numeric(n_total)
-  infl_a[ph2_idx] <- cal_ph2 * pair_ph2 * (cx^2 - a) / W_d
-  infl_b[ph2_idx] <- cal_ph2 * pair_ph2 * (cx * cy - b) / W_d
-  infl_c[ph2_idx] <- cal_ph2 * pair_ph2 * (cy^2 - c_val) / W_d
+  infl_a[ph2_idx] <- infl[, "a"]
+  infl_b[ph2_idx] <- infl[, "b"]
+  infl_c[ph2_idx] <- infl[, "c"]
 
   lonely.psu <- getOption("survey.lonely.psu", "remove")
 
@@ -877,5 +830,5 @@
     ncol = 3L
   )
 
-  list(a = a, b = b, c = c_val, sigma = sigma, n = n_d, n_weighted = W_d)
+  .pair_result(m$a, m$b, m$c, n_d, W_d, sigma)
 }

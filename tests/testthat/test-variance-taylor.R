@@ -1,6 +1,6 @@
 # test-variance-taylor.R
-# Tests for the Taylor series variance engine: .svy_recvar(), .taylor_build_inputs(),
-# .taylor_mean(), .taylor_total().
+# Tests for the Taylor series variance engine: .svy_recvar(), reached through
+# get_means(), get_totals() and get_corr().
 #
 # Numerical tolerance: 1e-10 for point estimates, 1e-8 for SE/variance.
 # All oracle tests skip if the 'survey' package is not installed.
@@ -217,7 +217,7 @@ test_that("get_means() na.rm = TRUE matches survey::svymean() with NAs", {
 })
 
 # ---------------------------------------------------------------------------
-# Block 13: Fraction FPC (sampling fraction path in .taylor_build_inputs)
+# Block 13: Fraction FPC (sampling fraction path in .build_cluster_matrices)
 # ---------------------------------------------------------------------------
 
 test_that("get_means() Taylor: fraction FPC (values <= 1) converts to population sizes", {
@@ -225,7 +225,8 @@ test_that("get_means() Taylor: fraction FPC (values <= 1) converts to population
   set.seed(42)
   n <- 100L
   # Add psu column (each row its own PSU) so as_survey() uses the Taylor path,
-  # not the SRS fallback.  This test verifies .taylor_build_inputs() FPC conversion.
+  # not the SRS fallback.  This test verifies the FPC conversion in
+  # .build_cluster_matrices().
   df <- data.frame(
     psu = seq_len(n),
     y = rnorm(n),
@@ -353,10 +354,10 @@ test_that("get_means() returns zero SE when FPC indicates complete census (fpc =
 })
 
 # ---------------------------------------------------------------------------
-# Block 14: Direct .taylor_mean() and .taylor_total() coverage
+# Block 14: get_means() and get_totals() on the Taylor variance engine
 # ---------------------------------------------------------------------------
 
-test_that(".taylor_mean() returns finite result for stratified cluster design", {
+test_that("get_means() is finite on a stratified cluster design with FPC", {
   df <- make_survey_data(n = 100, n_psu = 10, n_strata = 2, seed = 60)
   sc <- as_survey(
     df,
@@ -367,23 +368,23 @@ test_that(".taylor_mean() returns finite result for stratified cluster design", 
     nest = TRUE
   )
 
-  result <- surveycore:::.taylor_mean(sc, "y1")
+  result <- get_means(sc, y1, variance = c("se", "var"))
   expect_true(is.finite(result$mean))
   expect_true(is.finite(result$se))
   expect_gte(result$se, 0)
   expect_true(is.finite(result$var))
 })
 
-test_that(".taylor_mean() na.rm = FALSE propagates NA when y has NA", {
+test_that("get_means() na.rm = FALSE propagates NA when y has NA", {
   df <- make_survey_data(n = 60, n_psu = 10, n_strata = 2, seed = 61)
   df$y1[[1L]] <- NA_real_
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
 
-  result <- surveycore:::.taylor_mean(sc, "y1", na.rm = FALSE)
+  result <- get_means(sc, y1, na.rm = FALSE)
   expect_true(is.na(result$mean))
 })
 
-test_that(".taylor_total() returns finite result for stratified cluster design", {
+test_that("get_totals() is finite on a stratified cluster design with FPC", {
   df <- make_survey_data(n = 100, n_psu = 10, n_strata = 2, seed = 62)
   sc <- as_survey(
     df,
@@ -394,22 +395,22 @@ test_that(".taylor_total() returns finite result for stratified cluster design",
     nest = TRUE
   )
 
-  result <- surveycore:::.taylor_total(sc, "y1")
+  result <- get_totals(sc, y1, variance = "se")
   expect_true(is.finite(result$total))
   expect_true(is.finite(result$se))
   expect_gte(result$se, 0)
 })
 
-test_that(".taylor_total() na.rm = FALSE propagates NA", {
+test_that("get_totals() na.rm = FALSE propagates NA", {
   df <- make_survey_data(n = 60, n_psu = 10, n_strata = 2, seed = 63)
   df$y1[[2L]] <- NA_real_
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
 
-  result <- surveycore:::.taylor_total(sc, "y1", na.rm = FALSE)
+  result <- get_totals(sc, y1, na.rm = FALSE)
   expect_true(is.na(result$total))
 })
 
-test_that(".taylor_build_inputs() FPC fraction path: popsize_mat built from fractions", {
+test_that("get_means() is finite with an FPC of sampling fractions", {
   # FPC values in (0,1] are fractions → converted to N/n
   set.seed(64)
   n_psu <- 10L
@@ -426,14 +427,14 @@ test_that(".taylor_build_inputs() FPC fraction path: popsize_mat built from frac
     nest = TRUE
   )
 
-  result <- surveycore:::.taylor_mean(sc, "y1")
+  result <- get_means(sc, y1, variance = "se")
   expect_true(is.finite(result$mean))
   expect_true(is.finite(result$se))
 })
 
-test_that(".taylor_build_inputs() nest=TRUE path makes PSU IDs globally unique", {
-  # Two strata each using PSU IDs 1-5: without nest=TRUE these would collide.
-  # .taylor_build_inputs() should create unique IDs via interaction().
+test_that("get_means() gives the same mean with nest = TRUE and nest = FALSE", {
+  # .build_cluster_matrices() makes PSU IDs unique within strata under
+  # nest = TRUE; the mean does not depend on the PSU IDs.
   set.seed(65)
   df <- make_survey_data(n = 100, n_psu = 10, n_strata = 2, seed = 65)
   sc_nest <- as_survey(
@@ -452,8 +453,8 @@ test_that(".taylor_build_inputs() nest=TRUE path makes PSU IDs globally unique",
   )
 
   # Both should give finite results; with nest=TRUE SE may differ
-  r_nest <- surveycore:::.taylor_mean(sc_nest, "y1")
-  r_flat <- surveycore:::.taylor_mean(sc_flat, "y1")
+  r_nest <- get_means(sc_nest, y1, variance = "se")
+  r_flat <- get_means(sc_flat, y1, variance = "se")
   expect_equal(r_nest$mean, r_flat$mean, tolerance = 1e-14)
   expect_true(is.finite(r_nest$se))
   expect_true(is.finite(r_flat$se))
@@ -497,11 +498,11 @@ test_that("get_corr() with FPC fraction covers .vcov_pair_taylor() FPC fraction 
 })
 
 # ---------------------------------------------------------------------------
-# Additional coverage: .taylor_build_inputs() no-strata / no-ids branches;
+# Additional coverage: get_means() and get_totals() no-strata / no-ids designs;
 # .vcov_pair_taylor() corresponding branches
 # ---------------------------------------------------------------------------
 
-test_that(".taylor_mean() with ids-only design covers no-strata branch (line 199)", {
+test_that("get_means() is finite on an ids-only design (no strata)", {
   # ids but no strata → strata_id = rep(1L, n)
   set.seed(901)
   df <- data.frame(
@@ -510,11 +511,11 @@ test_that(".taylor_mean() with ids-only design covers no-strata branch (line 199
     wt = runif(50, 0.5, 2)
   )
   sc <- as_survey(df, ids = psu, weights = wt) # no strata → survey_taylor
-  result <- surveycore:::.taylor_mean(sc, "y")
+  result <- get_means(sc, y)
   expect_true(is.finite(result$mean))
 })
 
-test_that(".taylor_total() with strata-only design covers no-ids branch (line 210)", {
+test_that("get_totals() is finite on a strata-only design (no ids)", {
   # strata but no ids → psu_id = seq_len(n)
   set.seed(902)
   df <- data.frame(
@@ -523,7 +524,7 @@ test_that(".taylor_total() with strata-only design covers no-ids branch (line 21
     wt = runif(50, 0.5, 2)
   )
   sc <- as_survey(df, weights = wt, strata = strata) # no ids → survey_taylor
-  result <- surveycore:::.taylor_total(sc, "y")
+  result <- get_totals(sc, y)
   expect_true(is.finite(result$total))
 })
 
@@ -791,8 +792,8 @@ test_that(
 
 test_that(
   paste(
-    ".taylor_build_inputs() returns n x 1 matrices for",
-    "current single-stage design [shape]"
+    ".build_cluster_matrices() returns n x 1 matrices for",
+    "a single-stage design [shape]"
   ),
   {
     df <- make_survey_data(n = 100, n_psu = 10, seed = 70)
@@ -803,17 +804,17 @@ test_that(
       strata = strata,
       fpc = fpc
     )
-    inp <- surveycore:::.taylor_build_inputs(sc, "y1")
-    expect_identical(ncol(inp$clusters), 1L)
-    expect_identical(ncol(inp$stratas), 1L)
-    expect_identical(ncol(inp$fpcs$sampsize), 1L)
+    mats <- surveycore:::.build_cluster_matrices(sc@data, sc@variables)
+    expect_identical(ncol(mats$clusters_mat), 1L)
+    expect_identical(ncol(mats$strata_mat), 1L)
+    expect_identical(ncol(mats$fpcs$sampsize), 1L)
   }
 )
 
 test_that(
   paste(
-    ".taylor_build_inputs() returns n x 2 matrices for",
-    "2-stage design without FPC [shape]"
+    ".build_cluster_matrices() returns n x 2 matrices for",
+    "a 2-stage design without FPC [shape]"
   ),
   {
     df <- make_survey_data(
@@ -828,17 +829,17 @@ test_that(
       weights = wt,
       strata = strata
     )
-    inp <- surveycore:::.taylor_build_inputs(sc, "y1")
-    expect_identical(ncol(inp$clusters), 2L)
-    expect_identical(ncol(inp$stratas), 2L)
-    expect_identical(ncol(inp$fpcs$sampsize), 2L)
+    mats <- surveycore:::.build_cluster_matrices(sc@data, sc@variables)
+    expect_identical(ncol(mats$clusters_mat), 2L)
+    expect_identical(ncol(mats$strata_mat), 2L)
+    expect_identical(ncol(mats$fpcs$sampsize), 2L)
   }
 )
 
 test_that(
   paste(
-    ".taylor_build_inputs() computes sampsize from full dataset",
-    "before na.rm filtering [semantics]"
+    ".build_cluster_matrices() counts sampsize over the full dataset,",
+    "rows with an NA outcome included [semantics]"
   ),
   {
     df <- make_survey_data(n = 100, n_psu = 10, seed = 71)
@@ -851,28 +852,15 @@ test_that(
       strata = strata,
       fpc = fpc
     )
-    inp_narm <- surveycore:::.taylor_build_inputs(
-      sc,
-      "y1",
-      na.rm = TRUE
-    )
-    inp_full <- surveycore:::.taylor_build_inputs(
-      sc,
-      "y1",
-      na.rm = FALSE
-    )
-    # After na.rm, we have fewer rows, but sampsize values should
-    # reflect full-data PSU counts — matching survey package semantics.
-    n_narm <- length(inp_narm$y)
-    n_full <- length(inp_full$y)
-    expect_lt(n_narm, n_full)
-    # sampsize values in na.rm output should come from the full
-    # dataset's PSU counts
+    mats <- surveycore:::.build_cluster_matrices(sc@data, sc@variables)
+    keep <- !is.na(df$y1)
+    expect_lt(sum(keep), nrow(mats$fpcs$sampsize))
+    # sampsize is the stratum's PSU count over every row, NA outcomes
+    # included, as in the survey package; the variance engines drop NA
+    # outcomes from the influence only.
+    full_count <- tapply(df$psu, df$strata, function(p) length(unique(p)))
     expect_true(
-      all(
-        unique(inp_narm$fpcs$sampsize[, 1L]) %in%
-          unique(inp_full$fpcs$sampsize[, 1L])
-      )
+      all(mats$fpcs$sampsize[keep, 1L] == full_count[df$strata[keep]])
     )
   }
 )
