@@ -1,7 +1,7 @@
 # Changelog: refactor/s3-cell-engine
 
 **Branch:** `refactor/s3-cell-engine`
-**Status:** Ready for review
+**Status:** Complete
 **Date:** 2026-12-18
 
 ## Decision
@@ -39,6 +39,12 @@ report, "the vectorized cell engine"). Written before the code.
   abort.
 
 ## Summary
+
+`get_means()`, `get_totals()` and `get_ratios()` on an uncalibrated Taylor
+or replicate design now compute every group cell in one pass. A call with
+24 groups on 1e5 rows takes 3.5 to 21 times less time and 2 to 20 times
+less memory. The results are the per-cell path's to the last bit on 14 of
+15 bench cases. Other inputs keep the per-cell path, unchanged.
 
 - New in `R/analysis-helpers.R`, section "The cell engine":
   `.cell_engine_setup()` (the route decision and the shared work: the cell
@@ -165,7 +171,15 @@ not exist.
 | `.cell_engine_taylor_se()` | - | 2 |
 | `.cell_engine_small()` | - | 1 |
 
-## Files modified
+## Changes
+
+- refactor(analysis): compute means, totals and ratios for all cells in one
+  pass
+- fix(analysis): add cell sums in extended precision, as the per-cell path
+  does (the review finding)
+- docs(analysis): wrap two long engine comment lines; add the measurements
+
+## Files Modified
 
 - `R/analysis-helpers.R`: the cell engine section and `ENGINE_PSU_BLOCK`.
 - `R/analysis-means-helpers.R`, `R/analysis-totals-helpers.R`,
