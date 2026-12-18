@@ -1515,3 +1515,19 @@ test_that("get_covariance() raked SE matches svyvar() [oracle]", {
   skip_if_not_installed("MASS")
   .cal_covariance_oracle("raking")
 })
+
+test_that("get_covariance() returns 0 rows and no group column when no group cell is left", {
+  # Every group value is NA and na.rm = TRUE drops those rows, so the group
+  # step builds no cell at all.
+  d <- make_all_na_group_design()
+  expect_warning(
+    r <- get_covariance(d, x = c(y1, y2), group = grp),
+    class = "surveycore_warning_single_level"
+  )
+  expect_s3_class(r, "survey_covariance")
+  expect_identical(nrow(r), 0L)
+  expect_identical(
+    names(r),
+    c("var1", "var2", "covariance", "ci_low", "ci_high", "n")
+  )
+})
