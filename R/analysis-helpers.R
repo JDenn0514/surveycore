@@ -11,6 +11,7 @@
 #   .build_group_meta()     — metadata lookup for all group variables
 #   .apply_group_labels()   — convert coded group columns to labelled factors
 #   .build_group_cells()    — group value combinations and their rows
+#   .slice_cols()           — slice a list of columns as [.data.frame does
 #   .cell_mask()            — logical row mask of one group cell
 #   .degf_taylor()          — Taylor df formula over a data frame
 #   .resolve_groups()       — combine @groups + group= arg
@@ -23,6 +24,7 @@
 #   .check_unsupported_class() — throw for non-survey-base objects
 #   .add_variance_cols()    — compute requested uncertainty columns
 #   .degf()                 — design degrees of freedom over estimate rows
+#   .degf_rows()            — the estimate rows of the df columns only
 #   .degf_repweights()      — replicate-weight rank minus 1 over given rows
 #   .repweights_rank()      — qr() rank of the replicate weights
 #   .gram_rank()            — the qr() rank rule on a Gram matrix
@@ -289,17 +291,25 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
   na.rm
 ) {
   dom_rows <- which(domain_mask)
-  domain_data <- data[dom_rows, group_vars, drop = FALSE]
+  # The cells are found on the group columns sliced one by one, with no row
+  # subset of the data frame: no row names are built for the domain rows
+  # and no other column is touched.
+  cols <- .slice_cols(data[group_vars], dom_rows)
+  domain_data <- vctrs::new_data_frame(cols, n = length(dom_rows))
   if (na.rm) {
     keep <- stats::complete.cases(domain_data)
     dom_rows <- dom_rows[keep]
-    domain_data <- domain_data[keep, , drop = FALSE]
+    cols <- .slice_cols(cols, keep)
+    domain_data <- vctrs::new_data_frame(cols, n = length(dom_rows))
   }
   # Groups come in first-appearance order, so the first row of each group
   # gives the rows that unique() keeps, in the same order.
   locs <- vctrs::vec_group_loc(domain_data)$loc
   first <- vapply(locs, `[[`, integer(1L), 1L)
-  combos <- domain_data[first, , drop = FALSE]
+  # One row per cell, taken from `data` itself, so `combos` has the class
+  # and column attributes a row subset of `data` gives: a tibble slices its
+  # columns with vctrs and keeps attributes that `[` drops.
+  combos <- data[dom_rows[first], group_vars, drop = FALSE]
   # Sort: non-NA combos first, NA combos last.
   # Leftmost group variable is the primary sort key.
   # unname() prevents column names from colliding with order()'s named
@@ -311,6 +321,16 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
   rownames(combos) <- NULL
   rows <- lapply(locs[ord], function(loc) dom_rows[loc])
   list(combos = combos, rows = rows)
+}
+
+
+# The elements `i` of each column in the list `cols`, as `[.data.frame`
+# takes them: `x[i, , drop = FALSE]` for a column with two dimensions (a
+# matrix or data frame column), `x[i]` for any other.
+.slice_cols <- function(cols, i) {
+  lapply(cols, function(x) {
+    if (length(dim(x)) == 2L) x[i, , drop = FALSE] else x[i]
+  })
 }
 
 
@@ -1082,14 +1102,19 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
     )
   }
   if (S7::S7_inherits(design, survey_taylor)) {
-    est_data <- design@data[rows, , drop = FALSE]
-    max(1, .degf_taylor(est_data, design@variables))
+    vars <- design@variables
+    est_data <- .degf_rows(design@data, c(vars$ids[1L], vars$strata), rows)
+    max(1, .degf_taylor(est_data, vars))
   } else if (S7::S7_inherits(design, survey_replicate)) {
     .degf_repweights(design, rows)
   } else if (S7::S7_inherits(design, survey_twophase)) {
     subset <- design@data[[design@variables$subset]]
-    ph2_data <- design@data[subset & rows, , drop = FALSE]
     p2 <- design@variables$phase2
+    ph2_data <- .degf_rows(
+      design@data,
+      c(p2$ids[1L], p2$strata),
+      subset & rows
+    )
     n_clusters <- if (length(p2$ids) > 0L) {
       length(unique(ph2_data[[p2$ids[[1L]]]]))
     } else {
@@ -1113,6 +1138,25 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 }
 
 
+# ── .degf_rows() ──────────────────────────────────────────────────────────────
+#
+# The rows `rows` of the columns `cols` of `data`, as a data frame. A df
+# formula reads at most two columns and the row count, so .degf() slices
+# those columns alone, not every column of `data`. Each column is sliced
+# with `[`, as `data[rows, , drop = FALSE]` slices it, so the counts match.
+#
+# @param data A data.frame, the design's @data.
+# @param cols Character, the columns to keep; NULL or duplicates allowed.
+# @param rows Logical, full length: the rows to keep.
+# @return A data.frame with `sum(rows)` rows and the unique `cols`.
+#' @noRd
+.degf_rows <- function(data, cols, rows) {
+  # `[` keeps a row for an NA in `rows` too.
+  n <- sum(rows | is.na(rows))
+  vctrs::new_data_frame(.slice_cols(data[unique(cols)], rows), n = n)
+}
+
+
 # ── .degf_repweights() ────────────────────────────────────────────────────────
 #
 # survey::degf.svyrep.design(): the rank of the analysis weights, tol 1e-5,
@@ -1127,9 +1171,12 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
 # @return Numeric(1), at least 1.
 #' @noRd
 .degf_repweights <- function(design, rows) {
-  rep_mat <- as.matrix(
-    design@data[rows, design@variables$repweights, drop = FALSE]
-  )
+  # The columns as a matrix first, then the rows: a row subset of the data
+  # frame would give the matrix row names, one string per row.
+  rep_mat <- as.matrix(design@data[design@variables$repweights])
+  if (!isTRUE(all(rows))) {
+    rep_mat <- rep_mat[rows, , drop = FALSE]
+  }
   max(1, .repweights_rank(rep_mat) - 1)
 }
 

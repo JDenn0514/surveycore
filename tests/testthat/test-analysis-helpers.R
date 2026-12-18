@@ -918,6 +918,93 @@ test_that(".degf() throws surveycore_error_unsupported_class for non-design obje
   )
 })
 
+test_that(".degf() floors at 1 for an empty domain on each design class", {
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 10L)
+  none <- rep(FALSE, nrow(df))
+  taylor <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  nonprob <- as_survey_nonprob(df, weights = wt)
+  tph_df <- make_survey_data(
+    n = 100L,
+    n_psu = 10L,
+    n_strata = 2L,
+    design = "twophase",
+    seed = 12L
+  )
+  twophase <- as_survey_twophase(
+    as_survey(tph_df, ids = psu, weights = wt, strata = strata, nest = TRUE),
+    strata2 = strata,
+    subset = subset,
+    method = "approx"
+  )
+
+  expect_identical(.degf(taylor, rows = none), 1)
+  expect_identical(.degf(nonprob, rows = none), 1)
+  expect_identical(.degf(twophase, rows = rep(FALSE, nrow(tph_df))), 1)
+})
+
+test_that(".degf() counts first-stage PSUs only for a multi-stage design", {
+  df <- make_survey_data(
+    n = 300L,
+    n_psu = 12L,
+    n_ssu = 3L,
+    n_strata = 3L,
+    seed = 21L
+  )
+  d <- as_survey(
+    df,
+    ids = c(psu, ssu),
+    weights = wt,
+    strata = strata,
+    nest = TRUE
+  )
+  expected <- nrow(unique(df[c("strata", "psu")])) -
+    length(unique(df$strata))
+
+  expect_identical(.degf(d), as.numeric(expected))
+})
+
+test_that(".degf() gives a calibrated design the df of its PSUs and strata", {
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 10L)
+  df$cal_wt <- df$wt * 1.01
+  cal <- as_caldata(df$wt, rep(1.01, nrow(df)), stats::model.matrix(~y2, df))
+  d <- as_survey(
+    df,
+    ids = psu,
+    strata = strata,
+    weights = cal_wt,
+    nest = TRUE,
+    calibration = list(cal)
+  )
+  rows <- df$strata == "stratum_1"
+
+  # 10 PSUs - 2 strata; the domain keeps 5 PSUs in 1 stratum
+  expect_identical(.degf(d), 8)
+  expect_identical(.degf(d, rows = rows), 4)
+})
+
+test_that(".degf() gives the same df when the design data is a tibble", {
+  df <- make_survey_data(n = 100L, n_psu = 10L, n_strata = 2L, seed = 10L)
+  d <- as_survey(
+    tibble::as_tibble(df),
+    ids = psu,
+    weights = wt,
+    strata = strata,
+    nest = TRUE
+  )
+  rows <- df$psu %in% c("psu_1", "psu_2", "psu_6", "psu_7", "psu_8")
+
+  expect_identical(.degf(d), 8)
+  expect_identical(.degf(d, rows = rows), 3)
+})
+
+test_that(".degf() counts the nonzero-weight rows supplied for nonprob", {
+  df <- make_survey_data(n = 50L, n_psu = 6L, n_strata = 1L, seed = 14L)
+  d <- as_survey_nonprob(df, weights = wt)
+  rows <- seq_len(nrow(df)) <= 20L
+
+  expect_identical(.degf(d, rows = rows), 19)
+})
+
 
 # ── Category 9: .check_unsupported_class() ───────────────────────────────────
 
@@ -1655,6 +1742,85 @@ test_that(".build_group_cells() matches unique() and a per-cell compare", {
       )
     }
   }
+})
+
+test_that(".build_group_cells() groups logical, Date and POSIXct columns", {
+  t0 <- as.POSIXct("2020-01-01 00:00:00", tz = "UTC")
+  df <- data.frame(
+    l = c(TRUE, FALSE, NA, TRUE, FALSE),
+    dt = as.Date("2020-01-01") + c(5, 0, 5, NA, 0),
+    ct = t0 + c(3600, 0, 3600, 0, NA)
+  )
+  all_rows <- rep(TRUE, 5L)
+
+  by_l <- .build_group_cells(df, "l", all_rows, na.rm = FALSE)
+  expect_identical(by_l$combos$l, c(FALSE, TRUE, NA))
+  expect_identical(by_l$rows, list(c(2L, 5L), c(1L, 4L), 3L))
+
+  by_dt <- .build_group_cells(df, "dt", all_rows, na.rm = TRUE)
+  expect_identical(by_dt$combos$dt, as.Date("2020-01-01") + c(0, 5))
+  expect_identical(by_dt$rows, list(c(2L, 5L), c(1L, 3L)))
+
+  by_two <- .build_group_cells(df, c("dt", "ct"), all_rows, na.rm = TRUE)
+  expect_identical(by_two$combos$ct, t0 + c(0, 3600))
+  expect_identical(by_two$rows, list(2L, c(1L, 3L)))
+})
+
+test_that(".build_group_cells() keeps the class and labels of labelled", {
+  skip_if_not_installed("haven")
+  df <- data.frame(id = 1:4)
+  df$g <- haven::labelled(c(2, 1, NA, 2), c(Yes = 1, No = 2))
+  result <- .build_group_cells(df, "g", rep(TRUE, 4L), na.rm = FALSE)
+
+  expect_s3_class(result$combos$g, "haven_labelled")
+  expect_identical(attr(result$combos$g, "labels"), c(Yes = 1, No = 2))
+  expect_identical(as.numeric(result$combos$g), c(1, 2, NA))
+  expect_identical(result$rows, list(2L, c(1L, 4L), 3L))
+})
+
+test_that(".build_group_cells() returns combos with automatic row names", {
+  df <- data.frame(
+    grp = c("b", "a", "b", "a"),
+    row.names = c("w", "x", "y", "z")
+  )
+  result <- .build_group_cells(df, "grp", rep(TRUE, 4L), na.rm = TRUE)
+
+  expect_identical(.row_names_info(result$combos), -2L)
+  expect_identical(result$combos$grp, c("a", "b"))
+  expect_identical(result$rows, list(c(2L, 4L), c(1L, 3L)))
+})
+
+test_that(".build_group_cells() drops a plain column attribute", {
+  df <- data.frame(id = 1:3)
+  df$g <- structure(c(2L, 1L, 2L), label = "Group")
+  result <- .build_group_cells(df, "g", rep(TRUE, 3L), na.rm = TRUE)
+
+  expect_s3_class(result$combos, "data.frame", exact = TRUE)
+  expect_identical(result$combos$g, c(1L, 2L))
+  expect_identical(result$rows, list(2L, c(1L, 3L)))
+})
+
+test_that(".build_group_cells() returns tibble combos for tibble data", {
+  df <- tibble::tibble(
+    g = structure(c(2L, 1L, 2L, NA), label = "Group"),
+    h = c("x", "x", "y", "y")
+  )
+  result <- .build_group_cells(df, c("g", "h"), rep(TRUE, 4L), na.rm = FALSE)
+
+  expect_s3_class(result$combos, "tbl_df")
+  expect_identical(attr(result$combos$g, "label"), "Group")
+  expect_identical(as.vector(result$combos$g), c(1L, 2L, 2L, NA))
+  expect_identical(result$combos$h, c("x", "x", "y", "y"))
+  expect_identical(result$rows, list(2L, 1L, 3L, 4L))
+})
+
+test_that(".build_group_cells() returns no cells for a zero-row data frame", {
+  df <- data.frame(grp = factor(character(0L), levels = c("a", "b")))
+  result <- .build_group_cells(df, "grp", logical(0L), na.rm = FALSE)
+
+  expect_identical(nrow(result$combos), 0L)
+  expect_identical(levels(result$combos$grp), c("a", "b"))
+  expect_identical(result$rows, list())
 })
 
 
