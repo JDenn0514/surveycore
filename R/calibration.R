@@ -359,7 +359,7 @@ as_caldata <- function(base_weights, g_weights, model_matrix) {
     cd <- calibration[[i]]
     is_valid <- (!is.null(cd) &&
       is.list(cd) &&
-      all(c("qr", "w", "stage", "index") %in% names(cd)) &&
+      all(.caldata_keys %in% names(cd)) &&
       (is.null(nrow_data) || length(cd$w) == nrow_data))
     if (!is_valid) {
       cli::cli_abort(

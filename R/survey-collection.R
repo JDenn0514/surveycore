@@ -6,7 +6,9 @@
 #   - .check_groups_match()        — equality-only @groups check used by
 #                                     the S7 validator and [[<- setter
 #   - .propagate_or_match()        — @groups propagation / equality used by
-#                                     as_survey_collection() and add_survey()
+#                                     add_survey()
+#   - .check_collection_arg()      — survey_collection argument guard used by
+#                                     the four exported mutators
 #   - .repair_collection_names()   — duplicate-name repair algorithm (§3.3.1)
 #   - .resolve_caller_names()      — shared name resolution for constructor
 #                                     and add_survey() (§3.3)
@@ -14,7 +16,10 @@
 #   - remove_survey()              — drop surveys from a collection (§3.7)
 #   - set_collection_id()          — exported setter for @id
 #   - set_collection_if_missing_var() — exported setter for @if_missing_var
+#   - .abort_collection_id_collision() — `.id` collision error for the
+#                                     dispatcher
 #   - .dispatch_over_collection()  — dispatch helper for collection-aware get_*()
+#   - .values_diverge()            — "do all values equal the first" test
 #   - .warn_on_meta_divergence()   — divergence warning helper
 
 # ── .validate_collection_id() ─────────────────────────────────────────────────
@@ -171,6 +176,8 @@
 #' @param name              character(1). Member name for the error message.
 #' @param error_class       character(1). Error class thrown on non-empty
 #'   mismatch (e.g., `"surveycore_error_collection_group_conflict"`).
+#' @param call              The call shown in the error, or `NULL`. `NULL`
+#'   shows this helper's own call.
 #' @return character. Groups to assign to the member (`target_groups` when
 #'   propagating; `candidate_groups` when already identical). Errors on
 #'   non-empty mismatch.
@@ -180,7 +187,8 @@
   candidate_groups,
   target_groups,
   name,
-  error_class
+  error_class,
+  call = NULL
 ) {
   if (length(candidate_groups) == 0L) {
     return(target_groups)
@@ -203,7 +211,30 @@
         "or group the collection to match."
       )
     ),
+    call = call %||% environment(),
     class = error_class
+  )
+}
+
+
+# ── .check_collection_arg() ───────────────────────────────────────────────────
+
+# Abort unless `x` is a survey_collection. `arg` is the argument name shown in
+# the error. `call` is the frame of the exported function, so the error names
+# that function and not this helper.
+.check_collection_arg <- function(x, arg, call = rlang::caller_env()) {
+  if (S7::S7_inherits(x, survey_collection)) {
+    return(invisible(x))
+  }
+  cli::cli_abort(
+    c(
+      "x" = paste0(
+        "{.arg {arg}} must be a {.cls survey_collection}, not ",
+        "{.cls {class(x)[[1L]]}}."
+      )
+    ),
+    call = call,
+    class = "surveycore_error_not_survey_collection"
   )
 }
 
@@ -367,17 +398,7 @@
 #' @family collections
 #' @export
 add_survey <- function(.collection, ...) {
-  if (!S7::S7_inherits(.collection, survey_collection)) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.arg .collection} must be a {.cls survey_collection}, not ",
-          "{.cls {class(.collection)[[1L]]}}."
-        )
-      ),
-      class = "surveycore_error_not_survey_collection"
-    )
-  }
+  .check_collection_arg(.collection, ".collection")
 
   quosures <- rlang::enquos(...)
   if (length(quosures) == 0L) {
@@ -406,44 +427,24 @@ add_survey <- function(.collection, ...) {
   # Decision 2 — per-new-survey @groups propagation. Build the full
   # validated member list first; the single final survey_collection() call
   # at the end gives atomicity (any error aborts before any mutation).
+  # .propagate_or_match() covers both collection states: an empty new
+  # @groups takes the collection's groups, an identical one is kept, and any
+  # other aborts. For an ungrouped collection only the abort can change
+  # anything (G4), because an empty @groups is already character(0). The
+  # error names add_survey() for an ungrouped collection and the helper for
+  # a grouped one, as before the two branches were merged.
   coll_groups <- .collection@groups
-  if (length(coll_groups) == 0L) {
-    # Ungrouped-coll branch: any non-empty new @groups is a conflict (G4).
-    for (idx in seq_along(new_surveys)) {
-      new <- new_surveys[[idx]]
-      if (length(new@groups) > 0L) {
-        cli::cli_abort(
-          c(
-            "x" = paste0(
-              "Cannot add survey {.val {names(new_surveys)[[idx]]}}: ",
-              "{.arg @groups} differs from collection."
-            ),
-            "i" = paste0(
-              "Collection: {.val {coll_groups}}; survey: ",
-              "{.val {new@groups}}."
-            ),
-            "v" = paste0(
-              "Ungroup the survey via {.fn surveytidy::ungroup} before ",
-              "adding, or group the collection to match."
-            )
-          ),
-          class = "surveycore_error_collection_group_conflict"
-        )
-      }
-    }
-  } else {
-    # Grouped-coll branch: propagate empty or match; error on non-empty
-    # mismatch. .propagate_or_match() encapsulates both sub-cases.
-    for (idx in seq_along(new_surveys)) {
-      new <- new_surveys[[idx]]
-      resolved <- .propagate_or_match(
-        candidate_groups = new@groups,
-        target_groups = coll_groups,
-        name = names(new_surveys)[[idx]],
-        error_class = "surveycore_error_collection_group_conflict"
-      )
-      new_surveys[[idx]]@groups <- resolved
-    }
+  conflict_call <- if (length(coll_groups) == 0L) environment()
+  for (idx in seq_along(new_surveys)) {
+    new <- new_surveys[[idx]]
+    resolved <- .propagate_or_match(
+      candidate_groups = new@groups,
+      target_groups = coll_groups,
+      name = names(new_surveys)[[idx]],
+      error_class = "surveycore_error_collection_group_conflict",
+      call = conflict_call
+    )
+    new_surveys[[idx]]@groups <- resolved
   }
 
   combined_list <- c(.collection@surveys, new_surveys)
@@ -494,17 +495,7 @@ add_survey <- function(.collection, ...) {
 #' @family collections
 #' @export
 remove_survey <- function(x, name) {
-  if (!S7::S7_inherits(x, survey_collection)) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.arg x} must be a {.cls survey_collection}, not ",
-          "{.cls {class(x)[[1L]]}}."
-        )
-      ),
-      class = "surveycore_error_not_survey_collection"
-    )
-  }
+  .check_collection_arg(x, "x")
   if (!is.character(name)) {
     cli::cli_abort(
       c(
@@ -580,17 +571,7 @@ remove_survey <- function(x, name) {
 #' @family collections
 #' @export
 set_collection_id <- function(x, id) {
-  if (!S7::S7_inherits(x, survey_collection)) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.arg x} must be a {.cls survey_collection}, not ",
-          "{.cls {class(x)[[1L]]}}."
-        )
-      ),
-      class = "surveycore_error_not_survey_collection"
-    )
-  }
+  .check_collection_arg(x, "x")
   .validate_collection_id(id, "id")
   x@id <- id
   invisible(x)
@@ -637,17 +618,7 @@ set_collection_id <- function(x, id) {
 #' @family collections
 #' @export
 set_collection_if_missing_var <- function(x, if_missing_var) {
-  if (!S7::S7_inherits(x, survey_collection)) {
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.arg x} must be a {.cls survey_collection}, not ",
-          "{.cls {class(x)[[1L]]}}."
-        )
-      ),
-      class = "surveycore_error_not_survey_collection"
-    )
-  }
+  .check_collection_arg(x, "x")
   .validate_collection_if_missing_var(if_missing_var, "if_missing_var")
   x@if_missing_var <- if_missing_var
   invisible(x)
@@ -696,6 +667,36 @@ set_collection_if_missing_var <- function(x, if_missing_var) {
     fmls
   )
   mget(supplied, envir = env)
+}
+
+# ── .abort_collection_id_collision() ──────────────────────────────────────────
+
+# Abort when the resolved `.id` names a column the analysis function already
+# produced. The hint names set_collection_id() only when the id came from the
+# stored property, not from the call site. `call` is the user's get_*() frame.
+.abort_collection_id_collision <- function(id_name, id_from_stored, call) {
+  if (id_from_stored) {
+    v_bullet <- paste0(
+      "Pass a different {.arg .id} to override (e.g., ",
+      "{.code .id = \"wave\"}) or update the stored property via ",
+      "{.fn set_collection_id}."
+    )
+  } else {
+    v_bullet <- paste0(
+      "Pass a different {.arg .id}, e.g. {.code .id = \"wave\"}."
+    )
+  }
+  cli::cli_abort(
+    c(
+      "x" = paste0(
+        "{.arg .id} value {.val {id_name}} conflicts with a column ",
+        "produced by the analysis function."
+      ),
+      "v" = v_bullet
+    ),
+    call = call,
+    class = "surveycore_error_collection_id_collision"
+  )
 }
 
 # ── .dispatch_over_collection() ───────────────────────────────────────────────
@@ -871,53 +872,18 @@ set_collection_if_missing_var <- function(x, if_missing_var) {
     )
   }
 
-  first_cols <- names(results[[1L]])
-  if (resolved_id %in% first_cols) {
-    id_name <- resolved_id
-    if (id_from_stored) {
-      v_bullet <- paste0(
-        "Pass a different {.arg .id} to override (e.g., ",
-        "{.code .id = \"wave\"}) or update the stored property via ",
-        "{.fn set_collection_id}."
-      )
-    } else {
-      v_bullet <- paste0(
-        "Pass a different {.arg .id}, e.g. {.code .id = \"wave\"}."
-      )
-    }
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.arg .id} value {.val {id_name}} conflicts with a column ",
-          "produced by the analysis function."
-        ),
-        "v" = v_bullet
-      ),
-      call = user_call,
-      class = "surveycore_error_collection_id_collision"
-    )
+  if (resolved_id %in% names(results[[1L]])) {
+    .abort_collection_id_collision(resolved_id, id_from_stored, user_call)
   }
 
   for (nm in names(results)) {
     results[[nm]][[resolved_id]] <- nm
   }
 
+  # vctrs_error_incompatible_type inherits from vctrs_error, so this one
+  # handler catches it too.
   out <- tryCatch(
     dplyr::bind_rows(results),
-    vctrs_error_incompatible_type = function(cnd) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "Cannot combine per-survey results: column type mismatch. ",
-            "Each survey must produce compatible types for shared columns."
-          ),
-          "i" = "Original error: {conditionMessage(cnd)}"
-        ),
-        call = user_call,
-        class = "surveycore_error_collection_bind_type_mismatch",
-        parent = cnd
-      )
-    },
     vctrs_error = function(cnd) {
       cli::cli_abort(
         c(
@@ -964,6 +930,14 @@ set_collection_if_missing_var <- function(x, if_missing_var) {
 }
 
 
+# ── .values_diverge() ─────────────────────────────────────────────────────────
+
+# TRUE when any element of the list `vals` is not identical() to the first.
+# `vals` has at least two elements.
+.values_diverge <- function(vals) {
+  !all(vapply(vals[-1L], identical, logical(1L), vals[[1L]]))
+}
+
 # ── .warn_on_meta_divergence() ────────────────────────────────────────────────
 
 #' Warn when per-survey metadata disagrees on a closed set of fields
@@ -995,33 +969,30 @@ set_collection_if_missing_var <- function(x, if_missing_var) {
   slots <- c("group", "x")
   fields <- c("value_labels", "variable_label", "question_preface")
 
+  # TRUE when any survey's value for (slot, v, field) differs from the
+  # first survey's, for at least one of the compared fields.
+  var_diverges <- function(slot, v) {
+    any(vapply(
+      fields,
+      function(field) {
+        .values_diverge(lapply(
+          per_survey_meta,
+          function(m) m[[slot]][[v]][[field]]
+        ))
+      },
+      logical(1L)
+    ))
+  }
+
   divergent <- character(0L)
   for (slot in slots) {
     vars <- unique(unlist(
       lapply(per_survey_meta, function(m) names(m[[slot]])),
       use.names = FALSE
     ))
-    for (v in vars) {
-      if (v %in% divergent) {
-        next
-      }
-      for (field in fields) {
-        vals <- lapply(
-          per_survey_meta,
-          function(m) m[[slot]][[v]][[field]]
-        )
-        first <- vals[[1L]]
-        diverged <- FALSE
-        for (i in seq.int(2L, length(vals))) {
-          if (!identical(first, vals[[i]])) {
-            diverged <- TRUE
-            break
-          }
-        }
-        if (diverged) {
-          divergent <- c(divergent, v)
-          break
-        }
+    for (v in setdiff(vars, divergent)) {
+      if (var_diverges(slot, v)) {
+        divergent <- c(divergent, v)
       }
     }
   }
