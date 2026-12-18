@@ -88,6 +88,8 @@ less memory. The results are the per-cell path's to the last bit on 14 of
   to the design, and the write runs the weight validator. The engine writes
   no column and returns the result, as `get_means()` and numeric
   `get_totals()` already did. The per-cell path still aborts there.
+  `fix/engine-weight-abort` takes this change back: such a design now uses
+  the per-cell path and aborts as before.
 
 ## Measurements
 
