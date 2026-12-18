@@ -10,6 +10,8 @@
 #   .taylor_var_score_matrix()  — Taylor variance of p-dimensional score total
 #   .glm_vcov_dispatch() — variance dispatch for all 4 design classes
 #   .glm_degrees_of_freedom()   — design-based residual df (with clamping)
+#   .glm_finish()        — the steps after the fit (Steps 4–6), shared with
+#                          get_anova()'s reduced-model refits
 #
 # Spec: plans/spec-phase-2.md §II–IV, §VIII
 # Error classes: plans/error-messages.md rows 65–87
@@ -1135,11 +1137,16 @@ survey_glm_fit <- S7::new_class(
 #                   fit, as survey::svyglm() takes degf() of the subset,
 #                   complete-case design (#326). For a replicate design they
 #                   are the in-domain rows before the NA drop (#399).
+# @param degf_raw   .degf(design, rows), or NULL to compute it here.
+#                   get_anova() passes the full model's value for a reduced
+#                   model fitted on the same rows; the check below still runs.
 # @return Numeric(1): max(1, .degf(design, rows)); the residual df
 #   .degf(design, rows) - (p - 1) is clamped in .glm_confint().
 #' @noRd
-.glm_degrees_of_freedom <- function(design, n_coef, rows) {
-  degf_raw <- .degf(design, rows = rows)
+.glm_degrees_of_freedom <- function(design, n_coef, rows, degf_raw = NULL) {
+  if (is.null(degf_raw)) {
+    degf_raw <- .degf(design, rows = rows)
+  }
   df_resid <- degf_raw - (n_coef - 1L)
   if (df_resid <= 0) {
     cli::cli_warn(
@@ -1159,6 +1166,210 @@ survey_glm_fit <- S7::new_class(
     )
   }
   degf_raw # store the raw degf; clamping happens in .glm_confint()
+}
+
+
+# ── .glm_finish() ─────────────────────────────────────────────────────────────
+#
+# The steps of survey_glm() after the fit: the convergence warning, the
+# singular and separation checks, the design-based variance, the degrees of
+# freedom and the survey_glm_fit object. get_anova() runs them on a reduced
+# model that it fits from the full model's matrix (.refit_from_full() in
+# R/glm-anova.R), so both routes run one copy of these steps.
+#
+# @param fit         A stats::glm() result, or a glm object put together as
+#   stats::glm() puts one together.
+# @param design      Survey design object.
+# @param formula     Model formula.
+# @param family      The family object the fit used.
+# @param wt_fit      Numeric: the raw weights of the rows in domain_mask.
+# @param domain_mask Logical, full length: .glm_fit_domain(design).
+# @param quiet       TRUE muffles the convergence warnings.
+# @param fit_call    The call stored in @call.
+# @param variance    FALSE stores an NA variance, for a fit whose variance
+#   nothing reads (get_anova()'s last reduced model).
+# @param degf        The design df, or NULL to compute it. get_anova()
+#   passes the full model's value for a reduced model on the same rows.
+# @param call        The call that errors name: survey_glm()'s.
+# @return A survey_glm_fit object.
+#' @noRd
+.glm_finish <- function(
+  fit,
+  design,
+  formula,
+  family,
+  wt_fit,
+  domain_mask,
+  quiet,
+  fit_call,
+  variance = TRUE,
+  degf = NULL,
+  call = rlang::caller_env()
+) {
+  domain_idx <- which(domain_mask)
+  is_binomial <- identical(family$family, "binomial") ||
+    identical(family$family, "quasibinomial")
+
+  # Convergence warning (suppressed when quiet = TRUE; status still in
+  # @converged)
+  if (!fit$converged && !quiet) {
+    cli::cli_warn(
+      c(
+        "!" = "{.fn survey_glm} did not converge.",
+        "i" = "Increase {.arg control$maxit} or simplify the model."
+      ),
+      class = "surveycore_warning_glm_convergence"
+    )
+  }
+
+  # Singular / aliased model matrix
+  if (any(is.na(stats::coef(fit)))) {
+    cli::cli_abort(
+      c(
+        "x" = "Model matrix is singular.",
+        "i" = "Check for perfect collinearity or empty factor levels."
+      ),
+      call = call,
+      class = "surveycore_error_singular_model_matrix"
+    )
+  }
+
+  # Perfect separation (binomial)
+  if (is_binomial) {
+    fv <- fit$fitted.values # unpadded for na.exclude (#536)
+    if (any(fv <= .Machine$double.eps | fv >= 1 - .Machine$double.eps)) {
+      cli::cli_warn(
+        c(
+          "!" = paste0(
+            "Fitted probabilities are numerically 0 or 1. ",
+            "Perfect or quasi-complete separation may have occurred."
+          )
+        ),
+        class = "surveycore_warning_perfect_separation"
+      )
+    }
+  }
+
+  # ── Compute design-based variance ─────────────────────────────────────────
+  # Determine which rows of design@data were used in the fit (after na.action)
+  # stats::glm() drops rows with NA via na.action; use the na.action attribute
+  # on the model frame to find which rows were kept.
+  mf <- stats::model.frame(fit)
+  na_idx <- attr(mf, "na.action") # indices of dropped rows (in fit_data)
+
+  # Translate to indices in full design@data
+  if (!is.null(na_idx)) {
+    used_in_fit <- domain_idx[-na_idx]
+  } else {
+    used_in_fit <- domain_idx
+  }
+
+  # Build full-length domain indicator for score zeroing
+  domain_for_score <- logical(nrow(design@data))
+  domain_for_score[used_in_fit] <- TRUE
+
+  # Rows with an NA in a model variable, which leave a two-phase design as in
+  # survey's na.rm = TRUE (issue #485): in the domain, the rows na.action
+  # dropped; outside it, the rows with an incomplete model frame. The cells
+  # of get_means() and the other analysis functions drop the same rows.
+  dropped <- logical(nrow(design@data))
+  if (S7::S7_inherits(design, survey_twophase)) {
+    mf_all <- stats::model.frame(
+      stats::formula(fit),
+      data = design@data,
+      na.action = stats::na.pass
+    )
+    dropped <- !stats::complete.cases(mf_all) & !domain_mask
+    if (!is.null(na_idx)) {
+      dropped[domain_idx[na_idx]] <- TRUE
+    }
+  }
+
+  # The model matrix is built once: the variance step and term_assign both
+  # read it.
+  mm <- stats::model.matrix(fit)
+
+  coef_names <- names(stats::coef(fit))
+  vcov_mat <- if (!variance) {
+    matrix(NA_real_, length(coef_names), length(coef_names))
+  } else if (quiet) {
+    withCallingHandlers(
+      .glm_vcov_dispatch(
+        fit,
+        design,
+        row_mask = used_in_fit,
+        domain_mask = domain_for_score,
+        dropped = dropped,
+        mm = mm,
+        call = call
+      ),
+      surveycore_warning_glm_convergence = function(w) {
+        invokeRestart("muffleWarning")
+      }
+    )
+  } else {
+    .glm_vcov_dispatch(
+      fit,
+      design,
+      row_mask = used_in_fit,
+      domain_mask = domain_for_score,
+      dropped = dropped,
+      mm = mm,
+      call = call
+    )
+  }
+
+  # Name the vcov matrix
+  dimnames(vcov_mat) <- list(coef_names, coef_names)
+
+  # ── Check degf and assemble survey_glm_fit ────────────────────────────────
+  # survey::svyglm() takes degf() of a replicate design before it drops the
+  # rows with NA (svyglm.svyrep.design), and of a Taylor or two-phase design
+  # after it drops them (svyglm.survey.design). Match each (#399). A
+  # survey_nonprob design follows the survey class it converts to (#443).
+  is_nonprob_rep <- S7::S7_inherits(design, survey_nonprob) &&
+    .nonprob_has_repweights(design)
+  degf_rows <- if (
+    S7::S7_inherits(design, survey_replicate) || is_nonprob_rep
+  ) {
+    domain_mask
+  } else {
+    domain_for_score
+  }
+  degf_val <- .glm_degrees_of_freedom(
+    design,
+    n_coef = length(coef_names),
+    rows = degf_rows,
+    degf_raw = degf
+  )
+
+  # The fitted values and working residuals are stored for the rows the fit
+  # used. fitted() and residuals() pad them for na.exclude (#536).
+  glm_fit <- survey_glm_fit(
+    coefficients = stats::coef(fit),
+    vcov = vcov_mat,
+    fitted_values = as.numeric(fit$fitted.values),
+    residuals = as.numeric(fit$residuals),
+    weights = if (!is.null(na_idx)) {
+      as.numeric(wt_fit[-na_idx])
+    } else {
+      as.numeric(wt_fit)
+    },
+    design = design,
+    degf = degf_val,
+    family = as.list(family),
+    formula = formula,
+    null_deviance = fit$null.deviance,
+    deviance = fit$deviance,
+    df_null = as.numeric(fit$df.null),
+    df_residual = as.numeric(fit$df.residual),
+    converged = isTRUE(fit$converged),
+    fit_ = fit,
+    term_assign = as.integer(attr(mm, "assign"))
+  )
+  # `call` is set after construction: S7 1.0.0 drops it when passed to the
+  # constructor (RConsortium/S7#798). See .set_call() in R/utils.R.
+  .set_call(glm_fit, fit_call)
 }
 
 
@@ -1713,163 +1924,19 @@ survey_glm <- function(
     na_action = na.action
   )
 
-  # Convergence warning (suppressed when quiet = TRUE; status still in
-  # @converged)
-  if (!fit$converged && !quiet) {
-    cli::cli_warn(
-      c(
-        "!" = "{.fn survey_glm} did not converge.",
-        "i" = "Increase {.arg control$maxit} or simplify the model."
-      ),
-      class = "surveycore_warning_glm_convergence"
-    )
-  }
-
-  # Singular / aliased model matrix
-  if (any(is.na(stats::coef(fit)))) {
-    cli::cli_abort(
-      c(
-        "x" = "Model matrix is singular.",
-        "i" = "Check for perfect collinearity or empty factor levels."
-      ),
-      class = "surveycore_error_singular_model_matrix"
-    )
-  }
-
-  # Perfect separation (binomial)
-  if (is_binomial) {
-    fv <- fit$fitted.values # unpadded for na.exclude (#536)
-    if (any(fv <= .Machine$double.eps | fv >= 1 - .Machine$double.eps)) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Fitted probabilities are numerically 0 or 1. ",
-            "Perfect or quasi-complete separation may have occurred."
-          )
-        ),
-        class = "surveycore_warning_perfect_separation"
-      )
-    }
-  }
-
-  # ── Step 5: Compute design-based variance ─────────────────────────────────
-  # Determine which rows of design@data were used in the fit (after na.action)
-  # stats::glm() drops rows with NA via na.action; use the na.action attribute
-  # on the model frame to find which rows were kept.
-  mf <- stats::model.frame(fit)
-  na_idx <- attr(mf, "na.action") # indices of dropped rows (in fit_data)
-
-  # Translate to indices in full design@data
-  if (!is.null(na_idx)) {
-    used_in_fit <- domain_idx[-na_idx]
-  } else {
-    used_in_fit <- domain_idx
-  }
-
-  # Build full-length domain indicator for score zeroing
-  domain_for_score <- logical(nrow(design@data))
-  domain_for_score[used_in_fit] <- TRUE
-
-  # Rows with an NA in a model variable, which leave a two-phase design as in
-  # survey's na.rm = TRUE (issue #485): in the domain, the rows na.action
-  # dropped; outside it, the rows with an incomplete model frame. The cells
-  # of get_means() and the other analysis functions drop the same rows.
-  dropped <- logical(nrow(design@data))
-  if (S7::S7_inherits(design, survey_twophase)) {
-    mf_all <- stats::model.frame(
-      stats::formula(fit),
-      data = design@data,
-      na.action = stats::na.pass
-    )
-    dropped <- !stats::complete.cases(mf_all) & !domain_mask
-    if (!is.null(na_idx)) {
-      dropped[domain_idx[na_idx]] <- TRUE
-    }
-  }
-
-  # The model matrix is built once: the variance step and term_assign both
-  # read it.
-  mm <- stats::model.matrix(fit)
-
   # get_anova() sets glm_skip_variance for a refit whose variance nothing
   # reads (.refit_drop_terms() in R/glm-anova.R).
-  coef_names <- names(stats::coef(fit))
-  vcov_mat <- if (isTRUE(.surveycore_session$glm_skip_variance)) {
-    matrix(NA_real_, length(coef_names), length(coef_names))
-  } else if (quiet) {
-    withCallingHandlers(
-      .glm_vcov_dispatch(
-        fit,
-        design,
-        row_mask = used_in_fit,
-        domain_mask = domain_for_score,
-        dropped = dropped,
-        mm = mm
-      ),
-      surveycore_warning_glm_convergence = function(w) {
-        invokeRestart("muffleWarning")
-      }
-    )
-  } else {
-    .glm_vcov_dispatch(
-      fit,
-      design,
-      row_mask = used_in_fit,
-      domain_mask = domain_for_score,
-      dropped = dropped,
-      mm = mm
-    )
-  }
-
-  # Name the vcov matrix
-  dimnames(vcov_mat) <- list(coef_names, coef_names)
-
-  # ── Step 6: Check degf and assemble survey_glm_fit ────────────────────────
-  # survey::svyglm() takes degf() of a replicate design before it drops the
-  # rows with NA (svyglm.svyrep.design), and of a Taylor or two-phase design
-  # after it drops them (svyglm.survey.design). Match each (#399). A
-  # survey_nonprob design follows the survey class it converts to (#443).
-  is_nonprob_rep <- S7::S7_inherits(design, survey_nonprob) &&
-    .nonprob_has_repweights(design)
-  degf_rows <- if (
-    S7::S7_inherits(design, survey_replicate) || is_nonprob_rep
-  ) {
-    domain_mask
-  } else {
-    domain_for_score
-  }
-  degf_val <- .glm_degrees_of_freedom(
-    design,
-    n_coef = length(coef_names),
-    rows = degf_rows
-  )
-
-  # `call` is set after construction: S7 1.0.0 drops it when passed to the
-  # constructor (RConsortium/S7#798). See .set_call() in R/utils.R.
   fit_call <- match.call()
-  # The fitted values and working residuals are stored for the rows the fit
-  # used. fitted() and residuals() pad them for na.exclude (#536).
-  glm_fit <- survey_glm_fit(
-    coefficients = stats::coef(fit),
-    vcov = vcov_mat,
-    fitted_values = as.numeric(fit$fitted.values),
-    residuals = as.numeric(fit$residuals),
-    weights = if (!is.null(na_idx)) {
-      as.numeric(wt_fit[-na_idx])
-    } else {
-      as.numeric(wt_fit)
-    },
-    design = design,
-    degf = degf_val,
-    family = as.list(fam),
-    formula = formula,
-    null_deviance = fit$null.deviance,
-    deviance = fit$deviance,
-    df_null = as.numeric(fit$df.null),
-    df_residual = as.numeric(fit$df.residual),
-    converged = isTRUE(fit$converged),
-    fit_ = fit,
-    term_assign = as.integer(attr(mm, "assign"))
+  .glm_finish(
+    fit,
+    design,
+    formula,
+    family = fam,
+    wt_fit = wt_fit,
+    domain_mask = domain_mask,
+    quiet = quiet,
+    fit_call = fit_call,
+    variance = !isTRUE(.surveycore_session$glm_skip_variance),
+    call = rlang::current_env()
   )
-  .set_call(glm_fit, fit_call)
 }

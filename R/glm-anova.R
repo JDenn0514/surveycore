@@ -15,19 +15,48 @@
 #   .anova_sequential()          -- sequential term drop
 #   .anova_compare()             -- nested-model comparison
 #   .refit_drop_terms()          -- reduced-model refit helper
-#   .glm_fit_weighted()          -- stats::glm.fit() on survey weights
+#   .refit_from_full()           -- reduced model from the full fit's matrix
+#   .refit_drop_route()          -- when .refit_from_full() applies, with
+#                                   .refit_route_fit_ok(),
+#                                   .refit_route_positions(),
+#                                   .refit_route_rows() and
+#                                   .refit_rows_come_back()
+#   .glm_drop_fit()              -- the reduced glm object
+#   .glm_family_object()         -- family object from @family
+#   .glm_fit_weighted()          -- LRT deviance refit on survey weights
+#   .lrt_one_qr_ok()             -- when that refit is one QR
+#   .lrt_deviance()              -- LRT deviance of one fit
 #   .anova_design_label()        -- header design-type rendering
 #   .anova_design_df_string()    -- header design-df rendering
 #   .anova_compose_term_labels() -- variable-label composition for `term`
 
 # -- .glm_fit_weighted() -------------------------------------------------------
 
-# stats::glm.fit() on non-integer survey weights. A binomial family warns
-# "non-integer #successes" on every such fit; survey_glm() suppresses that
-# warning for the same reason (R/glm.R), so the LRT deviance refits muffle it
-# too. Every other warning passes through. The message is compared in the
-# session's language, as stats translates it.
+# The LRT deviance refit: stats::glm.fit() on non-integer survey weights. The
+# LRT reads only $deviance of the result.
+#
+# A binomial family warns "non-integer #successes" on every such fit;
+# survey_glm() suppresses that warning for the same reason (R/glm.R), so the
+# LRT deviance refits muffle it too. Every other warning passes through. The
+# message is compared in the session's language, as stats translates it.
+#
+# A gaussian identity-link fit is one weighted least-squares problem, which
+# glm.fit() solves in its first IRLS step and confirms in its second. Its
+# deviance is the residual sum of squares of one QR (.lm.fit(), the routine
+# glm.fit() calls, with the rank tolerance glm.fit() uses for the default
+# control). It agrees with glm.fit() to rounding. A weight that is negative
+# or not finite, or a response or column that is not finite, keeps
+# glm.fit(), which handles those as it does today.
 .glm_fit_weighted <- function(x, y, weights, family) {
+  if (.lrt_one_qr_ok(x, y, weights, family)) {
+    sw <- sqrt(weights)
+    qr_fit <- stats::.lm.fit(
+      x * sw,
+      as.numeric(y) * sw,
+      tol = min(1e-07, stats::glm.control()$epsilon / 1000)
+    )
+    return(list(deviance = sum(qr_fit$residuals^2)))
+  }
   noninteger <- gettext(
     "non-integer #successes in a binomial glm!",
     domain = "R-stats"
@@ -42,6 +71,16 @@
   )
 }
 
+# Does .glm_fit_weighted() take the one-QR route? A gaussian identity-link
+# fit with at least one column, and every weight, column and response value
+# finite, with no negative weight. all() sees a FALSE from is.finite()
+# before the NA of `weights >= 0`, so an NA weight gives FALSE.
+.lrt_one_qr_ok <- function(x, y, weights, family) {
+  identical(c(family$family, family$link), c("gaussian", "identity")) &&
+    ncol(x) > 0L &&
+    all(is.finite(weights), weights >= 0, is.finite(x), is.finite(y))
+}
+
 # -- .refit_drop_terms() -------------------------------------------------------
 
 # Drop `drop_terms` from `model@formula` and call `survey_glm()` on the
@@ -53,25 +92,29 @@
 # reduced fit's rows, weights, family, deviance and inner glm, never its
 # @vcov; .anova_sequential() reads @vcov only from a fit that becomes the
 # next `current`.
+#
+# The reduced model comes from the full fit's matrix when
+# .refit_from_full() covers the call; otherwise survey_glm() refits it.
 .refit_drop_terms <- function(model, drop_terms, call, variance = TRUE) {
-  if (!variance) {
-    old_skip <- .surveycore_session$glm_skip_variance
-    .surveycore_session$glm_skip_variance <- TRUE
-    on.exit(.surveycore_session$glm_skip_variance <- old_skip, add = TRUE)
-  }
   drop_rhs <- paste(drop_terms, collapse = " - ")
   new_formula <- stats::update.formula(
     model@formula,
     stats::as.formula(paste(". ~ . -", drop_rhs))
   )
+  family_obj <- .glm_family_object(model@family)
 
-  family_obj <- if (inherits(model@family, "family")) {
-    model@family
-  } else {
-    do.call(
-      stats::family,
-      list(model@family$family, link = model@family$link)
-    )
+  reduced <- .with_error_call(
+    .refit_from_full(model, drop_terms, new_formula, family_obj, variance),
+    call = call
+  )
+  if (!is.null(reduced)) {
+    return(reduced)
+  }
+
+  if (!variance) {
+    old_skip <- .surveycore_session$glm_skip_variance
+    .surveycore_session$glm_skip_variance <- TRUE
+    on.exit(.surveycore_session$glm_skip_variance <- old_skip, add = TRUE)
   }
 
   # `model@call$na.action` is captured via match.call(); defaults are absent.
@@ -95,6 +138,285 @@
       quiet = TRUE
     ),
     call = call
+  )
+}
+
+
+# -- .glm_family_object() ------------------------------------------------------
+
+# The family object of a fit's @family, which survey_glm() stores with
+# as.list() of the family.
+.glm_family_object <- function(family) {
+  if (inherits(family, "family")) {
+    family
+  } else {
+    do.call(stats::family, list(family$family, link = family$link))
+  }
+}
+
+
+# -- .refit_from_full() --------------------------------------------------------
+
+# The reduced model of .refit_drop_terms() from the full fit, with no new
+# model frame and no glm() call: .glm_drop_fit() fits the kept columns of
+# the full model matrix, and .glm_finish() (R/glm.R) runs the steps of
+# survey_glm() after the fit. The fit gets the same matrix, response,
+# weights and control that survey_glm() would give glm(), so the
+# coefficients, variance, warnings and errors are the ones survey_glm()
+# gives. NULL when .refit_drop_route() does not cover the call; the caller
+# then refits with survey_glm().
+#
+# survey_glm() checks the design before its fit, so this route runs the same
+# check. The design df is the full model's: both fits use the same rows, so
+# .degf() would return the same value. The insufficient-df check still runs
+# on it. The stored call is the one survey_glm() records when
+# .refit_drop_terms() calls it.
+.refit_from_full <- function(model, drop_terms, new_formula, family, variance) {
+  route <- .refit_drop_route(model, drop_terms, new_formula)
+  if (is.null(route)) {
+    return(NULL)
+  }
+  design <- model@design
+  .check_unsupported_class(design, "survey_glm")
+  fit <- .glm_drop_fit(model@fit_, route$positions, new_formula, family)
+  .glm_finish(
+    fit,
+    design,
+    new_formula,
+    family = family,
+    wt_fit = route$wt_fit,
+    domain_mask = route$domain_mask,
+    quiet = TRUE,
+    fit_call = quote(
+      survey_glm(
+        design = model@design,
+        formula = new_formula,
+        family = family_obj,
+        na.action = na_action,
+        quiet = TRUE
+      )
+    ),
+    variance = variance,
+    degf = model@degf
+  )
+}
+
+
+# -- .refit_drop_route() -------------------------------------------------------
+
+# Does .refit_from_full() cover this refit? It does when the refit of
+# .refit_drop_terms() would build the same frame as the full fit, less the
+# dropped columns, and raise no warning before its fit:
+#   - the design is survey_taylor or survey_replicate, with no groups (a
+#     grouped design warns on every refit);
+#   - the refit resolves na.action to na.omit (it does unless the full call
+#     names another function), and the full fit dropped its NA rows with
+#     na.omit or dropped none;
+#   - the response is a bare column name that is not a design variable (a
+#     design-variable response warns on every refit);
+#   - every term is a main effect named by a data column with no dim and no
+#     contrasts attribute (model.frame() warns when it drops the contrasts
+#     of a factor with unused levels), and the fit has no offset;
+#   - the domain rows and weights are the ones the full fit used, and every
+#     weight is positive;
+#   - no row that the full fit dropped for NA is complete on the variables
+#     of the reduced model. Otherwise the refit gains rows, and the LRT
+#     aborts with surveycore_error_n_mismatch through survey_glm().
+#
+# @return NULL, or a list: positions (the dropped terms in the full fit's
+#   term labels), domain_mask (.glm_fit_domain()) and wt_fit (the raw
+#   weights of the domain rows).
+.refit_drop_route <- function(model, drop_terms, new_formula) {
+  if (!.refit_route_fit_ok(model)) {
+    return(NULL)
+  }
+  positions <- .refit_route_positions(model, drop_terms, new_formula)
+  if (is.null(positions)) {
+    return(NULL)
+  }
+  .refit_route_rows(model, positions)
+}
+
+# The fit, the design and na.action allow the route.
+.refit_route_fit_ok <- function(model) {
+  fit <- model@fit_
+  design <- model@design
+  na_raw <- model@call$na.action
+  na_rows <- attr(fit$model, "na.action")
+  all(
+    !is.null(fit$model),
+    is.null(fit$offset),
+    length(design@groups) == 0L,
+    S7::S7_inherits(design, survey_taylor) ||
+      S7::S7_inherits(design, survey_replicate),
+    !is.function(na_raw) || identical(na_raw, stats::na.omit),
+    is.null(na_rows) || inherits(na_rows, "omit")
+  )
+}
+
+# The positions of the dropped terms in the full fit's term labels, or NULL
+# when the response or a term is not a plain column.
+.refit_route_positions <- function(model, drop_terms, new_formula) {
+  mt <- attr(model@fit_$model, "terms")
+  labels <- attr(mt, "term.labels")
+  data <- model@design@data
+  vars <- model@design@variables
+  lhs <- model@formula[[2L]]
+  resp <- if (is.name(lhs)) as.character(lhs) else NA_character_
+  cols <- c(resp, labels)
+  positions <- match(drop_terms, labels)
+  plain <- all(
+    !is.na(resp),
+    !resp %in% c(vars$ids, vars$weights, vars$strata, vars$fpc),
+    attr(mt, "order") == 1L,
+    cols %in% names(data),
+    !is.na(positions)
+  ) &&
+    all(vapply(cols, function(v) .glm_plain_column(data[[v]]), TRUE))
+  if (!plain) {
+    return(NULL)
+  }
+  kept <- labels[-positions]
+  if (!identical(kept, attr(stats::terms(new_formula), "term.labels"))) {
+    return(NULL)
+  }
+  positions
+}
+
+# The domain rows, weights and NA rows of the full fit allow the route.
+# @return NULL, or the list .refit_drop_route() returns.
+.refit_route_rows <- function(model, positions) {
+  design <- model@design
+  mf <- model@fit_$model
+  na_rows <- attr(mf, "na.action")
+  domain_mask <- .glm_fit_domain(design)
+  domain_idx <- which(domain_mask)
+  wt_fit <- .get_glm_weights(design)[domain_idx]
+  wt_used <- if (is.null(na_rows)) wt_fit else wt_fit[-na_rows]
+  same_rows <- length(domain_idx) == nrow(mf) + length(na_rows) &&
+    isTRUE(all(wt_fit > 0)) &&
+    identical(as.numeric(wt_used), model@weights)
+  labels <- attr(attr(mf, "terms"), "term.labels")
+  kept_vars <- c(as.character(model@formula[[2L]]), labels[-positions])
+  if (
+    !same_rows ||
+      .refit_rows_come_back(design@data, kept_vars, domain_idx[na_rows])
+  ) {
+    return(NULL)
+  }
+  list(positions = positions, domain_mask = domain_mask, wt_fit = wt_fit)
+}
+
+# Is any of `rows` complete on `vars`? Such a row is in the reduced model's
+# frame and not in the full model's.
+.refit_rows_come_back <- function(data, vars, rows) {
+  complete <- rep(TRUE, length(rows))
+  for (v in vars) {
+    complete <- complete & !is.na(data[[v]][rows])
+  }
+  any(complete)
+}
+
+# A data column model.frame() reads as it is: no dim and no contrasts.
+.glm_plain_column <- function(x) {
+  is.null(dim(x)) && is.null(attr(x, "contrasts"))
+}
+
+
+# -- .glm_drop_fit() -----------------------------------------------------------
+
+# The reduced glm object, put together as stats::glm() puts one together:
+# the full model matrix without the columns of the dropped terms, the full
+# model frame without their columns, and stats::glm.fit() on them with the
+# default control and the response and weights glm() reads off the frame.
+# A gaussian identity-link fit runs one IRLS iteration, as .glm_run()
+# (R/glm.R) runs it, and gets back iter = 2 and converged = TRUE. The refit
+# of .refit_drop_terms() is quiet, so every warning of the fit is
+# suppressed, as survey_glm(quiet = TRUE) suppresses it.
+#
+# The fit keeps its model matrix in $x, so stats::model.matrix() on it, and
+# the next reduced model, read the matrix and do not build it again.
+#
+# @param fit         The full model's stats::glm() result.
+# @param positions   The dropped terms in the fit's term labels.
+# @param new_formula The reduced model's formula.
+# @param family      The family object.
+# @return A glm object.
+.glm_drop_fit <- function(fit, positions, new_formula, family) {
+  mf <- fit$model
+  mt <- attr(mf, "terms")
+  labels <- attr(mt, "term.labels")
+  kept_pos <- setdiff(seq_along(labels), positions)
+  mt_red <- stats::drop.terms(mt, positions, keep.response = TRUE)
+
+  x <- stats::model.matrix(fit)
+  col_assign <- attr(x, "assign")
+  keep <- col_assign %in% c(0L, kept_pos)
+  x_red <- x[, keep, drop = FALSE]
+  attr(x_red, "assign") <- match(col_assign[keep], c(0L, kept_pos)) - 1L
+  contrasts <- attr(x, "contrasts")
+  contrasts <- contrasts[names(contrasts) %in% labels[kept_pos]]
+  if (length(contrasts) > 0L) {
+    attr(x_red, "contrasts") <- contrasts
+  }
+
+  mf_red <- mf[setdiff(names(mf), labels[positions])]
+  attr(mf_red, "terms") <- mt_red
+  attr(mf_red, "na.action") <- attr(mf, "na.action")
+
+  # The response and weights as stats::glm() reads them off the frame.
+  y <- stats::model.response(mf, "any")
+  if (length(dim(y)) == 1L) {
+    nm <- rownames(y)
+    dim(y) <- NULL
+    if (!is.null(nm)) {
+      names(y) <- nm
+    }
+  }
+  ctl <- stats::glm.control()
+  one_qr <- .glm_one_qr_ok(list(family = family, control = ctl))
+  ctl_fit <- ctl
+  if (one_qr) {
+    ctl_fit$maxit <- 1L
+  }
+  red <- suppressWarnings(
+    stats::glm.fit(
+      x = x_red,
+      y = y,
+      weights = as.vector(stats::model.weights(mf)),
+      offset = NULL,
+      family = family,
+      control = ctl_fit,
+      intercept = attr(mt_red, "intercept") > 0L
+    )
+  )
+  if (one_qr && !isTRUE(red$converged)) {
+    red$iter <- 2L
+    red$converged <- TRUE
+  }
+
+  red$model <- mf_red
+  red$na.action <- attr(mf_red, "na.action")
+  red$x <- x_red
+  fit_call <- fit$call
+  fit_call$formula <- new_formula
+  fit_call$control <- ctl
+  structure(
+    c(
+      red,
+      list(
+        call = fit_call,
+        formula = new_formula,
+        terms = mt_red,
+        data = fit$data,
+        offset = NULL,
+        control = ctl,
+        method = "glm.fit",
+        contrasts = attr(x_red, "contrasts"),
+        xlevels = stats::.getXlevels(mt_red, mf_red)
+      )
+    ),
+    class = c(red$class, c("glm", "lm"))
   )
 }
 
@@ -125,6 +447,30 @@
 }
 
 
+# -- .lrt_deviance() -----------------------------------------------------------
+
+# The deviance of `fit_obj` (a survey_glm_fit) on the working-LRT scale: the
+# inner glm refitted with the raw weights divided by w_mean. When that refit
+# fails, the fit's own deviance put on the same scale: fit_scale converts the
+# weights the inner glm used back to raw weights.
+.lrt_deviance <- function(fit_obj, w_mean, fit_scale) {
+  tryCatch(
+    {
+      y <- stats::model.response(stats::model.frame(fit_obj@fit_))
+      x <- stats::model.matrix(fit_obj@fit_)
+      f <- .glm_fit_weighted(
+        x = x,
+        y = y,
+        weights = fit_obj@weights / w_mean,
+        family = .glm_family_object(fit_obj@family)
+      )
+      f$deviance
+    },
+    error = function(e) fit_obj@deviance * fit_scale / w_mean
+  )
+}
+
+
 # Moore-Penrose pseudoinverse via SVD. Pure base-R substitute for MASS::ginv()
 # so we can avoid taking a MASS dependency for a single singular-V0 code path.
 .ginv_svd <- function(X, tol = sqrt(.Machine$double.eps)) {
@@ -143,6 +489,11 @@
 # Analog of survey::regTermTest() for one term (or a set of terms supplied as
 # a formula RHS, for comparison mode). Returns a named list with the fields
 # described in sec. V.1 step 7. See spec sec. V.1 for full pseudocode.
+#
+# dev_full is the LRT's rescaled deviance of `model`, or NULL to compute it.
+# .anova_sequential() passes the reduced deviance of the step before, which
+# is the deviance of the same fit on the same weights. The LRT result also
+# holds `dev_reduced`, the rescaled deviance of `reduced`, for that use.
 .reg_term_test <- function(
   model,
   test_terms,
@@ -152,7 +503,8 @@
   ddf = NULL,
   reduced = NULL,
   tolerance = sqrt(.Machine$double.eps),
-  call
+  call,
+  dev_full = NULL
 ) {
   term_labels <- attr(stats::terms(model@formula), "term.labels")
   assign <- model@term_assign
@@ -224,6 +576,7 @@
   p_value <- NA_real_
   statistic_val <- NA_real_
   deff_val <- NA_real_
+  dev_reduced <- NULL
   ddf_reported <- if (identical(test, "Chisq")) NA_real_ else ddf
 
   if (identical(method, "Wald")) {
@@ -278,49 +631,12 @@
     # Raw weights over the weights the inner glm was fitted with.
     fit_scale <- sum(w_full) / sum(model@fit_$prior.weights)
 
-    dev_full_scaled <- tryCatch(
-      {
-        y <- stats::model.response(stats::model.frame(model@fit_))
-        X <- stats::model.matrix(model@fit_)
-        fam <- if (inherits(model@family, "family")) {
-          model@family
-        } else {
-          do.call(
-            stats::family,
-            list(model@family$family, link = model@family$link)
-          )
-        }
-        f <- .glm_fit_weighted(
-          x = X,
-          y = y,
-          weights = w_full / w_mean,
-          family = fam
-        )
-        f$deviance
-      },
-      error = function(e) model@deviance * fit_scale / w_mean
-    )
-    dev_red_scaled <- tryCatch(
-      {
-        y2 <- stats::model.response(stats::model.frame(reduced@fit_))
-        X2 <- stats::model.matrix(reduced@fit_)
-        fam2 <- if (inherits(reduced@family, "family")) {
-          reduced@family
-        } else {
-          do.call(
-            stats::family,
-            list(reduced@family$family, link = reduced@family$link)
-          )
-        }
-        f2 <- .glm_fit_weighted(
-          x = X2,
-          y = y2,
-          weights = w_red / w_mean,
-          family = fam2
-        )
-        f2$deviance
-      },
-      error = function(e) reduced@deviance * fit_scale / w_mean
+    dev_full_scaled <- dev_full %||%
+      .lrt_deviance(model, w_mean = w_mean, fit_scale = fit_scale)
+    dev_red_scaled <- .lrt_deviance(
+      reduced,
+      w_mean = w_mean,
+      fit_scale = fit_scale
     )
     # survey::regTermTest rescale factor: mean(model$prior.weights) /
     # mean(model0$prior.weights). Since both w_full and w_red are divided
@@ -329,6 +645,7 @@
     w_mean_full <- mean(w_full / w_mean)
     w_mean_red <- mean(w_red / w_mean)
     rescale_factor <- if (w_mean_red > 0) w_mean_full / w_mean_red else 1
+    dev_reduced <- dev_red_scaled
     chisq <- dev_red_scaled * rescale_factor - dev_full_scaled
     neg_tol <- sqrt(.Machine$double.eps) * abs(dev_full_scaled)
     if (chisq < -neg_tol) {
@@ -349,7 +666,8 @@
     # the raw-weight scale, then multiply by w_mean to put it on the same
     # rescaled weights as the deviances above, which matches
     # survey::regTermTest()'s V0.
-    cov_unsc <- summary(model@fit_)$cov.unscaled / fit_scale * w_mean
+    # .glm_bread() (R/glm.R) is summary(fit)$cov.unscaled from the fit's QR.
+    cov_unsc <- .glm_bread(model@fit_) / fit_scale * w_mean
     V0 <- cov_unsc[idx, idx, drop = FALSE]
 
     use_ginv <- FALSE
@@ -417,7 +735,8 @@
     raw_chisq = raw_chisq,
     lambda = lambda,
     ddf_used = ddf,
-    test_terms = these_labels
+    test_terms = these_labels,
+    dev_reduced = dev_reduced
   )
 }
 
@@ -443,6 +762,9 @@
   is_lrt <- identical(method, "LRT")
   current <- model
   rows_rev <- vector("list", nt)
+  # The LRT's rescaled deviance of `current`: the reduced deviance of the
+  # step before, because that reduced model is `current` now.
+  dev_current <- NULL
   for (i in seq.int(nt, 1L)) {
     this_term <- tt[[i]]
     # Each reduced model is fitted once. The LRT tests `current` against
@@ -460,8 +782,11 @@
       null = null,
       reduced = reduced,
       tolerance = tolerance,
-      call = call
+      call = call,
+      dev_full = dev_current
     )
+    dev_current <- row$dev_reduced
+    row$dev_reduced <- NULL
     # restore the "pretty" label (single term, not multi-term composition)
     row$term <- this_term
     rows_rev[[nt - i + 1L]] <- row

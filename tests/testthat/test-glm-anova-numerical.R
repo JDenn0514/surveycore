@@ -750,3 +750,132 @@ test_that("LRT with no domain divides by the all-row mean on four classes", {
     )
   }
 })
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 8. Three-term sequential LRT: reduced models from the full fit
+# ═══════════════════════════════════════════════════════════════════════════
+
+# get_anova() fits each reduced model from the full model's matrix and
+# passes each reduced deviance on to the next test. Three terms put two
+# reduced models in the chain, so a deviance or a refit that does not match
+# survey's shows on at least one row.
+
+test_that("SDR replicate LRT on three terms matches regTermTest() [oracle]", {
+  skip_if_not_installed("survey")
+  # regTermTest(method = "LRT") calls update(), which evaluates svyglm()
+  # with `sv` from the global environment.
+  suppressPackageStartupMessages(library(survey))
+  df <- acs_pums_wy[!is.na(acs_pums_wy$wagp), ]
+  df$sex_f <- factor(df$sex)
+  df$hicov_f <- factor(df$hicov)
+  rep_cols <- paste0("pwgtp", 1:80)
+  sc <- as_survey_replicate(
+    df,
+    weights = pwgtp,
+    repweights = tidyselect::all_of(rep_cols),
+    type = "successive-difference",
+    mse = TRUE
+  )
+  assign(
+    "sv",
+    survey::svrepdesign(
+      weights = ~pwgtp,
+      repweights = df[, rep_cols],
+      data = df,
+      type = "successive-difference",
+      combined.weights = TRUE,
+      mse = TRUE
+    ),
+    envir = globalenv()
+  )
+  on.exit(rm("sv", envir = globalenv()), add = TRUE)
+  sv <- get("sv", envir = globalenv())
+
+  fit_sc <- survey_glm(sc, wagp ~ agep + sex_f + hicov_f)
+  r_sc <- get_anova(fit_sc, method = "LRT", test = "F")
+
+  fit_1 <- survey::svyglm(wagp ~ agep, design = sv)
+  fit_2 <- survey::svyglm(wagp ~ agep + sex_f, design = sv)
+  fit_3 <- survey::svyglm(wagp ~ agep + sex_f + hicov_f, design = sv)
+  r_sv <- list(
+    survey::regTermTest(fit_1, "agep", method = "LRT"),
+    survey::regTermTest(fit_2, "sex_f", method = "LRT"),
+    survey::regTermTest(fit_3, "hicov_f", method = "LRT")
+  )
+  for (i in 1:3) {
+    expect_equal(
+      r_sc$statistic[i],
+      as.numeric(r_sv[[i]]$chisq),
+      tolerance = 1e-8
+    )
+    expect_equal(r_sc$p_value[i], as.numeric(r_sv[[i]]$p), tolerance = 1e-6)
+  }
+})
+
+test_that("quasibinomial LRT on three terms matches regTermTest() [oracle]", {
+  skip_if_not_installed("survey")
+  suppressPackageStartupMessages(library(survey))
+  nh <- nhanes_2017[
+    nhanes_2017$wtmec2yr > 0 & !is.na(nhanes_2017$bpxsy1),
+  ]
+  nh$high_bp <- as.integer(nh$bpxsy1 > 130)
+  nh$sex_f <- factor(nh$riagendr)
+  nh$race_f <- factor(nh$ridreth3)
+  sc <- as_survey(
+    nh,
+    ids = sdmvpsu,
+    weights = wtmec2yr,
+    strata = sdmvstra,
+    nest = TRUE
+  )
+  assign(
+    "sv",
+    survey::svydesign(
+      ids = ~sdmvpsu,
+      weights = ~wtmec2yr,
+      strata = ~sdmvstra,
+      data = nh,
+      nest = TRUE
+    ),
+    envir = globalenv()
+  )
+  on.exit(rm("sv", envir = globalenv()), add = TRUE)
+  sv <- get("sv", envir = globalenv())
+
+  fit_sc <- survey_glm(
+    sc,
+    high_bp ~ ridageyr + sex_f + race_f,
+    family = quasibinomial()
+  )
+  r_sc <- get_anova(fit_sc, method = "LRT", test = "Chisq")
+
+  fam <- quasibinomial()
+  fit_1 <- survey::svyglm(high_bp ~ ridageyr, design = sv, family = fam)
+  fit_2 <- survey::svyglm(
+    high_bp ~ ridageyr + sex_f,
+    design = sv,
+    family = fam
+  )
+  fit_3 <- survey::svyglm(
+    high_bp ~ ridageyr + sex_f + race_f,
+    design = sv,
+    family = fam
+  )
+  r_sv <- list(
+    survey::regTermTest(fit_1, "ridageyr", method = "LRT"),
+    survey::regTermTest(fit_2, "sex_f", method = "LRT"),
+    survey::regTermTest(fit_3, "race_f", method = "LRT")
+  )
+  for (i in 1:3) {
+    expect_equal(
+      r_sc$statistic[i],
+      as.numeric(r_sv[[i]]$chisq),
+      tolerance = 1e-8
+    )
+  }
+  # regTermTest() takes the F reference by default; the Chisq p-value is
+  # the saddlepoint tail of the same statistic and eigenvalues.
+  for (i in 1:3) {
+    expect_equal(r_sc$deff[i], mean(r_sv[[i]]$lambda), tolerance = 1e-8)
+  }
+})
