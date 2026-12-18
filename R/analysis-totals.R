@@ -224,205 +224,40 @@ get_totals <- function(
   domain_mask <- .apply_domain(design)
   degf <- Inf # Normal approximation; matches survey::svytotal() default
 
-  # ── Step 3: Single-level warning for group variables ────────────────────────
-  if (length(group_vars) > 0L) {
-    for (gv in group_vars) {
-      gv_vals <- design@data[[gv]][domain_mask]
-      uniq_lvls <- unique(gv_vals[!is.na(gv_vals)])
-      if (length(uniq_lvls) < 2L) {
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              "Grouping variable {.field {gv}} has only one observed level ",
-              if (length(uniq_lvls) == 1L) {
-                "({.val {as.character(uniq_lvls[[1L]])}})."
-              } else {
-                "."
-              },
-              " Grouped estimates will have a single row."
-            )
-          ),
-          class = "surveycore_warning_single_level"
-        )
-      }
-    }
-  }
-
-  # ── Step 4: Build group combinations ────────────────────────────────────────
-  if (length(group_vars) > 0L) {
-    group_cells <- .build_group_cells(
-      design@data,
-      group_vars,
-      domain_mask,
-      na.rm
-    )
-    group_combos <- group_cells$combos
-    n_combos <- nrow(group_combos)
-  } else {
-    group_combos <- data.frame()
-    n_combos <- 1L
-  }
-
-  # ── Step 5: Collect variable metadata ───────────────────────────────────────
+  # ── Steps 3 to 7: Cells, Taylor SE step, cell warnings ──────────────────────
+  # .run_cells() warns on a single-level group, builds the group cells, runs
+  # .total_cells() over them, warns on small cells and builds groups_df.
+  # .total_cells() expands a categorical x into one 0/1 indicator per level
+  # first (step 5b, .expand_level_indicators()).
   x_meta <- if (!no_variable) .extract_var_meta(design, x_name) else NULL
-
-  # ── Step 5b: Expand a categorical x into one 0/1 indicator per level ────────
-  # A level total is the total of its indicator (matches survey::svytotal()
-  # on a factor). The indicators are written to temporary columns so every
-  # design class reuses the numeric .total_cell() path unchanged.
-  if (is_categorical) {
-    x_domain <- x_col[domain_mask]
-    if (!na.rm && all(is.na(x_domain))) {
-      cli::cli_abort(
-        c(
-          "x" = "All values of {.field {x_name}} are {.code NA}.",
-          "i" = paste0(
-            "Cannot compute estimate with {.arg na.rm = FALSE}. ",
-            "Set {.arg na.rm = TRUE} to exclude {.code NA} values."
-          )
-        ),
-        class = "surveycore_error_all_na"
-      )
-    }
-    x_levels <- .get_levels(x_domain, na.rm)
-    if (length(x_levels) == 0L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "All values of {.field {x_name}} are {.code NA} with ",
-            "{.arg na.rm = TRUE}. Returning 0 rows."
-          )
-        ),
-        class = "surveycore_warning_all_na_totals"
-      )
-    }
-    vl_map <- .value_label_map(x_meta$value_labels, x_col)
-    ind_cols <- paste0("..surveycore_level_", seq_along(x_levels), "..")
-    ind_data <- design@data
-    for (li in seq_along(x_levels)) {
-      lvl <- x_levels[[li]]
-      ind_data[[ind_cols[[li]]]] <- if (is.na(lvl)) {
-        as.numeric(is.na(x_col))
-      } else {
-        as.numeric(!is.na(x_col) & x_col == lvl)
-      }
-    }
-    design@data <- ind_data
-  } else {
-    # One pass per group combination, totalling x itself (or the weights)
-    x_levels <- list(NULL)
-    ind_cols <- list(x_name)
-  }
-
-  # ── Step 6: Main accumulation loop ──────────────────────────────────────────
-  acc_focal <- character(0)
-  acc_total <- numeric(0)
-  acc_se <- numeric(0)
-  acc_sesrs <- numeric(0)
-  acc_n <- integer(0)
-  acc_nw <- numeric(0)
-  acc_grp_rows <- vector("list", 0L)
-  acc_joint <- list()
-
-  small_cell_ns <- integer(0)
-
-  # Work shared by every cell, done once per call: the cluster matrices
-  # (Taylor) and the replicate matrix (replicate). Built after step 5b; the
-  # indicator columns are not design columns, so both are the same either
-  # way.
-  ctx <- .cell_context(design)
-
-  for (ci in seq_len(n_combos)) {
-    if (length(group_vars) > 0L) {
-      combo_row <- group_combos[ci, , drop = FALSE]
-      active_mask <- .cell_mask(
-        group_cells$rows[[ci]],
-        nrow(design@data)
-      )
-    } else {
-      active_mask <- domain_mask
-    }
-
-    if (no_variable) {
-      # Population size: domain includes all in-mask rows (no NA filtering)
-      domain <- as.numeric(active_mask)
-    } else {
-      domain <- .mean_domain_vec(active_mask, x_col, na.rm)
-    }
-
-    for (li in seq_along(x_levels)) {
-      # Taylor cells skip their own variance call; the SE step below fills
-      # their SE.
-      cell <- .total_cell(
+  run <- .run_cells(
+    design,
+    group_vars,
+    domain_mask,
+    na.rm,
+    min_cell_n,
+    label_values,
+    compute = function(cells, call) {
+      .total_cells(
+        cells,
         design,
-        ind_cols[[li]],
-        domain,
-        mats = ctx$mats,
-        compute_se = FALSE,
-        rep_mat = ctx$rep_mat
+        x_name,
+        x_col,
+        x_meta,
+        na.rm,
+        label_values,
+        call = call
       )
-
-      if (is_categorical) {
-        # A level's n and n_weighted count the rows at that level, as in
-        # get_freqs(), not the rows of the whole group
-        cell$n <- as.integer(sum(domain * design@data[[ind_cols[[li]]]]))
-        cell$n_weighted <- if (is.na(cell$total)) 0 else cell$total
-        acc_focal <- c(
-          acc_focal,
-          .level_display(x_levels[[li]], vl_map, label_values)
-        )
-      }
-
-      if (
-        !no_variable && !is.na(cell$n) && cell$n > 0L && cell$n < min_cell_n
-      ) {
-        small_cell_ns <- c(small_cell_ns, cell$n)
-      }
-
-      acc_total <- c(acc_total, cell$total)
-      acc_se <- c(acc_se, cell$se)
-      acc_sesrs <- c(acc_sesrs, cell$se_srs)
-      acc_nw <- c(acc_nw, cell$n_weighted)
-      acc_joint <- c(acc_joint, list(cell$joint))
-
-      if (!no_variable) {
-        acc_n <- c(acc_n, cell$n)
-      }
-
-      if (length(group_vars) > 0L) {
-        acc_grp_rows <- c(acc_grp_rows, list(combo_row))
-      }
     }
-  }
-
-  # ── Taylor SE step ──────────────────────────────────────────────────────────
-  # One stacked .svy_recvar() call over every live cell gives the .vcov
-  # matrix, and each live cell's SE is read from its diagonal. Runs before
-  # any post-loop condition, so a lonely-PSU abort fires here.
-  se_step <- .taylor_se_step(design, acc_joint, acc_se, ctx)
-  acc_se <- se_step$se
-  v_all <- se_step$v
-
-  # ── Step 7: Small-cell warning ──────────────────────────────────────────────
-  n_small <- length(small_cell_ns)
-  if (n_small > 0L) {
-    cli::cli_warn(
-      c(
-        "!" = paste0(
-          "{n_small} cell{?s} {?has/have} fewer than {min_cell_n} unweighted ",
-          "observations. Estimates in these cells may be unreliable for ",
-          "public reporting (AAPOR guidance)."
-        )
-      ),
-      class = "surveycore_warning_small_cell"
-    )
-  }
+  )
+  acc_total <- run$total
+  acc_se <- run$se
 
   # ── Step 8: Build column vectors ────────────────────────────────────────────
   var_cols <- .add_variance_cols(
     se_vec = acc_se,
     estimate_vec = acc_total,
-    se_srs_vec = acc_sesrs,
+    se_srs_vec = run$se_srs,
     conf_level = conf_level,
     degf = degf,
     variance = variance
@@ -431,7 +266,7 @@ get_totals <- function(
   col_vecs <- list()
   if (is_categorical) {
     col_vecs[[x_name]] <- .focal_level_column(
-      acc_focal,
+      run$focal,
       x_meta$value_labels,
       label_values
     )
@@ -440,25 +275,11 @@ get_totals <- function(
   col_vecs <- c(col_vecs, var_cols)
 
   if (!no_variable) {
-    col_vecs$n <- acc_n
+    col_vecs$n <- run$n
   }
 
   if (isTRUE(n_weighted)) {
-    col_vecs$n_weighted <- acc_nw
-  }
-
-  # ── Step 9: Build groups_df ─────────────────────────────────────────────────
-  if (length(group_vars) > 0L && length(acc_grp_rows) > 0L) {
-    groups_df <- do.call(rbind, acc_grp_rows)
-    rownames(groups_df) <- NULL
-    groups_df <- .apply_group_labels(
-      groups_df,
-      group_vars,
-      design,
-      label_values
-    )
-  } else {
-    groups_df <- data.frame()
+    col_vecs$n_weighted <- run$n_weighted
   }
 
   # ── Step 10: Build meta_args ────────────────────────────────────────────────
@@ -481,7 +302,7 @@ get_totals <- function(
   # ci_low/ci_high columns use, so confint() returns the same interval.
   result <- .make_result_tibble(
     col_vecs,
-    groups_df,
+    run$groups_df,
     "survey_totals",
     design,
     meta_args,
@@ -489,9 +310,9 @@ get_totals <- function(
     estimate_cols = c("total"),
     statistic = "total"
   )
-  # Taylor: attach the matrix of the SE step. Replicate: v_all is NULL, so
+  # Taylor: attach the matrix of the SE step. Replicate: run$v is NULL, so
   # .svy_rep_vcov() computes it here, as before.
-  result <- .attach_joint_vcov(result, design, acc_joint, v = v_all)
+  result <- .attach_joint_vcov(result, design, run$joint, v = run$v)
   # confint() reads the unrounded estimate and SE by name (#499).
   result <- .store_confint_inputs(result, acc_total, acc_se)
 

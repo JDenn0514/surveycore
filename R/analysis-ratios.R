@@ -233,244 +233,39 @@ get_ratios <- function(
   domain_mask <- .apply_domain(design)
   degf <- Inf # Normal approximation; matches survey::svyratio() default
 
-  # ── Step 3: Single-level warning for group variables ──────────────────────
-  if (length(group_vars) > 0L) {
-    for (gv in group_vars) {
-      gv_vals <- design@data[[gv]][domain_mask]
-      uniq_lvls <- unique(gv_vals[!is.na(gv_vals)])
-      if (length(uniq_lvls) < 2L) {
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              "Grouping variable {.field {gv}} has only one observed level ",
-              if (length(uniq_lvls) == 1L) {
-                "({.val {as.character(uniq_lvls[[1L]])}})."
-              } else {
-                "."
-              },
-              " Grouped estimates will have a single row."
-            )
-          ),
-          class = "surveycore_warning_single_level"
-        )
-      }
-    }
-  }
-
-  # ── Step 4: Build group combinations ──────────────────────────────────────
-  if (length(group_vars) > 0L) {
-    group_cells <- .build_group_cells(
-      design@data,
-      group_vars,
-      domain_mask,
-      na.rm
-    )
-    group_combos <- group_cells$combos
-    n_combos <- nrow(group_combos)
-  } else {
-    group_combos <- data.frame()
-    n_combos <- 1L
-  }
-
-  # ── Step 5: Collect variable metadata ─────────────────────────────────────
+  # ── Steps 3 to 7: Cells, Taylor SE step, cell warnings ────────────────────
+  # .run_cells() warns on a single-level group, builds the group cells, runs
+  # .ratio_cells() over them, warns on small cells and builds groups_df.
   num_meta <- .extract_var_meta(design, num_name)
   denom_meta <- .extract_var_meta(design, denom_name)
-
-  # ── Step 6: Main accumulation loop ────────────────────────────────────────
-  acc_ratio <- numeric(0)
-  acc_se <- numeric(0)
-  acc_se_srs <- numeric(0)
-  acc_n <- integer(0)
-  acc_nw <- numeric(0)
-  acc_grp_rows <- vector("list", 0L)
-  acc_joint <- list()
-  # Taylor route only: each live cell's unscaled z influence column and its
-  # denominator total, kept until the SE step after the loop. NULL and NA
-  # for cells stored as "na" and on every other route.
-  acc_infl <- list()
-  acc_total_x <- numeric(0)
-
-  small_cell_ns <- integer(0)
-  tmp_col <- "..surveycore_ratio_lin.."
-
-  # Work shared by every cell, done once per call: the cluster matrices
-  # (Taylor) and the replicate matrix (replicate, also survey_nonprob with
-  # repweights). ctx$replicate selects the replicate SE dispatch below.
-  ctx <- .cell_context(design)
-
-  for (ci in seq_len(n_combos)) {
-    if (length(group_vars) > 0L) {
-      combo_row <- group_combos[ci, , drop = FALSE]
-      active_mask <- .cell_mask(
-        group_cells$rows[[ci]],
-        nrow(design@data)
-      )
-    } else {
-      active_mask <- domain_mask
-    }
-
-    # n: count of rows where BOTH numerator AND denominator are non-NA
-    na_either <- is.na(y_col) | is.na(x_col)
-    n_cell <- as.integer(sum(active_mask & !na_either))
-
-    # Small-cell check
-    if (n_cell > 0L && n_cell < min_cell_n) {
-      small_cell_ns <- c(small_cell_ns, n_cell)
-    }
-
-    # Build 0/1 domain vector based on na.rm setting
-    if (na.rm) {
-      domain_vec <- as.numeric(active_mask & !na_either)
-    } else {
-      domain_vec <- as.numeric(active_mask)
-    }
-
-    # Compute denominator total (for zero check + ratio point estimate).
-    # Calls 1 and 2 keep their own variance call: on the Taylor route the
-    # lonely-PSU aborts fire in call 1, before the zero-denominator check.
-    cell_x <- .total_cell(
-      design,
-      denom_name,
-      domain_vec,
-      mats = ctx$mats,
-      compute_se = TRUE,
-      rep_mat = ctx$rep_mat
-    )
-    total_x <- cell_x$total
-
-    # All denominator values zero → error
-    if (!is.na(total_x) && total_x == 0 && n_cell > 0L) {
-      cli::cli_abort(
-        c(
-          "x" = paste0(
-            "All values of the denominator ({.field {denom_name}}) are zero. ",
-            "Cannot compute ratio."
-          ),
-          "i" = paste0(
-            "Provide a denominator variable with at least ",
-            "one non-zero value."
-          )
-        ),
-        class = "surveycore_error_ratio_zero_denominator"
-      )
-    }
-
-    # Empty cell or NA propagation (na.rm = FALSE with NAs present)
-    if (is.na(total_x)) {
-      acc_ratio <- c(acc_ratio, NA_real_)
-      acc_se <- c(acc_se, NA_real_)
-      acc_se_srs <- c(acc_se_srs, NA_real_)
-      acc_n <- c(acc_n, n_cell)
-      acc_nw <- c(acc_nw, NA_real_)
-      acc_joint <- c(acc_joint, list(.joint_na()))
-      acc_infl <- c(acc_infl, list(NULL))
-      acc_total_x <- c(acc_total_x, NA_real_)
-      if (length(group_vars) > 0L) {
-        acc_grp_rows <- c(acc_grp_rows, list(combo_row))
-      }
-      next
-    }
-
-    # Compute numerator total and ratio estimate
-    cell_y <- .total_cell(
-      design,
-      num_name,
-      domain_vec,
-      mats = ctx$mats,
-      compute_se = TRUE,
-      rep_mat = ctx$rep_mat
-    )
-    total_y <- cell_y$total
-    ratio_est <- total_y / total_x
-
-    # SE dispatch: replicate uses direct per-replicate ratios;
-    # all other classes use the delta method via .total_cell(). On the
-    # Taylor route the cell skips its own variance call; the SE step below
-    # fills its SE. Nonprob SRS and two-phase keep the per-cell SE.
-    if (ctx$replicate) {
-      se_result <- .replicate_ratio_cell(
+  run <- .run_cells(
+    design,
+    group_vars,
+    domain_mask,
+    na.rm,
+    min_cell_n,
+    label_values,
+    compute = function(cells, call) {
+      .ratio_cells(
+        cells,
         design,
+        num_name,
+        denom_name,
         y_col,
         x_col,
-        domain_vec,
-        ratio_est,
-        total_x,
-        rep_mat = ctx$rep_mat
-      )
-    } else {
-      se_result <- .delta_ratio_cell(
-        design,
-        y_col,
-        x_col,
-        domain_vec,
-        ratio_est,
-        total_x,
-        tmp_col,
-        mats = ctx$mats,
-        compute_se = !ctx$taylor
+        na.rm,
+        call = call
       )
     }
-
-    acc_ratio <- c(acc_ratio, ratio_est)
-    acc_se <- c(acc_se, se_result$se)
-    acc_se_srs <- c(acc_se_srs, se_result$se_srs)
-    acc_n <- c(acc_n, n_cell)
-    acc_nw <- c(acc_nw, cell_x$n_weighted)
-    acc_joint <- c(acc_joint, list(se_result$joint))
-    acc_infl <- c(acc_infl, list(se_result$infl))
-    acc_total_x <- c(acc_total_x, total_x)
-
-    if (length(group_vars) > 0L) {
-      acc_grp_rows <- c(acc_grp_rows, list(combo_row))
-    }
-  }
-
-  # ── Taylor SE step ──────────────────────────────────────────────────────────
-  # The live cells' unscaled z columns go to .taylor_cell_se() in blocks of
-  # at most TAYLOR_SE_BLOCK, and each SE is divided by |total_x|. Each block
-  # then writes the scaled column z / total_x to joint$value and drops the
-  # unscaled one, so a cell holds one column at a time. acc_infl[j] <-
-  # list(NULL) keeps the positions; acc_infl[[j]] <- NULL would delete the
-  # element and shift every later cell. The .vcov matrix comes from one
-  # stacked call over the scaled columns. Runs before any post-loop
-  # condition.
-  v_all <- NULL
-  if (ctx$taylor) {
-    live <- which(!vapply(acc_infl, is.null, logical(1L)))
-    for (start in seq_len(ceiling(length(live) / TAYLOR_SE_BLOCK))) {
-      first <- (start - 1L) * TAYLOR_SE_BLOCK + 1L
-      blk <- live[first:min(length(live), first + TAYLOR_SE_BLOCK - 1L)]
-      vals <- do.call(cbind, acc_infl[blk])
-      acc_se[blk] <- .taylor_cell_se(vals, ctx$mats, ctx$lonely.psu) /
-        abs(acc_total_x[blk])
-      for (j in blk) {
-        acc_joint[[j]]$value <- acc_infl[[j]] / acc_total_x[[j]]
-        acc_infl[j] <- list(NULL)
-      }
-    }
-    v_all <- .joint_vcov(design, acc_joint, mats = ctx$mats)
-  }
-
-  # ── Step 7: Small-cell warning ─────────────────────────────────────────────
-  n_small <- length(small_cell_ns)
-  if (n_small > 0L) {
-    cli::cli_warn(
-      c(
-        "!" = paste0(
-          "{n_small} cell{?s} {?has/have} fewer than {min_cell_n} unweighted ",
-          "observations. Estimates in these cells may be unreliable for ",
-          "public reporting (AAPOR guidance)."
-        )
-      ),
-      class = "surveycore_warning_small_cell"
-    )
-  }
+  )
+  acc_ratio <- run$ratio
+  acc_se <- run$se
 
   # ── Step 8: Build variance columns ────────────────────────────────────────
   var_cols <- .add_variance_cols(
     se_vec = acc_se,
     estimate_vec = acc_ratio,
-    se_srs_vec = acc_se_srs,
+    se_srs_vec = run$se_srs,
     conf_level = conf_level,
     degf = degf,
     variance = variance
@@ -480,24 +275,10 @@ get_ratios <- function(
   col_vecs <- list()
   col_vecs$ratio <- acc_ratio
   col_vecs <- c(col_vecs, var_cols)
-  col_vecs$n <- acc_n
+  col_vecs$n <- run$n
 
   if (isTRUE(n_weighted)) {
-    col_vecs$n_weighted <- acc_nw
-  }
-
-  # ── Step 10: Build groups_df ──────────────────────────────────────────────
-  if (length(group_vars) > 0L && length(acc_grp_rows) > 0L) {
-    groups_df <- do.call(rbind, acc_grp_rows)
-    rownames(groups_df) <- NULL
-    groups_df <- .apply_group_labels(
-      groups_df,
-      group_vars,
-      design,
-      label_values
-    )
-  } else {
-    groups_df <- data.frame()
+    col_vecs$n_weighted <- run$n_weighted
   }
 
   # ── Step 11: Build meta_args ──────────────────────────────────────────────
@@ -516,7 +297,7 @@ get_ratios <- function(
   # ci_low/ci_high columns use, so confint() returns the same interval.
   result <- .make_result_tibble(
     col_vecs,
-    groups_df,
+    run$groups_df,
     "survey_ratios",
     design,
     meta_args,
@@ -524,9 +305,9 @@ get_ratios <- function(
     estimate_cols = c("ratio"),
     statistic = "ratio"
   )
-  # Taylor: attach the matrix of the SE step. Other routes: v_all is NULL,
+  # Taylor: attach the matrix of the SE step. Other routes: run$v is NULL,
   # so .attach_joint_vcov() computes it here (or stores none), as before.
-  result <- .attach_joint_vcov(result, design, acc_joint, v = v_all)
+  result <- .attach_joint_vcov(result, design, run$joint, v = run$v)
   # confint() reads the unrounded estimate and SE by name (#499).
   result <- .store_confint_inputs(result, acc_ratio, acc_se)
 

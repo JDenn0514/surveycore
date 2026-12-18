@@ -199,3 +199,98 @@
     n_weighted = N_d
   )
 }
+
+# ── .quantile_cells() ─────────────────────────────────────────────────────────
+#
+# The cell step of get_quantiles(), the `compute` of .run_cells(): one
+# Woodruff quantile per cell and probability. A cell's small-cell count is
+# checked once, not once per probability. Under na.rm = FALSE a cell with an
+# NA in x is undefined and gives NA rows.
+#
+# @param cells       The .group_cells_or_all() list.
+# @param design      A survey design object.
+# @param x_col       The analysis column.
+# @param probs       Numeric vector of probabilities.
+# @param conf_level  Numeric(1).
+# @param na.rm       Logical.
+# @param call        The get_quantiles() frame, for errors.
+# @return Named list: cell, small_ns (from .cell_loop()); quantile (the
+#   "p25"-style label), estimate, se, ci_low, ci_high, n, n_weighted, and df
+#   (each cell's Woodruff df).
+.quantile_cells <- function(
+  cells,
+  design,
+  x_col,
+  probs,
+  conf_level,
+  # nolint next: object_name_linter.
+  na.rm,
+  call = rlang::caller_env()
+) {
+  # Probability labels: 0.25 → "p25", 0.5 → "p50", etc.
+  prob_labels <- paste0("p", round(probs * 100))
+
+  # Work shared by every cell and probability, done once per call: the
+  # cluster matrices (Taylor) and the replicate matrix (replicate).
+  ctx <- .cell_context(design)
+
+  loop <- .cell_loop(cells, function(mask) {
+    # Build active_domain: exclude NAs for quantile computation
+    has_na_in_domain <- any(is.na(x_col[mask]))
+    active_domain <- as.numeric(mask & !is.na(x_col))
+    n_d_combo <- as.integer(sum(active_domain > 0))
+
+    # Woodruff df over the rows this cell's quantile uses, as
+    # survey::svyquantile() takes degf() of the subset, na.rm-reduced,
+    # svyby() group design (issue #326).
+    degf_w <- .degf(design, rows = active_domain > 0)
+
+    rows <- vector("list", length(probs))
+    for (pi in seq_along(probs)) {
+      prob <- probs[[pi]]
+
+      # na.rm = FALSE with NAs: the cell is undefined
+      if (!na.rm && has_na_in_domain) {
+        n_in_mask <- as.integer(sum(mask))
+        cell <- list(
+          estimate = NA_real_,
+          se = NA_real_,
+          ci_low = NA_real_,
+          ci_high = NA_real_,
+          se_srs = NA_real_,
+          n = n_in_mask,
+          n_weighted = NA_real_
+        )
+      } else {
+        cell <- .quantile_woodruff_cell(
+          design,
+          x_col,
+          active_domain,
+          prob,
+          conf_level,
+          degf_w,
+          ctx,
+          call = call
+        )
+      }
+      cell$label <- prob_labels[[pi]]
+      cell$degf <- degf_w
+      rows[[pi]] <- cell
+    }
+    # Small cell check: once per combo (n is the same across all probs)
+    list(rows = rows, check_n = n_d_combo)
+  })
+
+  list(
+    cell = loop$cell,
+    small_ns = loop$small_ns,
+    quantile = .cell_col(loop, "label", character(0)),
+    estimate = .cell_col(loop, "estimate", numeric(0)),
+    se = .cell_col(loop, "se", numeric(0)),
+    ci_low = .cell_col(loop, "ci_low", numeric(0)),
+    ci_high = .cell_col(loop, "ci_high", numeric(0)),
+    n = .cell_col(loop, "n", integer(0)),
+    n_weighted = .cell_col(loop, "n_weighted", numeric(0)),
+    df = .cell_col(loop, "degf", numeric(0))
+  )
+}

@@ -2386,3 +2386,60 @@ test_that("assigning data with no marker column raises no condition", {
   expect_false(surveycore::SURVEYCORE_DOMAIN_COL %in% names(design@data))
   expect_identical(design@data$y1, new_data$y1)
 })
+
+
+# ── Category 18: the shared cell loop ────────────────────────────────────────
+
+# A 1-weight design with one group column, for the cell-loop helpers.
+.cl_cells <- function(grp, group_vars = "grp") {
+  design <- as_survey(
+    data.frame(grp = grp, w = 1, y = seq_along(grp)),
+    weights = w
+  )
+  .group_cells_or_all(
+    design,
+    group_vars,
+    rep(TRUE, length(grp)),
+    na.rm = TRUE,
+    min_cell_n = 30L
+  )
+}
+
+test_that(".cell_loop() maps each result row to its cell, in cell order", {
+  cells <- .cl_cells(c("B", "A", "B", "C"))
+  loop <- .cell_loop(cells, function(mask) {
+    rows <- lapply(seq_len(sum(mask)), function(i) list(n = sum(mask)))
+    list(rows = rows, check_n = NULL)
+  })
+  # Cells A, B, C have 1, 2 and 1 rows; each cell returns one record per row.
+  expect_identical(loop$cell, c(1L, 2L, 2L, 3L))
+  expect_identical(.cell_col(loop, "n", integer(0)), c(1L, 2L, 2L, 1L))
+  expect_identical(loop$small_ns, integer(0))
+})
+
+test_that(".cell_loop() counts a small cell only for a non-NA n above 0", {
+  cells <- .cl_cells(c("A", "B", "C", "D"))
+  ns <- c(NA_integer_, 0L, 29L, 30L)
+  loop <- .cell_loop(cells, function(mask) {
+    list(rows = list(list()), check_n = ns[[which(mask)]])
+  })
+  expect_identical(loop$small_ns, 29L)
+})
+
+test_that(".cell_loop() appends to an earlier result passed as acc", {
+  cells <- .cl_cells(c("A", "B"), group_vars = character(0))
+  fn <- function(mask) list(rows = list(list(v = 1), list(v = 2)), check_n = 5L)
+  first <- .cell_loop(cells, fn)
+  both <- .cell_loop(cells, fn, acc = first)
+  expect_identical(both$cell, c(1L, 1L, 1L, 1L))
+  expect_identical(both$small_ns, c(5L, 5L))
+  expect_identical(.cell_col(both, "v", numeric(0)), c(1, 2, 1, 2))
+})
+
+test_that(".cell_col() keeps the type of an empty column and NULL list items", {
+  expect_identical(.cell_col(NULL, "n", integer(0)), integer(0))
+  expect_identical(.cell_col(NULL, "joint", list()), list())
+  loop <- list(rows = list(list(j = NULL, x = NA), list(j = 1, x = 2.5)))
+  expect_identical(.cell_col(loop, "j", list()), list(NULL, 1))
+  expect_identical(.cell_col(loop, "x", numeric(0)), c(NA, 2.5))
+})

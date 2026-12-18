@@ -413,3 +413,182 @@
     )
   }
 }
+
+# ── .expand_level_indicators() ────────────────────────────────────────────────
+#
+# Step 5b of get_totals(): expand a categorical x into one 0/1 indicator
+# column per level. A level total is the total of its indicator (matches
+# survey::svytotal() on a factor). The indicators are written to temporary
+# columns so every design class reuses the numeric .total_cell() path
+# unchanged.
+#
+# Aborts with surveycore_error_all_na when every domain value is NA under
+# na.rm = FALSE; warns with surveycore_warning_all_na_totals when na.rm = TRUE
+# leaves no level.
+#
+# @return Named list: design (with the indicator columns added), levels
+#   (the .get_levels() levels), cols (the indicator column names), vl_map
+#   (the .value_label_map() map).
+.expand_level_indicators <- function(
+  design,
+  x_name,
+  x_col,
+  x_meta,
+  domain_mask,
+  # nolint next: object_name_linter.
+  na.rm,
+  call = rlang::caller_env()
+) {
+  x_domain <- x_col[domain_mask]
+  if (!na.rm && all(is.na(x_domain))) {
+    cli::cli_abort(
+      c(
+        "x" = "All values of {.field {x_name}} are {.code NA}.",
+        "i" = paste0(
+          "Cannot compute estimate with {.arg na.rm = FALSE}. ",
+          "Set {.arg na.rm = TRUE} to exclude {.code NA} values."
+        )
+      ),
+      call = call,
+      class = "surveycore_error_all_na"
+    )
+  }
+  x_levels <- .get_levels(x_domain, na.rm)
+  if (length(x_levels) == 0L) {
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "All values of {.field {x_name}} are {.code NA} with ",
+          "{.arg na.rm = TRUE}. Returning 0 rows."
+        )
+      ),
+      class = "surveycore_warning_all_na_totals"
+    )
+  }
+  vl_map <- .value_label_map(x_meta$value_labels, x_col)
+  ind_cols <- paste0("..surveycore_level_", seq_along(x_levels), "..")
+  ind_data <- design@data
+  for (li in seq_along(x_levels)) {
+    lvl <- x_levels[[li]]
+    ind_data[[ind_cols[[li]]]] <- if (is.na(lvl)) {
+      as.numeric(is.na(x_col))
+    } else {
+      as.numeric(!is.na(x_col) & x_col == lvl)
+    }
+  }
+  design@data <- ind_data
+  list(design = design, levels = x_levels, cols = ind_cols, vl_map = vl_map)
+}
+
+# ── .total_cells() ────────────────────────────────────────────────────────────
+#
+# The cell step of get_totals(), the `compute` of .run_cells(): one total
+# per cell (per cell and level for a categorical x), then the Taylor SE
+# step. Taylor cells skip their own variance call; the SE step fills their
+# SE from one stacked .svy_recvar() call over every live cell, which also
+# gives the .vcov matrix. The SE step runs before any post-loop condition,
+# so a lonely-PSU abort fires there.
+#
+# @param cells   The .group_cells_or_all() list.
+# @param design  A survey design object.
+# @param x_name  Character(1), or NULL for the population size.
+# @param x_col   Its column, or NULL.
+# @param x_meta  The .extract_var_meta() list of x, or NULL.
+# @param na.rm, label_values  As in get_totals().
+# @param call    The get_totals() frame, for errors.
+# @return Named list: cell, small_ns (from .cell_loop()); focal (the level
+#   display of each row; categorical x only), total, se, se_srs, n,
+#   n_weighted, joint, and v (the .taylor_se_step() matrix, or NULL).
+.total_cells <- function(
+  cells,
+  design,
+  x_name,
+  x_col,
+  x_meta,
+  # nolint next: object_name_linter.
+  na.rm,
+  label_values,
+  call = rlang::caller_env()
+) {
+  no_variable <- is.null(x_name)
+  is_categorical <- !no_variable && !is.numeric(x_col)
+  if (is_categorical) {
+    ind <- .expand_level_indicators(
+      design,
+      x_name,
+      x_col,
+      x_meta,
+      cells$domain_mask,
+      na.rm,
+      call = call
+    )
+    design <- ind$design
+    x_levels <- ind$levels
+    ind_cols <- ind$cols
+  } else {
+    # One pass per group combination, totalling x itself (or the weights)
+    x_levels <- list(NULL)
+    ind_cols <- list(x_name)
+  }
+
+  # Work shared by every cell, done once per call: the cluster matrices
+  # (Taylor) and the replicate matrix (replicate). Built after step 5b; the
+  # indicator columns are not design columns, so both are the same either
+  # way.
+  ctx <- .cell_context(design)
+
+  loop <- .cell_loop(cells, function(mask) {
+    if (no_variable) {
+      # Population size: domain includes all in-mask rows (no NA filtering)
+      domain <- as.numeric(mask)
+    } else {
+      domain <- .mean_domain_vec(mask, x_col, na.rm)
+    }
+    rows <- vector("list", length(x_levels))
+    check_n <- NULL
+    for (li in seq_along(x_levels)) {
+      cell <- .total_cell(
+        design,
+        ind_cols[[li]],
+        domain,
+        mats = ctx$mats,
+        compute_se = FALSE,
+        rep_mat = ctx$rep_mat,
+        call = call
+      )
+      if (is_categorical) {
+        # A level's n and n_weighted count the rows at that level, as in
+        # get_freqs(), not the rows of the whole group
+        cell$n <- as.integer(sum(domain * design@data[[ind_cols[[li]]]]))
+        cell$n_weighted <- if (is.na(cell$total)) 0 else cell$total
+        cell$focal <- .level_display(x_levels[[li]], ind$vl_map, label_values)
+      }
+      if (!no_variable) {
+        check_n <- c(check_n, cell$n)
+      }
+      rows[[li]] <- cell
+    }
+    list(rows = rows, check_n = check_n)
+  })
+
+  joint <- .cell_col(loop, "joint", list())
+  se_step <- .taylor_se_step(
+    design,
+    joint,
+    .cell_col(loop, "se", numeric(0)),
+    ctx,
+    call = call
+  )
+  list(
+    cell = loop$cell,
+    small_ns = loop$small_ns,
+    focal = .cell_col(loop, "focal", character(0)),
+    total = .cell_col(loop, "total", numeric(0)),
+    se = se_step$se,
+    se_srs = .cell_col(loop, "se_srs", numeric(0)),
+    n = .cell_col(loop, "n", integer(0)),
+    n_weighted = .cell_col(loop, "n_weighted", numeric(0)),
+    joint = joint,
+    v = se_step$v
+  )
+}
