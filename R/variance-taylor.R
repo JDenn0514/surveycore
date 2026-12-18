@@ -725,7 +725,10 @@
 #   - a later stage with a population size (.svy_multistage() recurses);
 #   - a PSU code in more than one stratum (nest = FALSE with an id repeated
 #     across strata; .svy_onestage() counts it once per stratum);
-#   - a population size that is NA or not constant within a PSU.
+#   - a population size that is NA or not constant within a stratum (the
+#     scale then varies within the stratum, and .svy_onestage_loop() pairs
+#     the per-PSU scales in row order with the PSU totals in code order, so
+#     its result depends on the row order of the data).
 .pair_psu_frame <- function(mats) {
   popsize <- mats$fpcs$popsize
   if (!is.null(popsize) && ncol(mats$clusters_mat) > 1L) {
@@ -742,7 +745,9 @@
   }
   if (!is.null(popsize)) {
     popsize <- popsize[, 1L]
-    if (!isTRUE(all(popsize[first][psu] == popsize))) {
+    first_h <- integer(max(strata))
+    first_h[rev(strata)] <- rev(seq_along(strata))
+    if (!isTRUE(all(popsize[first_h][strata] == popsize))) {
       return(NULL)
     }
     popsize <- popsize[first]

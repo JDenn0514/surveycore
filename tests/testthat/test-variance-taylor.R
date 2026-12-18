@@ -2293,7 +2293,7 @@ test_that(".pair_psu_frame() takes stage 1 of a multistage design", {
   )
 })
 
-test_that(".pair_psu_frame() refuses a popsize that is NA or varies in a PSU", {
+test_that(".pair_psu_frame() refuses a popsize that is NA or varies in a stratum", {
   mats <- list(
     clusters_mat = matrix(c(1L, 1L, 2L, 2L), ncol = 1L),
     strata_mat = matrix(c(1L, 1L, 1L, 1L), ncol = 1L),
@@ -2302,6 +2302,9 @@ test_that(".pair_psu_frame() refuses a popsize that is NA or varies in a PSU", {
       popsize = matrix(c(10, 12, 10, 10), ncol = 1L)
     )
   )
+  expect_null(surveycore:::.pair_psu_frame(mats))
+  # Constant within each PSU, different between the two PSUs of stratum 1
+  mats$fpcs$popsize <- matrix(c(10, 10, 12, 12), ncol = 1L)
   expect_null(surveycore:::.pair_psu_frame(mats))
   mats$fpcs$popsize <- matrix(c(10, 10, NA, NA), ncol = 1L)
   expect_null(surveycore:::.pair_psu_frame(mats))
@@ -2379,6 +2382,34 @@ test_that(".vcov_pair_taylor() gives a PSU with no pair row a zero total", {
   df <- .pair_route_frame()
   dom <- as.numeric(df$psu != df$psu[[200L]])
   sc <- as_survey(df, ids = psu, weights = wt, strata = strata, nest = TRUE)
+  expect_identical(
+    .pair_fast_sigma(sc, "y1", "y2", dom),
+    .pair_full_sigma(sc, "y1", "y2", dom)
+  )
+})
+
+test_that(".vcov_pair_taylor() keeps the row route for an FPC that varies in a stratum", {
+  # For such an FPC .svy_onestage() pairs per-PSU scales in row order with
+  # PSU totals in code order, so its result depends on the row order. The
+  # PSU-total route would pair them in code order and give another number;
+  # the row route keeps today's.
+  df <- make_survey_data(seed = 7L)
+  n_psu <- tapply(df$psu, df$strata, function(v) length(unique(v)))
+  df$pop <- (n_psu * 4)[as.character(df$strata)] +
+    (as.integer(factor(df$psu)) %% 3L) * 5
+  set.seed(3L)
+  df <- df[sample(nrow(df)), ]
+  sc <- as_survey(
+    df,
+    ids = psu,
+    strata = strata,
+    weights = wt,
+    fpc = pop,
+    nest = TRUE
+  )
+  mats <- surveycore:::.build_cluster_matrices(sc@data, sc@variables)
+  expect_null(surveycore:::.pair_psu_frame(mats))
+  dom <- rep(1, nrow(df))
   expect_identical(
     .pair_fast_sigma(sc, "y1", "y2", dom),
     .pair_full_sigma(sc, "y1", "y2", dom)
