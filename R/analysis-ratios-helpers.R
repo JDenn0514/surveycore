@@ -256,7 +256,7 @@
   }
   g <- eng$g
   live <- eng$live
-  sums <- .cell_engine_sums(cbind(eng$w * y, eng$w * x), g, eng$G)
+  sums <- .cell_engine_sums(cbind(eng$w * y, eng$w * x), g, eng$n_cells)
   total_y <- sums[, 1L]
   total_x <- sums[, 2L]
   if (any(live & total_x == 0)) {
@@ -284,12 +284,12 @@
   }
   srs <- .cell_engine_srs_var(eng, ifelse(live[g], z, 0))[, 1L]
   list(
-    cell = seq_len(eng$G),
+    cell = seq_len(eng$n_cells),
     small_ns = .cell_engine_small(eng$n_g, min_cell_n),
     ratio = ifelse(live, ratio, NA_real_),
-    se_srs = ifelse(live, eng$N_g * sqrt(srs) / abs(total_x), NA_real_),
+    se_srs = ifelse(live, eng$w_sum * sqrt(srs) / abs(total_x), NA_real_),
     n = eng$n_g,
-    n_weighted = ifelse(live, eng$N_g, NA_real_),
+    n_weighted = ifelse(live, eng$w_sum, NA_real_),
     se = var$se,
     joint = NULL,
     v = var$v

@@ -581,7 +581,7 @@
   min_cell_n,
   call = rlang::caller_env()
 ) {
-  G <- eng$G
+  n_cells <- eng$n_cells
   g <- eng$g
   if (!is.null(ind)) {
     k <- length(ind$levels)
@@ -597,7 +597,7 @@
   }
   # One output row per (cell, column), cell by cell
   live <- rep(eng$live, each = k)
-  est <- as.vector(t(.cell_engine_sums(eng$w * y, g, G)))
+  est <- as.vector(t(.cell_engine_sums(eng$w * y, g, n_cells)))
   if (eng$route == "taylor") {
     infl <- eng$w * y
     if (!all(is.finite(infl))) {
@@ -618,26 +618,26 @@
       eng,
       ones = TRUE,
       key = (g - 1L) * k + lvl,
-      K = G * k
+      n_keys = n_cells * k
     )[[1L]]
     var <- .cell_engine_rep_se(eng, theta, est, live, call = call)
   }
-  N <- rep(eng$N_g, each = k)
+  w_sum <- rep(eng$w_sum, each = k)
   srs <- as.vector(t(.cell_engine_srs_var(eng, y)))
   out <- list(
-    cell = rep(seq_len(G), each = k),
+    cell = rep(seq_len(n_cells), each = k),
     small_ns = integer(0),
     focal = character(0),
     total = ifelse(live, est, NA_real_),
     se = var$se,
-    se_srs = ifelse(live, N * sqrt(srs), NA_real_),
+    se_srs = ifelse(live, w_sum * sqrt(srs), NA_real_),
     n = integer(0),
-    n_weighted = ifelse(live, N, 0),
+    n_weighted = ifelse(live, w_sum, 0),
     joint = NULL,
     v = var$v
   )
   if (!is.null(ind)) {
-    out$n <- as.vector(t(.cell_engine_sums(y, g, G)))
+    out$n <- as.vector(t(.cell_engine_sums(y, g, n_cells)))
     out$n <- as.integer(out$n)
     out$n_weighted <- ifelse(live, est, 0)
     out$focal <- vapply(
@@ -647,7 +647,7 @@
       vl_map = ind$vl_map,
       label_values = label_values,
       USE.NAMES = FALSE
-    )[rep(seq_len(k), G)]
+    )[rep(seq_len(k), n_cells)]
   } else if (!is.null(x_col)) {
     out$n <- ifelse(eng$live, eng$n_g, 0L)
   }

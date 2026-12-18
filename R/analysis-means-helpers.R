@@ -499,7 +499,7 @@
 # ── .mean_cells_engine() ──────────────────────────────────────────────────────
 #
 # Every cell's mean on the cell engine. The influence value of a row is
-# w * (y - ybar) / N in its cell. Returns NULL, before any condition, when a
+# w * (y - ybar) / w_sum in its cell. Returns NULL, before any condition, when a
 # value or an influence value is not finite.
 #
 # @param eng         The .cell_engine_setup() list.
@@ -520,10 +520,10 @@
   }
   g <- eng$g
   live <- eng$live
-  N <- eng$N_g
-  ybar <- .cell_engine_sums(eng$w * y, g, eng$G)[, 1L] / N
+  w_sum <- eng$w_sum
+  ybar <- .cell_engine_sums(eng$w * y, g, eng$n_cells)[, 1L] / w_sum
   if (eng$route == "taylor") {
-    infl <- eng$w * (y - ybar[g]) / N[g]
+    infl <- eng$w * (y - ybar[g]) / w_sum[g]
     infl[!live[g]] <- 0
     if (!all(is.finite(infl))) {
       return(NULL)
@@ -543,14 +543,14 @@
   n <- ifelse(live, eng$n_g, 0L)
   srs <- .cell_engine_srs_var(eng, y)[, 1L]
   list(
-    cell = seq_len(eng$G),
+    cell = seq_len(eng$n_cells),
     small_ns = .cell_engine_small(n, min_cell_n),
     mean = ifelse(live, ybar, NA_real_),
     se = var$se,
     se_srs = ifelse(live, sqrt(srs), NA_real_),
     n = n,
-    n_weighted = ifelse(live, N, 0),
-    df = rep(Inf, eng$G),
+    n_weighted = ifelse(live, w_sum, 0),
+    df = rep(Inf, eng$n_cells),
     joint = NULL,
     v = var$v
   )

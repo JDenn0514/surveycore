@@ -1588,6 +1588,7 @@ TAYLOR_SE_BLOCK <- 32L
 # ENGINE_PSU_BLOCK is the most columns of the n_b x columns matrix that
 # .cell_engine_psu_totals() sums by PSU in one rowsum() call. 32 columns of
 # 1e5 rows are 25 MB.
+# nolint next: object_name_linter.
 ENGINE_PSU_BLOCK <- 32L
 
 # ── .cell_context() ───────────────────────────────────────────────────────────
@@ -2033,10 +2034,10 @@ ENGINE_PSU_BLOCK <- 32L
 #
 # Every cell of one call in one pass over the rows, in place of one pass per
 # cell. A cell's influence column is zero outside the cell, and
-# .svy_onestage() first sums each column by PSU. So the PSU x cell totals
-# come from one rowsum() keyed by (cell, PSU), and the variance step runs on
-# a P x cells matrix in place of an n x cells one. Inside one PSU, rowsum()
-# adds the same values in the same row order as the per-cell path does. On a
+# .svy_onestage() first sums each column by PSU. So the engine builds the
+# PSU x cell totals first, and the variance step runs on an n_psus x cells
+# matrix in place of an n x cells one. Inside one PSU, rowsum() adds the same
+# values in the same row order as the per-cell path does. On a
 # replicate design, the replicate totals of every cell come from one keyed
 # rowsum() of the replicate matrix (one crossprod() when there is one cell).
 #
@@ -2048,7 +2049,7 @@ ENGINE_PSU_BLOCK <- 32L
 #   .cell_engine_setup()       NULL (the caller keeps the per-cell path) or
 #                              the `eng` list below
 #   .cell_engine_sums()        cells x k sums by a dense key
-#   .cell_engine_psu_totals()  the P x (cells * k) totals of influence
+#   .cell_engine_psu_totals()  the n_psus x (cells * k) totals of influence
 #                              columns (Taylor)
 #   .cell_engine_taylor_se()   the variance of those totals: SE and vcov
 #   .cell_engine_rep_sums()    the R x cells replicate totals (replicate)
@@ -2078,10 +2079,10 @@ ENGINE_PSU_BLOCK <- 32L
 #                rows whose values can enter a cell (the non-NA rows).
 # @param na.rm   Logical.
 # @return NULL, or a named list: route ("taylor" or "replicate"); rows (the
-#   data rows that enter a cell, ascending); g (the cell of each, 1..G); G
-#   (the number of cells); w (the weights on rows); n_g (rows per cell);
-#   N_g (weight total per cell); live (n_g > 0 & N_g > 0, the cells the
-#   per-cell path does not return as empty); lonely.psu; vars (the design
+#   data rows that enter a cell, ascending); g (the cell of each,
+#   1..n_cells); n_cells (the number of cells); w (the weights on rows);
+#   n_g (rows per cell); w_sum (weight total per cell); live (n_g > 0 & w_sum > 0, the cells the
+#   per-cell path does not return as empty); lonely_psu; vars (the design
 #   @variables). Taylor adds pf (the .cell_engine_psu_frame() list) and psu
 #   (the PSU of each row). Replicate adds rep_mat (the n x R double matrix of
 #   replicate weights).
@@ -2092,24 +2093,17 @@ ENGINE_PSU_BLOCK <- 32L
   # nolint next: object_name_linter.
   na.rm
 ) {
-  route <- if (S7::S7_inherits(design, survey_taylor)) {
-    "taylor"
-  } else if (S7::S7_inherits(design, survey_replicate)) {
-    "replicate"
-  }
-  calibrated <- !is.null(route) &&
-    !is.null(design@calibration) &&
-    length(design@calibration) > 0L
-  if (!isTRUE(na.rm) || is.null(route) || calibrated || cells$n == 0L) {
+  route <- .cell_engine_route(design, na.rm)
+  if (is.null(route) || cells$n == 0L) {
     return(NULL)
   }
   vars <- design@variables
-  lonely.psu <- getOption("survey.lonely.psu", "remove")
+  lonely_psu <- getOption("survey.lonely.psu", "remove")
   pf <- NULL
   if (route == "taylor") {
     pf <- .cell_engine_psu_frame(
       .build_cluster_matrices(design@data, vars),
-      lonely.psu
+      lonely_psu
     )
     if (is.null(pf)) {
       return(NULL)
@@ -2123,32 +2117,44 @@ ENGINE_PSU_BLOCK <- 32L
   if (!all(is.finite(w))) {
     return(NULL)
   }
-  G <- cells$n
-  n_g <- tabulate(g, nbins = G)
-  N_g <- .cell_engine_sums(w, g, G)[, 1L]
+  n_cells <- cells$n
+  n_g <- tabulate(g, nbins = n_cells)
+  w_sum <- .cell_engine_sums(w, g, n_cells)[, 1L]
   eng <- list(
     route = route,
     rows = rows,
     g = g,
-    G = G,
+    n_cells = n_cells,
     w = w,
     n_g = n_g,
-    N_g = N_g,
-    live = n_g > 0L & N_g > 0,
-    lonely.psu = lonely.psu,
+    w_sum = w_sum,
+    live = n_g > 0L & w_sum > 0,
+    lonely_psu = lonely_psu,
     vars = vars
   )
   if (route == "taylor") {
     eng$pf <- pf
     eng$psu <- pf$psu[rows]
   } else {
-    rep_mat <- as.matrix(design@data[, vars$repweights, drop = FALSE])
-    if (!is.double(rep_mat)) {
-      storage.mode(rep_mat) <- "double"
-    }
-    eng$rep_mat <- rep_mat
+    eng$rep_mat <- as.matrix(design@data[, vars$repweights, drop = FALSE])
+    storage.mode(eng$rep_mat) <- "double"
   }
   eng
+}
+
+# "taylor" or "replicate" when the engine covers the design and na.rm, else
+# NULL: na.rm = FALSE, another design class, or a design with calibration.
+# nolint next: object_name_linter.
+.cell_engine_route <- function(design, na.rm) {
+  route <- if (S7::S7_inherits(design, survey_taylor)) {
+    "taylor"
+  } else if (S7::S7_inherits(design, survey_replicate)) {
+    "replicate"
+  }
+  if (is.null(route) || !isTRUE(na.rm) || length(design@calibration) > 0L) {
+    return(NULL)
+  }
+  route
 }
 
 # The cell of each data row (1..cells$n), 0 for a row in no cell.
@@ -2181,34 +2187,23 @@ ENGINE_PSU_BLOCK <- 32L
 #     within a stratum depends on the row order.
 #
 # @param mats        The .build_cluster_matrices() list.
-# @param lonely.psu  The survey.lonely.psu option value.
-# @return NULL, or a named list: psu (the PSU of each data row, 1..P), P,
-#   strata, n_psu and fpc (one per PSU; fpc NULL without a population size).
-.cell_engine_psu_frame <- function(mats, lonely.psu) {
+# @param lonely_psu  The survey.lonely.psu option value.
+# @return NULL, or a named list: psu (the PSU of each data row, 1..n_psus),
+#   n_psus, strata, n_psu and fpc (one per PSU; fpc NULL without a population
+#   size).
+.cell_engine_psu_frame <- function(mats, lonely_psu) {
   popsize <- mats$fpcs$popsize
-  known <- c("remove", "adjust", "certainty", "average", "fail")
-  if (
-    (!is.null(popsize) && ncol(mats$clusters_mat) > 1L) ||
-      !(is.character(lonely.psu) &&
-        length(lonely.psu) == 1L &&
-        lonely.psu %in% known)
-  ) {
+  if (!is.null(popsize) && ncol(mats$clusters_mat) > 1L) {
     return(NULL)
   }
   s <- mats$strata_mat[, 1L]
   clusters <- mats$clusters_mat[, 1L]
   n_psu <- mats$fpcs$sampsize[, 1L]
   fpc <- if (!is.null(popsize)) popsize[, 1L]
-  if (!is.null(fpc)) {
-    f <- ifelse(fpc == Inf, 1, (fpc - n_psu) / fpc)
-    if (anyNA(f)) {
-      return(NULL)
-    }
-    f_h <- numeric(max(s))
-    f_h[rev(s)] <- rev(f)
-    if (!all(f == f_h[s])) {
-      return(NULL)
-    }
+  if (
+    !.cell_engine_lonely_known(lonely_psu) || !.cell_engine_f_ok(fpc, n_psu, s)
+  ) {
+    return(NULL)
   }
   psu_stratum <- integer(max(clusters))
   psu_stratum[clusters] <- s
@@ -2217,33 +2212,68 @@ ENGINE_PSU_BLOCK <- 32L
   } else {
     .group_codes(clusters, s)
   }
-  P <- max(psu)
+  n_psus <- max(psu)
   # First row of each PSU: assigning in reverse leaves the first row
-  first <- integer(P)
+  first <- integer(n_psus)
   first[rev(psu)] <- rev(seq_along(psu))
   list(
     psu = psu,
-    P = P,
+    n_psus = n_psus,
     strata = s[first],
     n_psu = n_psu[first],
     fpc = if (!is.null(fpc)) fpc[first]
   )
 }
 
+# TRUE when x is one of the five survey.lonely.psu values that the
+# .svy_onestage() fast path knows.
+.cell_engine_lonely_known <- function(x) {
+  is.character(x) &&
+    length(x) == 1L &&
+    x %in% c("remove", "adjust", "certainty", "average", "fail")
+}
+
+# TRUE when there is no population size, or when the stage-1 correction
+# (fpc - n) / fpc of every row is known and constant within its stratum s.
+.cell_engine_f_ok <- function(fpc, n_psu, s) {
+  if (is.null(fpc)) {
+    return(TRUE)
+  }
+  f <- ifelse(fpc == Inf, 1, (fpc - n_psu) / fpc)
+  if (anyNA(f)) {
+    return(FALSE)
+  }
+  f_h <- numeric(max(s))
+  f_h[rev(s)] <- rev(f)
+  all(f == f_h[s])
+}
+
 # ── .cell_engine_sums() ───────────────────────────────────────────────────────
 #
-# The G x k sums of the columns of x by the dense key g (1..G), with a zero
-# row for a key that has no row. With one key every row is in it, so
-# colSums() gives the sums without the hash pass of rowsum().
-.cell_engine_sums <- function(x, g, G) {
+# The n_cells x k sums of the columns of x by the dense key g (1..n_cells),
+# with a zero row for a key that has no row.
+#
+# Each sum is sum() (or colSums()) over the cell's rows in row order. These
+# add in extended precision, as the per-cell path's sum() calls do, so each
+# result has the per-cell path's bits. rowsum() adds in double precision: a
+# cell whose weighted values cancel to exactly 0, or whose values are all
+# one number, then gets a total or a mean off by rounding noise. That noise
+# turned a zero ratio denominator into 5.6e-17 (no abort) and the deff of a
+# constant cell from NaN into 1.87. With one key every row is in it, so
+# colSums() gives the sums directly.
+.cell_engine_sums <- function(x, g, n_cells) {
   x <- as.matrix(x)
-  if (G == 1L) {
+  if (n_cells == 1L) {
     return(matrix(colSums(x), 1L))
   }
-  out <- matrix(0, G, ncol(x))
-  if (length(g) > 0L) {
-    s <- rowsum(x, g, reorder = FALSE)
-    out[as.integer(rownames(s)), ] <- s
+  out <- matrix(0, n_cells, ncol(x))
+  counts <- tabulate(g, nbins = n_cells)
+  # order() is stable, so the rows of a cell keep their order
+  xs <- x[order(g), , drop = FALSE]
+  last <- cumsum(counts)
+  for (cell in which(counts > 0L)) {
+    in_cell <- (last[[cell]] - counts[[cell]] + 1L):last[[cell]]
+    out[cell, ] <- colSums(xs[in_cell, , drop = FALSE])
   }
   out
 }
@@ -2252,36 +2282,36 @@ ENGINE_PSU_BLOCK <- 32L
 #
 # The PSU totals of k influence columns per cell (Taylor).
 #
-# A rowsum() keyed by (cell, PSU) hashes P x G keys and names P x G rows:
-# 36 ms for 24 cells on 1e5 rows and 3,000 PSUs. Here each block of cells
-# writes its rows' values into an n_b x (cells * k) matrix, zero outside a
-# row's own cell, and one rowsum() by PSU sums it: 16 ms. A sum with added
-# zeros has the same bits, so each total equals the per-cell path's. Blocks
-# of at most ENGINE_PSU_BLOCK columns bound the matrix; every row is in one
-# cell, so each row is read once. One column needs no matrix: a rowsum()
+# A rowsum() keyed by (cell, PSU) hashes n_psus x n_cells keys and names as
+# many rows: 36 ms for 24 cells on 1e5 rows and 3,000 PSUs. Here each block
+# of cells writes its rows' values into an n_b x (cells * k) matrix, zero
+# outside a row's own cell, and one rowsum() by PSU sums it: 16 ms. A sum
+# with added zeros has the same bits, so each total equals the per-cell
+# path's. Blocks of at most ENGINE_PSU_BLOCK columns bound the matrix; every
+# row is in one cell, so each row is read once. One column needs no matrix: a rowsum()
 # padded with one zero per PSU returns every PSU in order.
 #
 # @param eng   The .cell_engine_setup() list (route "taylor").
 # @param infl  Numeric matrix (or vector, k = 1), one row per eng$rows.
-# @return P x (G * k) matrix; column (cell - 1) * k + j holds column j of
-#   cell `cell`.
+# @return n_psus x (n_cells * k) matrix; column (cell - 1) * k + j holds
+#   column j of cell `cell`.
 .cell_engine_psu_totals <- function(eng, infl) {
   infl <- as.matrix(infl)
-  P <- eng$pf$P
-  G <- eng$G
+  n_psus <- eng$pf$n_psus
+  n_cells <- eng$n_cells
   k <- ncol(infl)
-  if (G * k == 1L) {
+  if (n_cells * k == 1L) {
     s <- rowsum(
-      c(infl[, 1L], numeric(P)),
-      c(eng$psu, seq_len(P)),
+      c(infl[, 1L], numeric(n_psus)),
+      c(eng$psu, seq_len(n_psus)),
       reorder = TRUE
     )
-    return(matrix(s, P, 1L))
+    return(matrix(s, n_psus, 1L))
   }
-  out <- matrix(0, P, G * k)
+  out <- matrix(0, n_psus, n_cells * k)
   per_block <- max(1L, ENGINE_PSU_BLOCK %/% k)
-  for (first in seq(1L, G, by = per_block)) {
-    blk <- first:min(G, first + per_block - 1L)
+  for (first in seq(1L, n_cells, by = per_block)) {
+    blk <- first:min(n_cells, first + per_block - 1L)
     in_blk <- which(eng$g >= first & eng$g <= max(blk))
     if (length(in_blk) == 0L) {
       next
@@ -2306,22 +2336,22 @@ ENGINE_PSU_BLOCK <- 32L
 # abort fires here, and only when a column is live, as before.
 #
 # @param eng   The .cell_engine_setup() list (route "taylor").
-# @param Z     P x m matrix from .cell_engine_psu_totals(), finite.
+# @param tot   n_psus x m matrix from .cell_engine_psu_totals(), finite.
 # @param live  Logical(m): the columns with a variance.
 # @return Named list: se (numeric(m), NA where not live) and v (m x m,
 #   NA rows and columns where not live).
-.cell_engine_taylor_se <- function(eng, Z, live, call = rlang::caller_env()) {
-  m <- ncol(Z)
+.cell_engine_taylor_se <- function(eng, tot, live, call = rlang::caller_env()) {
+  m <- ncol(tot)
   v <- matrix(NA_real_, m, m)
   if (any(live)) {
     pf <- eng$pf
     v[live, live] <- .svy_onestage(
-      Z[, live, drop = FALSE],
+      tot[, live, drop = FALSE],
       pf$strata,
-      seq_len(pf$P),
+      seq_len(pf$n_psus),
       pf$n_psu,
       pf$fpc,
-      lonely.psu = eng$lonely.psu,
+      lonely.psu = eng$lonely_psu,
       stage = 1L,
       call = call
     )
@@ -2333,27 +2363,27 @@ ENGINE_PSU_BLOCK <- 32L
 
 # ── .cell_engine_rep_sums() ───────────────────────────────────────────────────
 #
-# Replicate totals: the R x K sums over eng$rows of the replicate weights,
-# times one column of `mult` or times 1, by key (1..K). With one key, one
+# Replicate totals: the R x n_keys sums over eng$rows of the replicate weights,
+# times one column of `mult` or times 1, by key (1..n_keys). With one key, one
 # crossprod() gives every column, as the per-cell path computes them.
 #
 # @param eng   The .cell_engine_setup() list (route "replicate").
 # @param mult  NULL, or a numeric matrix (or vector), one row per eng$rows.
 # @param ones  TRUE adds the sums of the replicate weights themselves, first.
-# @param key   Integer, one per eng$rows, in 1..K. Default: the cell.
-# @param K     The number of keys. Default: the number of cells.
-# @return List of R x K matrices: the plain sums when `ones`, then one per
+# @param key   Integer, one per eng$rows, in 1..n_keys. Default: the cell.
+# @param n_keys     The number of keys. Default: the number of cells.
+# @return List of R x n_keys matrices: the plain sums when `ones`, then one per
 #   column of `mult`.
 .cell_engine_rep_sums <- function(
   eng,
   mult = NULL,
   ones = FALSE,
   key = eng$g,
-  K = eng$G
+  n_keys = eng$n_cells
 ) {
   n <- nrow(eng$rep_mat)
   m_sel <- cbind(if (ones) rep(1, length(eng$rows)), mult)
-  if (K == 1L) {
+  if (n_keys == 1L) {
     m_full <- matrix(0, n, ncol(m_sel))
     m_full[eng$rows, ] <- m_sel
     tot <- crossprod(eng$rep_mat, m_full)
@@ -2371,7 +2401,7 @@ ENGINE_PSU_BLOCK <- 32L
     }
     s <- rowsum(x, key_full, reorder = FALSE)
     ids <- as.integer(rownames(s))
-    out <- matrix(0, K, ncol(s))
+    out <- matrix(0, n_keys, ncol(s))
     out[ids[ids > 0L], ] <- s[ids > 0L, , drop = FALSE]
     t(out)
   })
@@ -2433,21 +2463,21 @@ ENGINE_PSU_BLOCK <- 32L
 #
 # @param eng  The .cell_engine_setup() list.
 # @param y    Numeric matrix (or vector), one row per eng$rows.
-# @return G x k matrix; NA where the cell's n is below 2. n counts the rows
-#   with a nonzero weight on a Taylor design and every row on a replicate
+# @return n_cells x k matrix; NA where the cell's n is below 2. n counts the
+#   rows with a nonzero weight on a Taylor design and every row on a replicate
 #   design, as .srs_mean_var()'s callers do.
 .cell_engine_srs_var <- function(eng, y) {
   y <- as.matrix(y)
   g <- eng$g
   w <- eng$w
   n <- if (eng$route == "taylor") {
-    tabulate(g[w != 0], nbins = eng$G)
+    tabulate(g[w != 0], nbins = eng$n_cells)
   } else {
     eng$n_g
   }
-  ybar <- .cell_engine_sums(w * y, g, eng$G) / eng$N_g
-  dev <- .cell_engine_sums(w * (y - ybar[g, , drop = FALSE])^2, g, eng$G)
-  out <- n / (n - 1) * dev / eng$N_g / n
+  ybar <- .cell_engine_sums(w * y, g, eng$n_cells) / eng$w_sum
+  dev <- .cell_engine_sums(w * (y - ybar[g, , drop = FALSE])^2, g, eng$n_cells)
+  out <- n / (n - 1) * dev / eng$w_sum / n
   out[n < 2L, ] <- NA_real_
   out
 }

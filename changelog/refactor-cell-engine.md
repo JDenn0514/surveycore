@@ -43,7 +43,8 @@ report, "the vectorized cell engine"). Written before the code.
 - New in `R/analysis-helpers.R`, section "The cell engine":
   `.cell_engine_setup()` (the route decision and the shared work: the cell
   of each row, the weights, the row count and weight total of each cell),
-  `.cell_engine_psu_frame()`, `.cell_engine_sums()`,
+  `.cell_engine_route()`, `.cell_engine_psu_frame()`,
+  `.cell_engine_lonely_known()`, `.cell_engine_f_ok()`, `.cell_engine_sums()`,
   `.cell_engine_psu_totals()`, `.cell_engine_taylor_se()`,
   `.cell_engine_rep_sums()`, `.cell_engine_rep_se()`,
   `.cell_engine_srs_var()`, `.cell_engine_ids()`, `.cell_engine_small()`,
@@ -81,3 +82,64 @@ report, "the vectorized cell engine"). Written before the code.
   to the design, and the write runs the weight validator. The engine writes
   no column and returns the result, as `get_means()` and numeric
   `get_totals()` already did. The per-cell path still aborts there.
+
+## Review
+
+One review pass (a fresh agent, the brief in `github-strategy.md`) found
+two defects with one cause. The first engine added the sums by cell with
+`rowsum()`, in double precision. The per-cell path adds with `sum()`, in
+extended precision.
+
+- A group whose values were all one number got a mean off by rounding
+  noise, and a deff of noise over noise: 1.87 where the per-cell path and
+  `survey::svyby()` give NaN, 5.9e31 or 15,503 where they give Inf.
+- A ratio denominator that cancels to exactly 0 in a group came out as
+  5.6e-17, so `get_ratios()` returned 4.3e17 in place of the
+  `surveycore_error_ratio_zero_denominator` abort.
+
+`.cell_engine_sums()` now runs `colSums()` on each cell's rows, in row
+order, so each sum has the per-cell path's bits. Three new blocks in
+`test-analysis-cell-engine.R` fail with the old sums and pass now. The
+reviewer's 258 old-against-new scenarios give no difference.
+
+## Cyclomatic complexity
+
+`cyclocomp::cyclocomp()`, before and after. A dash is a function that did
+not exist.
+
+| Function | Before | After |
+|---|---|---|
+| `.mean_cells()` | 1 | 2 |
+| `.total_cells()` | 9 | 8 |
+| `.ratio_cells()` | 17 | 2 |
+| `.expand_level_indicators()` | 9 | 5 |
+| `.mean_cells_by_cell()` (old `.mean_cells()` body) | - | 1 |
+| `.total_cells_by_cell()` | - | 8 |
+| `.ratio_cells_by_cell()` (old `.ratio_cells()` body) | - | 17 |
+| `.add_level_columns()` | - | 5 |
+| `.mean_cells_engine()` | - | 6 |
+| `.total_cells_engine()` | - | 12 |
+| `.ratio_cells_engine()` | - | 10 |
+| `.cell_engine_setup()` | - | 12 |
+| `.cell_engine_route()` | - | 10 |
+| `.cell_engine_psu_frame()` | - | 12 |
+| `.cell_engine_lonely_known()` | - | 4 |
+| `.cell_engine_f_ok()` | - | 5 |
+| `.cell_engine_psu_totals()` | - | 9 |
+| `.cell_engine_rep_sums()` | - | 7 |
+| `.cell_engine_rep_se()` | - | 5 |
+| `.cell_engine_sums()` | - | 4 |
+| `.cell_engine_ids()` | - | 3 |
+| `.cell_engine_srs_var()` | - | 2 |
+| `.cell_engine_taylor_se()` | - | 2 |
+| `.cell_engine_small()` | - | 1 |
+
+## Files modified
+
+- `R/analysis-helpers.R`: the cell engine section and `ENGINE_PSU_BLOCK`.
+- `R/analysis-means-helpers.R`, `R/analysis-totals-helpers.R`,
+  `R/analysis-ratios-helpers.R`: the engine step of each statistic and the
+  split of the old bodies.
+- `tests/testthat/test-analysis-cell-engine.R` (new): the routes, the
+  engine against the per-cell path, and grouped oracles against
+  `survey::svyby()`.
