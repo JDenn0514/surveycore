@@ -61,17 +61,7 @@
   rep_T_x <- as.numeric((x_safe * domain) %*% rep_mat)
   rep_ratio <- ifelse(abs(rep_T_x) > 0, rep_T_y / rep_T_x, NA_real_)
 
-  n_rep <- ncol(rep_mat)
-  v <- .svy_rep_var(
-    rep_ratio,
-    scale = vars$scale,
-    rscales = if (!is.null(vars$rscales)) vars$rscales else rep(1L, n_rep),
-    mse = isTRUE(vars$mse),
-    coef = ratio_est,
-    call = call
-  )
-
-  se <- sqrt(max(0, v))
+  se <- .design_rep_se(design, rep_ratio, ratio_est, call = call)
 
   # SRS-equivalent SE for deff: the SRS SE of the total of the linearized
   # variable z = y - ratio * x, over |total_x|, as survey::svyratio(deff =

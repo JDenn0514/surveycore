@@ -7,12 +7,104 @@
 #   .wtd_qs()                   — weighted quantile via sorted ECDF (vendored)
 #   .get_quantile_weights()     — effective weights (handles twophase)
 #   .quantile_woodruff_cell()   — Woodruff SE + CI for one (domain, prob) cell
+#   .check_probs()              — the probs argument check of get_quantiles()
+#   .quantile_variance_cols()   — the variance columns from the Woodruff CI
+#   .store_quantile_inference() — the df and Woodruff bounds for confint()
 #
 # Vendoring note:
 #   .last() and .wtd_qs() are derived from survey (GPL-2/GPL-3):
 #   survey:::.last() and survey:::qs() (Thomas Lumley, 2004-2024).
 #   Renamed and lightly edited for integration with surveycore internals.
 #   See VENDORED.md for the full attribution.
+
+# ── .check_probs() ────────────────────────────────────────────────────────────
+#
+# Aborts with surveycore_error_invalid_probs, naming `call` (the
+# get_quantiles() frame), unless probs is a non-empty numeric vector with
+# every value in (0, 1).
+.check_probs <- function(probs, call = rlang::caller_env()) {
+  if (
+    !is.numeric(probs) ||
+      length(probs) == 0L ||
+      any(is.na(probs)) ||
+      any(probs <= 0 | probs >= 1)
+  ) {
+    bad_probs <- probs[is.na(probs) | probs <= 0 | probs >= 1]
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg probs} must be a non-empty numeric vector with all values ",
+          "in (0, 1)."
+        ),
+        "i" = "Invalid value{?s}: {.val {bad_probs}}."
+      ),
+      call = call,
+      class = "surveycore_error_invalid_probs"
+    )
+  }
+  invisible(TRUE)
+}
+
+# ── .quantile_variance_cols() ─────────────────────────────────────────────────
+#
+# The variance columns of get_quantiles(), in .add_variance_cols() order.
+# The Woodruff interval is asymmetric and the SE comes from it, so the
+# interval and moe use the stored bounds, not estimate -/+ t * se. deff needs
+# an SRS quantile variance (a density estimate at the quantile), which is
+# not implemented: the column is NA. See PR 8 in
+# plans/audit-remediation-plan.md for the implementation path.
+.quantile_variance_cols <- function(variance, estimate, se, ci_low, ci_high) {
+  out <- list()
+  if (is.null(variance)) {
+    return(out)
+  }
+  if ("se" %in% variance) {
+    out$se <- se
+  }
+  if ("var" %in% variance) {
+    out$var <- se^2
+  }
+  if ("cv" %in% variance) {
+    out$cv <- .cv_col(se, estimate)
+  }
+  if ("ci" %in% variance) {
+    out$ci_low <- ci_low
+    out$ci_high <- ci_high
+  }
+  if ("moe" %in% variance) {
+    out$moe <- (ci_high - ci_low) / 2
+  }
+  if ("deff" %in% variance) {
+    out$deff <- rep(NA_real_, length(estimate))
+  }
+  out
+}
+
+# ── .store_quantile_inference() ───────────────────────────────────────────────
+#
+# Stores what confint() reads on a get_quantiles() result. Taylor and
+# two-phase designs: each cell's Woodruff df. Every design: the Woodruff
+# bounds and conf_level. The interval cannot be rebuilt from the SE, so
+# confint() returns these bounds, as confint() on a svyquantile() result
+# does (#458). They are stored whether or not `variance` shows them, and
+# keyed by coefficient name, so a filtered or reordered result finds its own
+# rows.
+.store_quantile_inference <- function(result, design, run, conf_level) {
+  is_taylor_like <- S7::S7_inherits(design, survey_taylor) ||
+    S7::S7_inherits(design, survey_twophase)
+  sr <- attr(result, ".survey_result")
+  if (is_taylor_like) {
+    sr$df <- run$df
+  }
+  sr$ci <- matrix(
+    c(run$ci_low, run$ci_high),
+    ncol = 2L,
+    dimnames = list(names(stats::coef(result)), c("ci_low", "ci_high"))
+  )
+  sr$conf_level <- conf_level
+  attr(result, ".survey_result") <- sr
+  result
+}
 
 # ── .last() ───────────────────────────────────────────────────────────────────
 #
@@ -72,10 +164,7 @@
 #' @noRd
 .get_quantile_weights <- function(design) {
   if (S7::S7_inherits(design, survey_twophase)) {
-    subset <- design@data[[design@variables$subset]]
-    pi2_full <- .compute_phase2_probs(design, subset)
-    w_full <- design@data[[design@variables$phase1$weights]]
-    w_full / pi2_full
+    .twophase_cal_weights(design)
   } else {
     design@data[[design@variables$weights]]
   }

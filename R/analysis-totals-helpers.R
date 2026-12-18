@@ -12,6 +12,33 @@
 # Note: .total_cell() is also used by get_ratios() (delta method).
 # .quantile_woodruff_cell() uses .mean_cell(), not .total_cell().
 
+# ── .resolve_totals_x() ───────────────────────────────────────────────────────
+#
+# The x column of get_totals() when x is given: exactly one column
+# (surveycore_error_wrong_variable_count), numeric, factor or character
+# (surveycore_error_non_numeric_variable). Both aborts name `call`, the
+# get_totals() frame. Returns the column name.
+.resolve_totals_x <- function(design, x_quo, call = rlang::caller_env()) {
+  x_names <- .resolve_tidy_select(x_quo, design@data)
+  .require_one_var(x_names, "get_totals", call = call)
+  x_name <- x_names[[1L]]
+  x_col <- design@data[[x_name]]
+  if (!is.numeric(x_col) && !is.factor(x_col) && !is.character(x_col)) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.arg x} must be numeric, a factor, or a character vector, ",
+          "not {.cls {class(x_col)}}."
+        ),
+        "i" = "Column {.field {x_name}} cannot be used with {.fn get_totals}."
+      ),
+      call = call,
+      class = "surveycore_error_non_numeric_variable"
+    )
+  }
+  x_name
+}
+
 # ── .taylor_total_cell() ──────────────────────────────────────────────────────
 #
 # Domain estimation of a weighted total using Taylor linearization.
@@ -157,14 +184,7 @@
   }
   rep_Y <- as.numeric((y_safe * domain) %*% rep_mat)
 
-  R <- ncol(rep_mat)
-  na_dropped <- sum(is.na(rep_Y))
-  na_frac <- na_dropped / R
-  if (
-    isTRUE(
-      .nonprob_rep_na_warn(design, na_frac, na_dropped, R, vars$scale)
-    )
-  ) {
+  if (.nonprob_rep_all_na(design, rep_Y)) {
     return(list(
       total = NA_real_,
       se = NA_real_,
@@ -175,16 +195,7 @@
     ))
   }
 
-  v <- .svy_rep_var(
-    rep_Y,
-    scale = vars$scale,
-    rscales = if (!is.null(vars$rscales)) vars$rscales else rep(1L, R),
-    mse = isTRUE(vars$mse),
-    coef = T_hat,
-    call = call
-  )
-
-  se <- sqrt(max(0, v))
+  se <- .design_rep_se(design, rep_Y, T_hat, call = call)
 
   # SRS-equivalent SE for deff. survey counts every row of a replicate
   # design in n, so n is the domain row count here.
@@ -216,12 +227,8 @@
   call = rlang::caller_env()
 ) {
   data <- design@data
-  ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]]
-
-  w_full <- data[[ph1_vars$weights]]
-  pi2_full <- .compute_phase2_probs(design, subset)
-  cal_wt <- w_full / pi2_full
+  cal_wt <- .twophase_cal_weights(design, subset)
 
   dom_ph2 <- domain[subset]
   cal_ph2 <- cal_wt[subset]
@@ -254,13 +261,9 @@
   ph2_idx <- which(subset)
   influence[ph2_idx] <- cal_ph2 * dom_ph2 * y_safe_ph2
 
-  lonely.psu <- getOption("survey.lonely.psu", "remove")
   # NA outcomes leave the design as in survey's na.rm = TRUE (issue #485)
   dropped <- if (!is.null(y_col)) is.na(data[[y_col]])
-  v_raw <- .twophasevar(influence, design, lonely.psu, dropped, call = call)
-  v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L] else as.numeric(v_raw)
-
-  se <- sqrt(max(0, v_scalar))
+  se <- .twophase_scalar_se(influence, design, dropped, call = call)
 
   # SRS-equivalent SE for deff, on the phase 2 weights
   srs_var <- .srs_mean_var(y_safe_ph2[dom_ph2 > 0], cal_ph2[dom_ph2 > 0])
@@ -440,32 +443,13 @@
   na.rm,
   call = rlang::caller_env()
 ) {
-  x_domain <- x_col[domain_mask]
-  if (!na.rm && all(is.na(x_domain))) {
-    cli::cli_abort(
-      c(
-        "x" = "All values of {.field {x_name}} are {.code NA}.",
-        "i" = paste0(
-          "Cannot compute estimate with {.arg na.rm = FALSE}. ",
-          "Set {.arg na.rm = TRUE} to exclude {.code NA} values."
-        )
-      ),
-      call = call,
-      class = "surveycore_error_all_na"
-    )
-  }
-  x_levels <- .get_levels(x_domain, na.rm)
-  if (length(x_levels) == 0L) {
-    cli::cli_warn(
-      c(
-        "!" = paste0(
-          "All values of {.field {x_name}} are {.code NA} with ",
-          "{.arg na.rm = TRUE}. Returning 0 rows."
-        )
-      ),
-      class = "surveycore_warning_all_na_totals"
-    )
-  }
+  x_levels <- .check_all_na_levels(
+    x_col[domain_mask],
+    x_name,
+    na.rm,
+    "surveycore_warning_all_na_totals",
+    call = call
+  )
   vl_map <- .value_label_map(x_meta$value_labels, x_col)
   ind_cols <- paste0("..surveycore_level_", seq_along(x_levels), "..")
   list(levels = x_levels, cols = ind_cols, vl_map = vl_map)

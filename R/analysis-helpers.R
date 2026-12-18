@@ -1002,23 +1002,7 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
   }
 
   if ("cv" %in% variance) {
-    cv <- se_vec / estimate_vec
-    is_undef <- !is.na(estimate_vec) & estimate_vec <= 0
-    n_undef <- sum(is_undef)
-    if (n_undef > 0L) {
-      cv[is_undef] <- NA_real_
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            '{.arg variance = "cv"} is undefined for {n_undef} ',
-            "cell{?s} where the estimate is 0 or negative."
-          ),
-          "i" = "{.code cv} set to {.code NA} for those cells."
-        ),
-        class = "surveycore_warning_cv_undefined"
-      )
-    }
-    out$cv <- cv
+    out$cv <- .cv_col(se_vec, estimate_vec)
   }
 
   # Compute t_crit once — reused for both ci and moe
@@ -1608,11 +1592,7 @@ ANOVA_META_KEYS <- c("model", "method", "test", "terms")
     v <- .svy_rep_vcov(
       vals,
       scale = vars$scale,
-      rscales = if (!is.null(vars$rscales)) {
-        vars$rscales
-      } else {
-        rep(1L, nrow(vals))
-      },
+      rscales = .rep_rscales(vars, nrow(vals)),
       mse = isTRUE(vars$mse),
       coef = est
     )
@@ -2593,11 +2573,7 @@ ENGINE_PSU_BLOCK <- 32L
 ) {
   vars <- eng$vars
   m <- ncol(theta)
-  rscales <- if (!is.null(vars$rscales)) {
-    vars$rscales
-  } else {
-    rep(1L, nrow(theta))
-  }
+  rscales <- .rep_rscales(vars, nrow(theta))
   se <- rep(NA_real_, m)
   for (j in which(live)) {
     vj <- .svy_rep_var(
@@ -2698,4 +2674,212 @@ ENGINE_PSU_BLOCK <- 32L
     return(TRUE) # sentinel: caller must return its own NA-filled result shape
   }
   NULL
+}
+
+# ── Shared steps of the get_*() skeleton ──────────────────────────────────────
+#
+# Small blocks that the get_*() functions and their cell helpers repeated
+# word for word. Each keeps the text, class and `call` of the copies it
+# replaced.
+
+# ── .require_one_var() ────────────────────────────────────────────────────────
+#
+# Aborts with surveycore_error_wrong_variable_count when `x` resolved to a
+# number of columns other than one. `fn` names the get_*() function in the
+# message; `call` is that function's frame.
+.require_one_var <- function(x_names, fn, call = rlang::caller_env()) {
+  if (length(x_names) != 1L) {
+    cli::cli_abort(
+      c(
+        "x" = "{.fn {fn}} requires exactly one variable.",
+        "i" = "{.arg x} resolved to {length(x_names)} variable{?s}."
+      ),
+      call = call,
+      class = "surveycore_error_wrong_variable_count"
+    )
+  }
+  invisible(TRUE)
+}
+
+# ── .check_all_na_levels() ────────────────────────────────────────────────────
+#
+# The all-NA checks of a categorical variable, then its levels. With
+# na.rm = FALSE and every domain value NA: abort, surveycore_error_all_na.
+# With no level left: warn with `warn_class`, which names the calling
+# function (surveycore_warning_all_na_freqs, _all_na_totals). Returns the
+# .get_levels() levels, of length 0 after the warning.
+.check_all_na_levels <- function(
+  x_domain,
+  name,
+  # nolint next: object_name_linter.
+  na.rm,
+  warn_class,
+  call = rlang::caller_env()
+) {
+  if (!na.rm && all(is.na(x_domain))) {
+    cli::cli_abort(
+      c(
+        "x" = "All values of {.field {name}} are {.code NA}.",
+        "i" = paste0(
+          "Cannot compute estimate with {.arg na.rm = FALSE}. ",
+          "Set {.arg na.rm = TRUE} to exclude {.code NA} values."
+        )
+      ),
+      call = call,
+      class = "surveycore_error_all_na"
+    )
+  }
+  x_levels <- .get_levels(x_domain, na.rm)
+  if (length(x_levels) == 0L) {
+    .warn_all_na_levels(name, warn_class)
+  }
+  x_levels
+}
+
+# The "Returning 0 rows" warning of .check_all_na_levels(), on its own for
+# the freqs engine, which finds the levels of every variable first.
+.warn_all_na_levels <- function(name, warn_class) {
+  cli::cli_warn(
+    c(
+      "!" = paste0(
+        "All values of {.field {name}} are {.code NA} with ",
+        "{.arg na.rm = TRUE}. Returning 0 rows."
+      )
+    ),
+    class = warn_class
+  )
+}
+
+# ── .twophase_cal_weights() ───────────────────────────────────────────────────
+#
+# The calibrated weight of a two-phase design, phase 1 weight over phase 2
+# probability, full length. Phase-1-only rows get their phase 1 weight
+# (.compute_phase2_probs() gives them a probability of 1); callers drop them.
+.twophase_cal_weights <- function(
+  design,
+  subset = design@data[[design@variables$subset]]
+) {
+  pi2_full <- .compute_phase2_probs(design, subset)
+  design@data[[design@variables$phase1$weights]] / pi2_full
+}
+
+# ── .twophase_scalar_se() ─────────────────────────────────────────────────────
+#
+# The standard error of one estimate on a two-phase design: .twophasevar() of
+# the full-length influence vector under options(survey.lonely.psu), then
+# sqrt(max(0, v)). `dropped` marks the NA outcomes (issue #485), or NULL.
+# .twophasevar() returns a plain number; a matrix result would be read at
+# its first element.
+.twophase_scalar_se <- function(
+  influence,
+  design,
+  dropped = NULL,
+  call = rlang::caller_env()
+) {
+  lonely_psu <- getOption("survey.lonely.psu", "remove")
+  v_raw <- .twophasevar(influence, design, lonely_psu, dropped, call = call)
+  v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L] else as.numeric(v_raw)
+  sqrt(max(0, v_scalar))
+}
+
+# ── .rep_rscales() ────────────────────────────────────────────────────────────
+#
+# The rscales of a replicate design: the stored vector, or 1 for each of the
+# n_rep replicates.
+.rep_rscales <- function(vars, n_rep) {
+  if (!is.null(vars$rscales)) vars$rscales else rep(1L, n_rep)
+}
+
+# ── .design_rep_se() ──────────────────────────────────────────────────────────
+#
+# The replicate standard error of one estimate from the design's scale,
+# rscales and mse: .svy_rep_var() of the replicate estimates `thetas` (one
+# per replicate, NA allowed), then sqrt(max(0, v)).
+.design_rep_se <- function(design, thetas, coef, call = rlang::caller_env()) {
+  vars <- design@variables
+  v <- .svy_rep_var(
+    thetas,
+    scale = vars$scale,
+    rscales = .rep_rscales(vars, length(thetas)),
+    mse = isTRUE(vars$mse),
+    coef = coef,
+    call = call
+  )
+  sqrt(max(0, v))
+}
+
+# ── .nonprob_rep_all_na() ─────────────────────────────────────────────────────
+#
+# The NA gate of a survey_nonprob replicate cell: .nonprob_rep_na_warn() on
+# the share of NA replicate estimates. TRUE when every replicate is NA (the
+# caller returns its NA result); FALSE otherwise, also for any other class.
+.nonprob_rep_all_na <- function(design, thetas) {
+  n_rep <- length(thetas)
+  na_dropped <- sum(is.na(thetas))
+  isTRUE(.nonprob_rep_na_warn(
+    design,
+    na_dropped / n_rep,
+    na_dropped,
+    n_rep,
+    design@variables$scale
+  ))
+}
+
+# ── .add_count_cols() ─────────────────────────────────────────────────────────
+#
+# Adds the n column, then the n_weighted column when the n_weighted argument
+# of the get_*() function is TRUE, to col_vecs. `n` and `n_w` are the
+# per-row vectors (run$n and run$n_weighted of a .run_cells() result). A
+# NULL `n` adds no column.
+.add_count_cols <- function(col_vecs, n, n_w, n_weighted) {
+  col_vecs$n <- n
+  if (isTRUE(n_weighted)) {
+    col_vecs$n_weighted <- n_w
+  }
+  col_vecs
+}
+
+# ── .attach_cell_inference() ──────────────────────────────────────────────────
+#
+# Stores what vcov() and confint() read on a .run_cells() result: the joint
+# vcov (run$v from the SE step, or computed from run$joint by
+# .attach_joint_vcov()), then the unrounded estimate and SE by name (#499).
+.attach_cell_inference <- function(result, design, run, estimate, se) {
+  result <- .attach_joint_vcov(result, design, run$joint, v = run$v)
+  .store_confint_inputs(result, estimate, se)
+}
+
+# ── .apply_display() ──────────────────────────────────────────────────────────
+#
+# The last step of a get_*() function: round to `decimals` when it is set,
+# then apply the name style.
+.apply_display <- function(result, decimals, name_style) {
+  if (!is.null(decimals)) {
+    result <- .apply_decimals(result, decimals)
+  }
+  .apply_name_style(result, name_style)
+}
+
+# ── .cv_col() ─────────────────────────────────────────────────────────────────
+#
+# The cv column: se / estimate, set to NA with
+# surveycore_warning_cv_undefined where the estimate is 0 or negative.
+.cv_col <- function(se_vec, estimate_vec) {
+  cv <- se_vec / estimate_vec
+  is_undef <- !is.na(estimate_vec) & estimate_vec <= 0
+  n_undef <- sum(is_undef)
+  if (n_undef > 0L) {
+    cv[is_undef] <- NA_real_
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          '{.arg variance = "cv"} is undefined for {n_undef} ',
+          "cell{?s} where the estimate is 0 or negative."
+        ),
+        "i" = "{.code cv} set to {.code NA} for those cells."
+      ),
+      class = "surveycore_warning_cv_undefined"
+    )
+  }
+  cv
 }

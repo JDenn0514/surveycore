@@ -156,24 +156,7 @@ get_quantiles <- function(
     na.rm = na.rm
   )
 
-  if (
-    !is.numeric(probs) ||
-      length(probs) == 0L ||
-      any(is.na(probs)) ||
-      any(probs <= 0 | probs >= 1)
-  ) {
-    bad_probs <- probs[is.na(probs) | probs <= 0 | probs >= 1]
-    cli::cli_abort(
-      c(
-        "x" = paste0(
-          "{.arg probs} must be a non-empty numeric vector with all values ",
-          "in (0, 1)."
-        ),
-        "i" = "Invalid value{?s}: {.val {bad_probs}}."
-      ),
-      class = "surveycore_error_invalid_probs"
-    )
-  }
+  .check_probs(probs)
 
   # ── Step 2: Resolve variable, groups, domain ────────────────────────────────
   x_quo <- rlang::enquo(x)
@@ -181,16 +164,7 @@ get_quantiles <- function(
 
   x_names <- .resolve_tidy_select(x_quo, design@data)
 
-  if (length(x_names) != 1L) {
-    cli::cli_abort(
-      c(
-        "x" = "{.fn get_quantiles} requires exactly one variable.",
-        "i" = "{.arg x} resolved to {length(x_names)} variable{?s}."
-      ),
-      class = "surveycore_error_wrong_variable_count"
-    )
-  }
-
+  .require_one_var(x_names, "get_quantiles")
   x_name <- x_names[[1L]]
   x_col <- design@data[[x_name]]
 
@@ -231,67 +205,24 @@ get_quantiles <- function(
     single_level = "quantile"
   )
   acc_estimate <- run$estimate
-  acc_se <- run$se
-  acc_ci_low <- run$ci_low
-  acc_ci_high <- run$ci_high
 
   # ── Step 8: Build variance column vectors ───────────────────────────────────
   # Quantile CIs use Woodruff back-transformation (asymmetric); SE is derived
   # from the Woodruff CI. Cannot use .add_variance_cols() directly.
-  var_cols <- list()
-
-  if (!is.null(variance)) {
-    if ("se" %in% variance) {
-      var_cols$se <- acc_se
-    }
-    if ("var" %in% variance) {
-      var_cols$var <- acc_se^2
-    }
-    if ("cv" %in% variance) {
-      cv <- acc_se / acc_estimate
-      is_undef <- !is.na(acc_estimate) & acc_estimate <= 0
-      n_undef <- sum(is_undef)
-      if (n_undef > 0L) {
-        cv[is_undef] <- NA_real_
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              '{.arg variance = "cv"} is undefined for {n_undef} ',
-              "cell{?s} where the estimate is 0 or negative."
-            ),
-            "i" = "{.code cv} set to {.code NA} for those cells."
-          ),
-          class = "surveycore_warning_cv_undefined"
-        )
-      }
-      var_cols$cv <- cv
-    }
-    if ("ci" %in% variance) {
-      var_cols$ci_low <- acc_ci_low
-      var_cols$ci_high <- acc_ci_high
-    }
-    if ("moe" %in% variance) {
-      var_cols$moe <- (acc_ci_high - acc_ci_low) / 2
-    }
-    if ("deff" %in% variance) {
-      # DEFF requires se_srs, which for quantiles needs a kernel density
-      # estimate at the quantile point (Woodruff SRS approximation).
-      # Not implemented — deff is intentionally NA. See PR 8 in
-      # plans/audit-remediation-plan.md for the implementation path.
-      var_cols$deff <- rep(NA_real_, length(acc_estimate))
-    }
-  }
+  var_cols <- .quantile_variance_cols(
+    variance,
+    acc_estimate,
+    run$se,
+    run$ci_low,
+    run$ci_high
+  )
 
   # ── Step 9: Assemble col_vecs ───────────────────────────────────────────────
   col_vecs <- list()
   col_vecs$quantile <- run$quantile
   col_vecs$estimate <- acc_estimate
   col_vecs <- c(col_vecs, var_cols)
-  col_vecs$n <- run$n
-
-  if (isTRUE(n_weighted)) {
-    col_vecs$n_weighted <- run$n_weighted
-  }
+  col_vecs <- .add_count_cols(col_vecs, run$n, run$n_weighted, n_weighted)
 
   # ── Step 11: Build meta_args ────────────────────────────────────────────────
   group_meta <- .build_group_meta(design, group_vars)
@@ -316,30 +247,8 @@ get_quantiles <- function(
     estimate_cols = c("estimate"),
     statistic = "quantile"
   )
-
-  # For Taylor/twophase designs, store each cell's Woodruff df in
-  # .survey_result.
-  is_taylor_like <- S7::S7_inherits(design, survey_taylor) ||
-    S7::S7_inherits(design, survey_twophase)
-  sr <- attr(result, ".survey_result")
-  if (is_taylor_like) {
-    sr$df <- run$df
-  }
-  # The Woodruff interval cannot be rebuilt from the SE: confint() returns
-  # these stored bounds, as confint() on a svyquantile() result does (#458).
-  # They are stored whether or not `variance` shows them, and keyed by
-  # coefficient name, so a filtered or reordered result finds its own rows.
-  sr$ci <- matrix(
-    c(acc_ci_low, acc_ci_high),
-    ncol = 2L,
-    dimnames = list(names(stats::coef(result)), c("ci_low", "ci_high"))
-  )
-  sr$conf_level <- conf_level
-  attr(result, ".survey_result") <- sr
+  result <- .store_quantile_inference(result, design, run, conf_level)
 
   # ── Step 13: Apply decimals and name style ──────────────────────────────────
-  if (!is.null(decimals)) {
-    result <- .apply_decimals(result, decimals)
-  }
-  .apply_name_style(result, name_style)
+  .apply_display(result, decimals, name_style)
 }
