@@ -2292,6 +2292,19 @@ test_that("print and summary of a nonprob design with full = TRUE match snapshot
   })
 })
 
+test_that("print and summary of a nonprob design with stored calibration match snapshot", {
+  withr::local_options(list(width = 80L, cli.width = 80L))
+  df <- make_survey_data(n = 30L, n_psu = 6L, n_strata = 2L, seed = 42L)
+  g <- rep(c(0.95, 1.05), length.out = nrow(df))
+  df$cal_wt <- df$wt * g
+  cd <- as_caldata(df$wt, g, stats::model.matrix(~y2, df))
+  d <- as_survey_nonprob(df, weights = cal_wt, calibration = list(cd))
+  expect_snapshot({
+    print(d, design_info = TRUE, n = 1L)
+    summary(d)
+  })
+})
+
 test_that("print() hidden-variable note matches snapshot on every design class", {
   withr::local_options(list(width = 80L, cli.width = 80L))
   designs <- make_visible_designs()

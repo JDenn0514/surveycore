@@ -1831,6 +1831,51 @@
       
       Metadata: 0 of 9 variable(s) labeled
 
+# print and summary of a nonprob design with stored calibration match snapshot
+
+    Code
+      print(d, design_info = TRUE, n = 1L)
+    Message
+      
+      -- Survey Design ---------------------------------------------------------------
+      <survey_nonprob> (non-probability) [experimental]
+      * Variance: SRS approximation (no bootstrap replicate weights)
+      Sample size: 30
+      
+      
+      -- Design specification --
+      
+      * Weights: cal_wt
+      * Calibration provenance: stored
+      
+      Design variables: cal_wt
+      
+    Output
+      # A tibble: 30 x 9
+        psu   strata      fpc    wt    y1     y2    y3 group cal_wt
+        <chr> <chr>     <dbl> <dbl> <dbl>  <dbl> <int> <chr>  <dbl>
+      1 psu_1 stratum_1   145  14.3  55.0 -0.727     1 A       13.6
+      # i 29 more rows
+    Code
+      summary(d)
+    Message
+      
+      -- Survey Design Summary -------------------------------------------------------
+      Type: non-probability [experimental]
+      Sample size: 30
+      Weighted N: 332
+      
+      
+      -- Design --
+      
+      Weights: cal_wt
+      * Range: 5.22 – 21.87
+      * Mean: 11.05
+      * CV: 0.354
+      Calibration provenance: stored
+      
+      Metadata: 0 of 9 variable(s) labeled
+
 # print() hidden-variable note matches snapshot on every design class
 
     Code
