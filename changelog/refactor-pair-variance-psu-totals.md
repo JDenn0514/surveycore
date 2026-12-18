@@ -50,6 +50,15 @@ so it follows "Direct work plus one review pass".
 4. No input check, warning or error class is removed. Nothing is stored on
    the design and nothing is cached between calls.
 
+## Changes
+
+- `refactor(variance)`: sum the pair variance on PSU totals, and take
+  every replicate from one product
+- `perf(variance)`: build the pair rows' replicate matrix with `cbind()`
+- `fix(variance)`: keep the row route for an FPC that varies in a stratum
+  (review finding)
+- `test(variance)`, `docs(changelog)`: test titles and the case count
+
 ## Measurements
 
 `get_corr()` on `y1, y2, y3`, data `make_big(1e5, n_rep = 80)` from
