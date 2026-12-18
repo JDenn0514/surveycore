@@ -2185,6 +2185,21 @@ test_that("set_var_extra() same variable named twice in one call: last value win
   expect_identical(d@metadata@var_extra[["age"]], list(b = 2))
 })
 
+# The six setters that share one write loop keep the FIRST value of a name
+# repeated in one call; set_var_extra() above keeps the LAST. Both rules are
+# pinned so that a shared loop cannot change either one.
+test_that("set_var_label() keeps the first value of a repeated name", {
+  d <- make_design()
+  d <- set_var_label(d, age = "First", age = "Second")
+  expect_identical(d@metadata@variable_labels[["age"]], "First")
+})
+
+test_that("set_missing_codes() keeps the first value of a repeated name", {
+  df <- data.frame(age = c(20, 30, -1))
+  df <- set_missing_codes(df, age = c(Refused = -1), age = c(DK = -2))
+  expect_identical(attr(df$age, "missing_codes"), c(Refused = -1))
+})
+
 test_that("set_var_extra() operates independently on a survey_nonprob and its @reference_sample", {
   df <- make_survey_data(n = 40, n_psu = 8, n_strata = 2, seed = 5)
   ref <- as_survey(df, ids = psu, weights = wt, strata = strata)
