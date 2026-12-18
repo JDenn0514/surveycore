@@ -84,12 +84,18 @@ test_that("get_quantiles() takes the engine on a Taylor or replicate design", {
   d_rep <- engine_replicate()
   test_invariants(d_tay)
   test_invariants(d_rep)
-  expect_identical(quantiles_path(function() get_quantiles(d_tay, y1)), "engine")
+  expect_identical(
+    quantiles_path(function() get_quantiles(d_tay, y1)),
+    "engine"
+  )
   expect_identical(
     quantiles_path(function() get_quantiles(d_tay, y1, group = group)),
     "engine"
   )
-  expect_identical(quantiles_path(function() get_quantiles(d_rep, y1)), "engine")
+  expect_identical(
+    quantiles_path(function() get_quantiles(d_rep, y1)),
+    "engine"
+  )
   expect_identical(
     quantiles_path(function() get_quantiles(d_rep, y1, group = group)),
     "engine"
@@ -306,7 +312,8 @@ test_that("repeated values and repeated probabilities agree", {
   r <- expect_engine_matches(function() {
     get_quantiles(d, y3, probs = c(0.5, 0.25, 0.5), group = group)
   })
-  expect_equal(r$estimate[r$quantile == "p50"][c(TRUE, FALSE)],
+  expect_equal(
+    r$estimate[r$quantile == "p50"][c(TRUE, FALSE)],
     r$estimate[r$quantile == "p50"][c(FALSE, TRUE)],
     tolerance = 1e-12
   )
@@ -435,7 +442,7 @@ test_that(".repweights_rank_cells() settles large cells on their spread rows", {
   expect_identical(ranks, c(10L, 10L, 0L))
 })
 
-test_that(".repweights_rank_cells() gives the per-cell rank of a deficient cell", {
+test_that(".repweights_rank_cells() gives a deficient cell its per-cell rank", {
   df <- quantiles_rank_frame()
   df$rw_10[df$g == "a"] <- df$rw_9[df$g == "a"]
   rep_mat <- as.matrix(df[grep("^rw_", names(df))])
@@ -500,8 +507,13 @@ test_that("grouped Taylor quantiles match svyby(svyquantile) [oracle]", {
     nest = TRUE
   )
   probs <- c(0.25, 0.5, 0.75)
-  sc <- get_quantiles(d_sc, y1, probs = probs, group = group,
-    variance = c("se", "ci"))
+  sc <- get_quantiles(
+    d_sc,
+    y1,
+    probs = probs,
+    group = group,
+    variance = c("se", "ci")
+  )
   sv <- survey::svyby(
     ~y1,
     ~group,
@@ -549,8 +561,13 @@ test_that("grouped replicate quantiles match svyby(svyquantile) [oracle]", {
     mse = FALSE
   )
   probs <- c(0.25, 0.5, 0.75)
-  sc <- get_quantiles(d_sc, y1, probs = probs, group = group,
-    variance = c("se", "ci"))
+  sc <- get_quantiles(
+    d_sc,
+    y1,
+    probs = probs,
+    group = group,
+    variance = c("se", "ci")
+  )
   sv <- survey::svyby(
     ~y1,
     ~group,

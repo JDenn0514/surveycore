@@ -422,7 +422,8 @@
   n_cells <- eng$n_cells
   # tot[-1] is probability-major; take its columns cell by cell
   num <- do.call(cbind, tot[-1L])
-  num <- num[, as.vector(t(matrix(seq_len(k * n_cells), n_cells, k))),
+  num <- num[,
+    as.vector(t(matrix(seq_len(k * n_cells), n_cells, k))),
     drop = FALSE
   ]
   den <- tot[[1L]][, rep(seq_len(n_cells), each = k), drop = FALSE]
