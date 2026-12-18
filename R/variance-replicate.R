@@ -312,10 +312,7 @@
   if (!all(is.finite(c(m$a, m$b, m$c)))) {
     return(NULL)
   }
-  rep_rows <- matrix(
-    unlist(lapply(data[repweights], `[`, rows), use.names = FALSE),
-    ncol = length(repweights)
-  )
+  rep_rows <- do.call(cbind, lapply(repweights, function(v) data[[v]][rows]))
   cx <- m$cx
   cy <- m$cy
   s <- crossprod(rep_rows, cbind(cx, cy, cx^2, cx * cy, cy^2))
