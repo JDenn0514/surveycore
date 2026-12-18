@@ -107,17 +107,42 @@ by_cell <- function(fn) {
 
 # Asserts that fn() gives the same result and the same warnings with the
 # engine and on the per-cell path. `warn` lists the warning classes, in
-# order.
-expect_engine_matches <- function(fn, warn = character(0)) {
+# order. `unset` is NULL, or a function that sets the values the comparison
+# leaves out to NA in a result; it runs on both results first.
+expect_engine_matches <- function(fn, warn = character(0), unset = NULL) {
   n <- length(warn)
   engine <- expect_warning_count(fn(), warn, n)
   cell <- expect_warning_count(by_cell(fn), warn, n)
+  out <- engine
+  if (!is.null(unset)) {
+    engine <- unset(engine)
+    cell <- unset(cell)
+  }
   expect_equal(engine, cell, tolerance = 1e-12)
   nan_cols <- function(x) {
     lapply(Filter(is.double, as.list(x)), is.nan)
   }
   expect_identical(nan_cols(engine), nan_cols(cell))
-  invisible(engine)
+  invisible(out)
+}
+
+# TRUE when, for every column of `values`, the BLAS products the per-cell
+# replicate path uses (crossprod() for means, %*% for ratios) give the bits
+# of the engine's rowsum() of rep_mat * value. A BLAS that fuses each
+# multiply and add (as on arm64) rounds differently.
+engine_rep_products_agree <- function(rep_mat, values) {
+  values <- as.matrix(values)
+  key <- rep(1L, nrow(rep_mat))
+  all(vapply(
+    seq_len(ncol(values)),
+    function(j) {
+      v <- values[, j]
+      by_row <- c(rowsum(rep_mat * v, key))
+      identical(c(crossprod(rep_mat, v)), by_row) &&
+        identical(c(v %*% rep_mat), by_row)
+    },
+    logical(1L)
+  ))
 }
 
 # survey::svyby() rows come sorted by the group columns, the last fastest;

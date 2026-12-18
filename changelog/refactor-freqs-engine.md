@@ -122,6 +122,35 @@ the two paths on 51 scenarios. 49 were bit-identical. It found:
 
 Both have a test in `test-analysis-freqs-engine.R`.
 
+## macOS test fix
+
+`develop` failed on arm64 macOS (run 50331104024, R 4.6.2) in the
+`test-analysis-cell-engine.R` block "a replicate group of one repeated
+value gets the per-cell deff": the deff of group "a" only, 11,873 against
+11,311 and two more pairs. That deff is rounding noise over rounding noise.
+The cause is the replicate SE, not `long double`. The per-cell replicate
+path adds replicate weight times value in a BLAS product (`crossprod()` for
+means, `%*%` for ratios); the engine multiplies first and adds with
+`rowsum()`. A BLAS that fuses each multiply and add rounds differently, so
+the two noise SEs differ. The SRS variance is noise there too, but the same
+noise on both paths: `sum()` and `colSums()` add plain doubles in the same
+order without `long double`. The Taylor block on the same data, which has no
+BLAS step, passed on macOS.
+
+The block now compares group "a"'s deff only when
+`engine_rep_products_agree()` (in `helper-cell-engine.R`) finds that the
+BLAS products give `rowsum()`'s bits on the block's own data. Every other
+value, and the deff of the other groups, is compared on every platform.
+`expect_engine_matches()` gained `unset`, a function that sets the left-out
+values to `NA` on both results. The freqs engine has no such step: its
+replicate totals multiply by 1 or 0, which every BLAS gives exactly, so no
+freqs test needs the guard.
+
+The same split could in principle move a replicate ratio whose
+denominator total cancels to exactly 0 in a replicate (`NA` on one path, a
+large value on the other). No such case is known; it needs mixed-sign x
+values that cancel exactly in a replicate but not in the full sample.
+
 ## Cyclomatic complexity
 
 `cyclocomp::cyclocomp()`, before and after. A dash is a function that did
@@ -147,6 +176,8 @@ not exist.
 - refactor(analysis): compute frequencies for all cells in one pass
 - fix(analysis): keep the per-cell result for an explicit NA factor level
   (the review findings)
+- test(analysis): compare a noise deff only where the BLAS rounds as
+  rowsum() does (the macOS failure on develop)
 
 ## Files Modified
 
