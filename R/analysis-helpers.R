@@ -2081,11 +2081,11 @@ ENGINE_PSU_BLOCK <- 32L
 # @return NULL, or a named list: route ("taylor" or "replicate"); rows (the
 #   data rows that enter a cell, ascending); g (the cell of each,
 #   1..n_cells); n_cells (the number of cells); w (the weights on rows);
-#   n_g (rows per cell); w_sum (weight total per cell); live (n_g > 0 & w_sum > 0, the cells the
-#   per-cell path does not return as empty); lonely_psu; vars (the design
-#   @variables). Taylor adds pf (the .cell_engine_psu_frame() list) and psu
-#   (the PSU of each row). Replicate adds rep_mat (the n x R double matrix of
-#   replicate weights).
+#   n_g (rows per cell); w_sum (weight total per cell); live (n_g > 0 &
+#   w_sum > 0, the cells the per-cell path does not return as empty);
+#   lonely_psu; vars (the design @variables). Taylor adds pf (the
+#   .cell_engine_psu_frame() list) and psu (the PSU of each row). Replicate
+#   adds rep_mat (the n x R double matrix of replicate weights).
 .cell_engine_setup <- function(
   design,
   cells,
@@ -2288,8 +2288,8 @@ ENGINE_PSU_BLOCK <- 32L
 # outside a row's own cell, and one rowsum() by PSU sums it: 16 ms. A sum
 # with added zeros has the same bits, so each total equals the per-cell
 # path's. Blocks of at most ENGINE_PSU_BLOCK columns bound the matrix; every
-# row is in one cell, so each row is read once. One column needs no matrix: a rowsum()
-# padded with one zero per PSU returns every PSU in order.
+# row is in one cell, so each row is read once. One column needs no matrix:
+# a rowsum() padded with one zero per PSU returns every PSU in order.
 #
 # @param eng   The .cell_engine_setup() list (route "taylor").
 # @param infl  Numeric matrix (or vector, k = 1), one row per eng$rows.
