@@ -1684,3 +1684,264 @@ test_that("confint() on a filtered two-phase survey_glm() fit matches svyglm(sub
     tolerance = 1e-6
   )
 })
+
+# ---------------------------------------------------------------------------
+# Speed routes (step G1): each faster route gives what the route it replaces
+# gives, and the inputs it does not cover keep that route.
+# ---------------------------------------------------------------------------
+
+# stats::glm() as survey_glm() called it before the one-QR route: the
+# formula's columns, the weights divided by their mean, the default control.
+.glm_full_fit <- function(design, formula) {
+  df <- design@data
+  cols <- intersect(names(df), all.vars(formula))
+  do.call(
+    stats::glm,
+    list(
+      formula = formula,
+      family = stats::gaussian(),
+      data = df[cols],
+      weights = df$wt / mean(df$wt),
+      na.action = stats::na.omit,
+      control = stats::glm.control()
+    )
+  )
+}
+
+.glm_fit_fields <- c(
+  "coefficients",
+  "residuals",
+  "fitted.values",
+  "effects",
+  "R",
+  "rank",
+  "linear.predictors",
+  "deviance",
+  "aic",
+  "null.deviance",
+  "weights",
+  "prior.weights",
+  "df.residual",
+  "df.null",
+  "y",
+  "boundary"
+)
+
+test_that("a gaussian fit stores the fields of a 2-iteration glm() fit", {
+  d <- .glm_taylor()
+  fml <- y1 ~ y2 + y3
+  fit <- survey_glm(d, fml)@fit_
+  ref <- .glm_full_fit(d, fml)
+  expect_identical(fit$iter, ref$iter)
+  expect_identical(fit$iter, 2L)
+  expect_identical(fit$converged, TRUE)
+  expect_identical(fit$control, ref$control)
+  expect_identical(fit$call$control, ref$call$control)
+  expect_equal(fit[.glm_fit_fields], ref[.glm_fit_fields], tolerance = 1e-12)
+  expect_equal(fit$qr$qr, ref$qr$qr, tolerance = 1e-12)
+  expect_identical(fit$qr$pivot, ref$qr$pivot)
+})
+
+test_that("a gaussian offset fit warns nothing, keeps the null deviance", {
+  d <- .glm_taylor()
+  fml <- y1 ~ y2 + offset(2 * y3)
+  expect_no_warning(fit <- survey_glm(d, fml))
+  ref <- .glm_full_fit(d, fml)
+  expect_equal(fit@null_deviance, ref$null.deviance, tolerance = 1e-12)
+  expect_equal(fit@coefficients, ref$coefficients, tolerance = 1e-12)
+})
+
+test_that("a gaussian fit with a small epsilon keeps the full glm() fit", {
+  d <- .glm_taylor()
+  fit <- survey_glm(d, y1 ~ y2, control = list(epsilon = 1e-12))
+  expect_identical(fit@fit_$control$epsilon, 1e-12)
+  expect_identical(fit@fit_$control$maxit, 25)
+  expect_true(fit@converged)
+})
+
+test_that(".glm_bread() returns summary.glm()'s cov.unscaled", {
+  d <- .glm_taylor()
+  fit_g <- survey_glm(d, y1 ~ y2 + y3)@fit_
+  expect_identical(.glm_bread(fit_g), summary(fit_g)$cov.unscaled)
+  fit_b <- survey_glm(
+    d,
+    I(group == "A") ~ y2,
+    family = stats::quasibinomial()
+  )@fit_
+  expect_identical(.glm_bread(fit_b), summary(fit_b)$cov.unscaled)
+})
+
+test_that("a zero nonprob weight keeps both dispersion warnings", {
+  # The rows with weight 0 reach glm(); summary.glm() warns once from the
+  # bread of the variance dispatch and once from the SRS sandwich.
+  old <- .surveycore_session$nonprob_srs_warned
+  .surveycore_session$nonprob_srs_warned <- TRUE
+  withr::defer(.surveycore_session$nonprob_srs_warned <- old)
+  df <- make_survey_data(n = 200L, seed = 1L)
+  d <- as_survey_nonprob(df, weights = wt)
+  d@data$wt[1:3] <- 0
+  zero_wt <- "observations with zero weight not used"
+  expect_warning(
+    expect_warning(
+      expect_warning(
+        fit <- survey_glm(d, y1 ~ y2),
+        class = "surveycore_warning_nonpositive_weights"
+      ),
+      zero_wt
+    ),
+    zero_wt
+  )
+  expect_true(all(is.finite(fit@vcov)))
+})
+
+test_that(".glm_wls_refit_all() matches .glm_wls_refit() per replicate", {
+  d <- .glm_replicate()
+  n <- nrow(d@data)
+  d@data$lv <- factor(ifelse(seq_len(n) <= 6L, "rare", "common"))
+  fit <- survey_glm(d, y1 ~ y2 + y3 + lv)@fit_
+  x <- stats::model.matrix(fit)
+  y <- stats::model.response(stats::model.frame(fit))
+  w <- as.matrix(d@data[, d@variables$repweights])
+  w[2:3, 1L] <- -w[2:3, 1L] # a negative weight
+  w[, 2L] <- 0 # weights that sum to 0
+  w[d@data$lv == "rare", 3L] <- 0 # the lv column has norm 0
+  for (offset in list(NULL, 0.5 * d@data$y3)) {
+    out <- .glm_wls_refit_all(
+      x,
+      y,
+      w,
+      offset = offset,
+      r_full = .glm_qr_r(fit, ncol(x)),
+      tol = 1e-7
+    )
+    expect_true(all(is.na(out[1:3, ])))
+    for (r in seq(4L, ncol(w))) {
+      expect_equal(
+        out[r, ],
+        unname(.glm_wls_refit(x, y, w[, r] / sum(w[, r]), offset, 1e-7)),
+        tolerance = 1e-10,
+        label = paste("replicate", r)
+      )
+    }
+  }
+  expect_true(all(is.na(.glm_wls_refit_all(x, y, w, NULL, NULL, 1e-7))))
+})
+
+test_that(".glm_qr_r() returns NULL for a rank-deficient fit", {
+  d <- .glm_taylor()
+  fit <- stats::glm(y1 ~ y2 + I(2 * y2), data = d@data)
+  expect_null(.glm_qr_r(fit, 3L))
+  fit_ok <- stats::glm(y1 ~ y2, data = d@data)
+  expect_identical(dim(.glm_qr_r(fit_ok, 2L)), c(2L, 2L))
+})
+
+test_that("a replicate whose refit aliases a column keeps the QR answer", {
+  # Replicate 3 gives weight 0 to every row of a level, so its refit has
+  # an aliased column: survey_glm() gives what the glm.fit() route gives.
+  d <- .glm_replicate()
+  n <- nrow(d@data)
+  d@data$lv <- factor(ifelse(seq_len(n) <= 6L, "rare", "common"))
+  rw <- d@variables$repweights
+  d@data[[rw[[3L]]]][d@data$lv == "rare"] <- 0
+  fit_g <- survey_glm(d, y1 ~ y2 + lv)
+  fit_q <- survey_glm(
+    d,
+    y1 ~ y2 + lv,
+    family = stats::quasi(link = "identity", variance = "constant")
+  )
+  expect_identical(is.na(fit_g@vcov), is.na(fit_q@vcov))
+  expect_equal(fit_g@vcov, fit_q@vcov, tolerance = 1e-8)
+})
+
+test_that("survey_glm() fits on the formula's columns of the domain rows", {
+  d <- .glm_taylor()
+  d@data[[SURVEYCORE_DOMAIN_COL]] <- d@data$y2 > 0
+  fit <- survey_glm(d, y1 ~ y2 + offset(y3))
+  expect_identical(names(fit@fit_$data), c("y1", "y2", "y3"))
+  expect_identical(
+    rownames(fit@fit_$data),
+    as.character(which(d@data$y2 > 0))
+  )
+  # A formula variable outside the data is refused before the fit, `.`
+  # included, so the formula's columns are every column glm() reads.
+  z_env <- d@data$y3
+  expect_error(
+    survey_glm(d, y1 ~ y2 + z_env),
+    class = "surveycore_error_predictor_not_found"
+  )
+  expect_error(
+    survey_glm(d, y1 ~ .),
+    class = "surveycore_error_predictor_not_found"
+  )
+})
+
+test_that("a model-frame warning of the fit comes again from the level check", {
+  # glm() and the predictor-level check each build the model frame, so a
+  # warning raised while evaluating a term comes once from each.
+  d <- .glm_taylor()
+  nan_msg <- "NaNs produced"
+  expect_warning(
+    expect_warning(fit <- survey_glm(d, y1 ~ log(y2)), nan_msg),
+    nan_msg
+  )
+  expect_true(all(is.finite(fit@coefficients)))
+})
+
+test_that("a factor with contrasts that loses a level warns twice", {
+  d <- .glm_taylor()
+  n <- nrow(d@data)
+  d@data$fc <- factor(rep(c("a", "b", "c"), length.out = n))
+  contrasts(d@data$fc) <- stats::contr.sum(3)
+  d@data[[SURVEYCORE_DOMAIN_COL]] <- d@data$fc != "c"
+  dropped <- "contrasts dropped from factor fc due to missing levels"
+  expect_warning(
+    expect_warning(fit <- survey_glm(d, y1 ~ y2 + fc), dropped),
+    dropped
+  )
+  expect_identical(names(fit@coefficients), c("(Intercept)", "y2", "fcb"))
+})
+
+test_that("a one-level predictor aborts with no warning of the fit before it", {
+  # The model frame warns once, from the level check's frame; the abort
+  # follows. glm()'s own frame warning is not raised.
+  d <- .glm_taylor()
+  n <- nrow(d@data)
+  d@data$fac <- factor(rep(c("a", "b"), length.out = n))
+  d@data[[SURVEYCORE_DOMAIN_COL]] <- d@data$fac == "a"
+  expect_error(
+    expect_warning(survey_glm(d, y1 ~ log(y2) + fac), "NaNs produced"),
+    class = "surveycore_error_predictor_one_level"
+  )
+  expect_error(
+    survey_glm(d, y3 ~ y2 + fac, family = stats::poisson()),
+    class = "surveycore_error_predictor_one_level"
+  )
+})
+
+test_that("a fit error unrelated to levels is raised as glm() raises it", {
+  d <- .glm_taylor()
+  d@data$xinf <- d@data$y2
+  d@data$xinf[[1L]] <- Inf
+  expect_error(survey_glm(d, y1 ~ xinf), "NA/NaN/Inf in 'x'", fixed = TRUE)
+})
+
+test_that("a domain with no positive weight keeps the no-convergence warning", {
+  # glm.fit() stops at iteration 1 with no informative row, warns that it
+  # did not converge, then fails. The one-QR route raises that warning too.
+  d <- make_all_designs()$calibrated
+  dom <- d@data$y3 > 0
+  d@data$wt[dom] <- 0
+  d@data[["..surveycore_domain.."]] <- dom
+  expect_error(
+    expect_warning(
+      expect_warning(
+        expect_warning(
+          survey_glm(d, y1 ~ y2),
+          class = "surveycore_warning_nonpositive_weights"
+        ),
+        "no observations informative"
+      ),
+      "algorithm did not converge"
+    )
+  )
+})

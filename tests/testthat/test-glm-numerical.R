@@ -2103,6 +2103,7 @@ test_that("gaussian replicate variance matches glm.fit(): negative weights", {
 .local_wls_refit_stops <- function(env = parent.frame()) {
   testthat::local_mocked_bindings(
     .glm_wls_refit = function(...) stop("least-squares path ran"),
+    .glm_wls_refit_all = function(...) stop("least-squares path ran"),
     .env = env
   )
 }
@@ -2138,8 +2139,14 @@ test_that("gaussian replicate fit with wtol > 0 keeps the glm.fit() path", {
 })
 
 test_that("gaussian replicate fit passes control$tol to the solve", {
+  # Both solves record the tolerance; the cross-product solve leaves every
+  # replicate to the per-replicate one.
   seen <- NULL
   testthat::local_mocked_bindings(
+    .glm_wls_refit_all = function(x, y, w, offset, r_full, tol) {
+      seen <<- c(seen, tol)
+      matrix(NA_real_, ncol(w), ncol(x))
+    },
     .glm_wls_refit = function(x, y, w, offset, tol) {
       seen <<- c(seen, tol)
       NULL
@@ -2174,4 +2181,75 @@ test_that("a replicate with weight 0 on every domain row gets zero deviation", {
   w1 <- df[df$psu == psus[[1L]], rc[[1L]]]
   expect_true(all(w1 == 0))
   .expect_wls_matches_glm_fit(d, y1 ~ y2, "1-PSU domain")
+})
+
+# ---------------------------------------------------------------------------
+# Speed routes (step G1): oracle blocks for the gaussian replicate solve
+# from one cross product and the Taylor meat on PSU totals.
+# ---------------------------------------------------------------------------
+
+test_that("gaussian bootstrap fit with offset and NA rows matches svyglm()", {
+  skip_if_not_installed("survey")
+  df <- make_survey_data(n = 400L, n_psu = 40L, n_strata = 4L, seed = 571L)
+  df$y2[c(5L, 17L)] <- NA
+  upsu <- unique(df$psu)
+  mult <- withr::with_seed(
+    571L,
+    matrix(stats::rexp(length(upsu) * 30L), ncol = 30L)
+  )
+  idx <- match(df$psu, upsu)
+  for (r in seq_len(30L)) {
+    df[[paste0("rep_", r)]] <- df$wt * mult[idx, r]
+  }
+  d_sc <- as_survey_replicate(
+    df,
+    weights = wt,
+    repweights = tidyselect::starts_with("rep_"),
+    type = "bootstrap",
+    mse = TRUE
+  )
+  d_sv <- survey::svrepdesign(
+    data = df,
+    weights = ~wt,
+    repweights = "rep_",
+    type = "bootstrap",
+    combined.weights = TRUE,
+    mse = TRUE
+  )
+  fml <- y1 ~ y2 + group + offset(0.5 * y3)
+  .glm_oracle_check(
+    survey_glm(d_sc, fml),
+    survey::svyglm(fml, design = d_sv),
+    "bootstrap offset"
+  )
+})
+
+test_that("gaussian Taylor fit, lonely PSU, FPC, adjust matches svyglm()", {
+  skip_if_not_installed("survey")
+  withr::local_options(survey.lonely.psu = "adjust")
+  df <- make_survey_data(n = 300L, n_psu = 30L, n_strata = 5L, seed = 572L)
+  df$strata[df$psu == df$psu[[1L]]] <- 99L
+  df$pop <- stats::ave(df$wt, df$strata, FUN = function(v) 10 * length(v))
+  d_sc <- as_survey(
+    df,
+    ids = psu,
+    weights = wt,
+    strata = strata,
+    fpc = pop,
+    nest = TRUE
+  )
+  d_sv <- survey::svydesign(
+    ids = ~psu,
+    weights = ~wt,
+    strata = ~strata,
+    fpc = ~pop,
+    nest = TRUE,
+    data = df
+  )
+  fml <- y1 ~ y2 + y3 + group
+  .glm_oracle_check(
+    survey_glm(d_sc, fml),
+    survey::svyglm(fml, design = d_sv),
+    "Taylor lonely adjust"
+  )
 })
