@@ -323,24 +323,17 @@ get_corr <- function(
   # columns with a warning. Polychoric / polyserial: retain all columns and
   # let the latent-pair dispatcher gate on ordinal / canonicalization errors.
   if (identical(method, "pearson")) {
-    is_numeric_col <- vapply(
+    x_names <- .drop_non_numeric(
       x_names_all,
-      function(nm) is.numeric(design@data[[nm]]),
-      logical(1L)
+      design@data,
+      c(
+        "!" = paste0(
+          "{.fn get_corr} requires numeric variables. ",
+          "Dropping non-numeric column{?s}: {.field {dropped}}."
+        )
+      ),
+      "surveycore_warning_corr_non_numeric"
     )
-    dropped <- x_names_all[!is_numeric_col]
-    if (length(dropped) > 0L) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{.fn get_corr} requires numeric variables. ",
-            "Dropping non-numeric column{?s}: {.field {dropped}}."
-          )
-        ),
-        class = "surveycore_warning_corr_non_numeric"
-      )
-    }
-    x_names <- x_names_all[is_numeric_col]
   } else {
     x_names <- x_names_all
   }
@@ -360,488 +353,90 @@ get_corr <- function(
   # ── Step 3: Domain mask ─────────────────────────────────────────────────────
   domain_mask <- .apply_domain(design)
 
-  # ── Step 4: Collect variable metadata ───────────────────────────────────────
+  # ── Step 4: Variable metadata and display names ─────────────────────────────
   x_meta_list <- lapply(x_names, function(nm) .extract_var_meta(design, nm))
   names(x_meta_list) <- x_names
+  display_names <- .var_display_names(x_names, x_meta_list, label_vars)
 
-  # ── Step 5: Determine display names (labels or raw names) ───────────────────
-  display_names <- if (isTRUE(label_vars)) {
-    vapply(
-      x_names,
-      function(nm) {
-        lbl <- x_meta_list[[nm]]$variable_label
-        if (!is.null(lbl) && nchar(as.character(lbl)) > 0L) {
-          as.character(lbl)
-        } else {
-          nm
-        }
-      },
-      character(1L)
-    )
-  } else {
-    x_names
-  }
-  names(display_names) <- x_names
-
-  # ── Step 6: Build pair list ─────────────────────────────────────────────────
-  p <- length(x_names)
-  pairs_i <- integer(0)
-  pairs_j <- integer(0)
-  for (i in seq_len(p - 1L)) {
-    for (j in seq(i + 1L, p)) {
-      pairs_i <- c(pairs_i, i)
-      pairs_j <- c(pairs_j, j)
-    }
-  }
-  n_pairs <- length(pairs_i)
-
-  # ── Step 7: Resolve group vars ──────────────────────────────────────────────
+  # ── Step 5: Pair plan and groups ────────────────────────────────────────────
+  plan <- .pair_plan(length(x_names), redundant, diagonal)
   group_vars <- .resolve_groups(design, group_quo)
+  is_long <- format == "long"
+  rows_per_cell <- if (is_long) length(plan$row_i) else length(x_names)
 
-  # ── Step 8: Single-level warning per group var ──────────────────────────────
-  if (length(group_vars) > 0L) {
-    for (gv in group_vars) {
-      gv_vals <- design@data[[gv]][domain_mask]
-      uniq_lvls <- unique(gv_vals[!is.na(gv_vals)])
-      if (length(uniq_lvls) < 2L) {
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              "Grouping variable {.field {gv}} has only one observed level ",
-              if (length(uniq_lvls) == 1L) {
-                "({.val {as.character(uniq_lvls[[1L]])}})."
-              } else {
-                "."
-              },
-              " Grouped estimates will have a single row."
-            )
-          ),
-          class = "surveycore_warning_single_level"
-        )
-      }
-    }
-  }
-
-  # ── Step 9: Build group combinations ────────────────────────────────────────
-  if (length(group_vars) > 0L) {
-    group_cells <- .build_group_cells(
-      design@data,
-      group_vars,
-      domain_mask,
-      na.rm
-    )
-    group_combos <- group_cells$combos
-    n_combos <- nrow(group_combos)
-  } else {
-    group_combos <- data.frame()
-    n_combos <- 1L
-  }
-
-  # ── Step 10: Outer group / inner pair loops ─────────────────────────────────
-  all_pair_results <- vector("list", n_combos)
-  all_grp_rows <- vector("list", n_combos)
-  all_active_masks <- vector("list", n_combos)
-  small_cell_ns <- integer(0)
-  n_failed_replicates_total <- 0L
-  # The cluster matrices do not change between cells or pairs: build them
-  # once per call on the Taylor route.
-  mats <- if (S7::S7_inherits(design, survey_taylor)) {
-    .build_cluster_matrices(design@data, design@variables)
-  }
-
-  for (ci in seq_len(n_combos)) {
-    # Build active mask for this combo
-    if (length(group_vars) > 0L) {
-      combo_row <- group_combos[ci, , drop = FALSE]
-      active_mask <- .cell_mask(
-        group_cells$rows[[ci]],
-        nrow(design@data)
-      )
-      all_grp_rows[[ci]] <- combo_row
-    } else {
-      active_mask <- domain_mask
-    }
-    all_active_masks[[ci]] <- active_mask
-    active_domain <- as.numeric(active_mask)
-
-    # Inner loop: pairs. Dispatch by method: Pearson uses the existing
-    # HT / Hajek delta-method path; polychoric / polyserial delegate to
-    # .corr_latent_pair() (MLE + design-based Fisher-z variance).
-    pair_results_this <- vector("list", n_pairs)
-    for (k in seq_len(n_pairs)) {
-      xnm <- x_names[[pairs_i[[k]]]]
-      ynm <- x_names[[pairs_j[[k]]]]
-      if (identical(method, "pearson")) {
-        vco <- .corr_vcov_pair(
-          design,
-          xnm,
-          ynm,
-          active_domain,
-          na.rm,
-          mats = mats
-        )
-        res <- .corr_pair_result(vco)
-      } else {
-        # Capture PC-12 (replicate partial convergence) warnings so we can
-        # aggregate the total number of non-converged replicates across
-        # pairs into meta()$n_failed_replicates_total. The handler does NOT
-        # muffle the warning; it observes it and passes through.
-        res <- withCallingHandlers(
-          .corr_latent_pair(
-            design = design,
-            x_col = xnm,
-            y_col = ynm,
-            method = method,
-            active_domain = active_domain,
-            na.rm = na.rm,
-            conf_level = conf_level,
-            mats = mats
-          ),
-          surveycore_warning_polychoric_replicate_convergence = function(cnd) {
-            add <- .corr_extract_n_failed_from_condition(cnd)
-            if (!is.na(add)) {
-              n_failed_replicates_total <<- n_failed_replicates_total +
-                as.integer(add)
-            }
-          }
-        )
-      }
-      pair_results_this[[k]] <- res
-      if (!is.na(res$n) && res$n > 0L && res$n < min_cell_n) {
-        small_cell_ns <- c(small_cell_ns, res$n)
-      }
-    }
-    all_pair_results[[ci]] <- pair_results_this
-  }
-
-  # ── Step 11: Small-cell warning (fires once, after all groups) ──────────────
-  n_small <- length(small_cell_ns)
-  if (n_small > 0L) {
-    cli::cli_warn(
-      c(
-        "!" = paste0(
-          "{n_small} cell{?s} {?has/have} fewer than {min_cell_n} unweighted ",
-          "observations. Estimates in these cells may be unreliable for ",
-          "public reporting (AAPOR guidance)."
-        )
-      ),
-      class = "surveycore_warning_small_cell"
-    )
-  }
-
-  # ── Step 12: Group metadata ─────────────────────────────────────────────────
-  group_meta <- .build_group_meta(design, group_vars)
-
-  # ── Step 13: Wide format path (grouped) ─────────────────────────────────────
-  if (format == "wide") {
-    wide_col_vecs_list <- vector("list", n_combos)
-    wide_grp_rows <- vector("list", n_combos)
-
-    for (ci in seq_len(n_combos)) {
-      wide_col_vecs_list[[ci]] <- .corr_build_matrix_col_vecs(
-        x_names,
-        display_names,
-        pairs_i,
-        pairs_j,
-        all_pair_results[[ci]],
-        diagonal
-      )
-      if (length(group_vars) > 0L) {
-        wide_grp_rows[[ci]] <- all_grp_rows[[ci]][rep(1L, p), , drop = FALSE]
-      }
-    }
-
-    # Stack col_vecs across combos
-    all_col_names <- names(wide_col_vecs_list[[1L]])
-    stacked_wide <- lapply(all_col_names, function(nm) {
-      unlist(lapply(wide_col_vecs_list, `[[`, nm), use.names = FALSE)
-    })
-    names(stacked_wide) <- all_col_names
-
-    # Build groups_df for wide result
-    if (length(group_vars) > 0L) {
-      wide_groups_df <- do.call(rbind, wide_grp_rows)
-      rownames(wide_groups_df) <- NULL
-      wide_groups_df <- .apply_group_labels(
-        wide_groups_df,
-        group_vars,
+  # ── Steps 6-9: Cells, pairs, small-cell warning, groups_df ──────────────────
+  # .run_cells() (R/analysis-helpers.R) warns on a single-level group, builds
+  # the cells, runs .corr_cells() and warns on small cells.
+  run <- .run_cells(
+    design,
+    group_vars,
+    domain_mask,
+    na.rm,
+    min_cell_n,
+    label_values,
+    function(cells, call) {
+      .corr_cells(
+        cells,
         design,
-        label_values
-      )
-    } else {
-      wide_groups_df <- data.frame()
-    }
-
-    meta_args_wide <- list(
-      conf_level = conf_level,
-      call = match.call(),
-      method = method,
-      group = group_meta,
-      x = x_meta_list
-    )
-    if (!identical(method, "pearson")) {
-      meta_args_wide$bivariate_normal_cdf <- "pbivnorm"
-    }
-    if (!identical(method, "pearson") && n_failed_replicates_total > 0L) {
-      meta_args_wide$n_failed_replicates_total <- as.integer(
-        n_failed_replicates_total
+        x_names,
+        plan,
+        rows_per_cell,
+        method,
+        na.rm,
+        conf_level,
+        self_n = is_long && isTRUE(diagonal),
+        call = call
       )
     }
+  )
 
-    return(.make_result_tibble(
-      stacked_wide,
-      wide_groups_df,
-      "survey_corr",
-      design,
-      meta_args_wide,
-      CORR_META_KEYS
-    ))
-  }
-
-  # ── Step 14: Long format — pre-loop constants ───────────────────────────────
-  # Expand pairs according to redundant/diagonal flags (same for every group)
-  row_i <- integer(0)
-  row_j <- integer(0)
-  for (k in seq_len(n_pairs)) {
-    row_i <- c(row_i, pairs_i[[k]])
-    row_j <- c(row_j, pairs_j[[k]])
-    if (isTRUE(redundant)) {
-      row_i <- c(row_i, pairs_j[[k]])
-      row_j <- c(row_j, pairs_i[[k]])
-    }
-  }
-  if (isTRUE(diagonal)) {
-    row_i <- c(row_i, seq_len(p))
-    row_j <- c(row_j, seq_len(p))
-  }
-  n_rows_per_combo <- length(row_i)
-
-  # Lookup from (i, j) pair index to pair_results index
-  pair_idx_map <- matrix(NA_integer_, p, p)
-  for (k in seq_len(n_pairs)) {
-    pair_idx_map[pairs_i[[k]], pairs_j[[k]]] <- k
-    pair_idx_map[pairs_j[[k]], pairs_i[[k]]] <- k
-  }
-
-  # ── Step 15: Pre-allocate accumulator vectors ───────────────────────────────
-  total_rows <- n_combos * n_rows_per_combo
-  acc_var1 <- character(total_rows)
-  acc_var2 <- character(total_rows)
-  acc_r <- numeric(total_rows)
-  acc_se <- numeric(total_rows)
-  acc_se_srs <- numeric(total_rows)
-  acc_pval <- numeric(total_rows)
-  acc_stat <- numeric(total_rows)
-  acc_df <- integer(total_rows)
-  acc_n <- integer(total_rows)
-  acc_nw <- numeric(total_rows)
-  # Non-Pearson path precomputes Fisher-z CI bounds per pair; collect them
-  # so the variance-column assembly can consume them directly.
-  acc_ci_low <- rep(NA_real_, total_rows)
-  acc_ci_high <- rep(NA_real_, total_rows)
-  acc_grp_rows <- vector("list", n_combos)
-
+  # ── Step 10: Group metadata and meta_args ───────────────────────────────────
   is_latent <- !identical(method, "pearson")
-
-  # ── Step 16: Combo fill loop ────────────────────────────────────────────────
-  for (ci in seq_len(n_combos)) {
-    offset <- (ci - 1L) * n_rows_per_combo
-    idx <- offset + seq_len(n_rows_per_combo)
-    active_mask <- all_active_masks[[ci]]
-    pair_results <- all_pair_results[[ci]]
-
-    for (ri in seq_len(n_rows_per_combo)) {
-      i <- row_i[[ri]]
-      j <- row_j[[ri]]
-      out <- offset + ri
-
-      acc_var1[[out]] <- display_names[[x_names[[i]]]]
-      acc_var2[[out]] <- display_names[[x_names[[j]]]]
-
-      if (i == j) {
-        # Self-correlation (diagonal = TRUE case). Same for Pearson and
-        # latent methods: r = 1 exactly, SE = 0; df / p / statistic are
-        # method-aware (Wald reference is standard normal for latent).
-        acc_r[[out]] <- 1
-        acc_se[[out]] <- 0
-        acc_se_srs[[out]] <- 0
-        acc_pval[[out]] <- 0
-        acc_stat[[out]] <- Inf
-        acc_df[[out]] <- if (is_latent) NA_integer_ else 0L
-        acc_n[[out]] <- as.integer(
-          sum(active_mask & !is.na(design@data[[x_names[[i]]]]))
-        )
-        acc_nw[[out]] <- 0
-        if (is_latent) {
-          acc_ci_low[[out]] <- 1
-          acc_ci_high[[out]] <- 1
-        }
-      } else {
-        k <- pair_idx_map[i, j]
-        res <- pair_results[[k]]
-        r <- res$r
-        se <- res$se_r
-        nn <- res$n
-
-        acc_r[[out]] <- r
-        acc_se[[out]] <- se
-        acc_se_srs[[out]] <- res$se_srs
-        acc_n[[out]] <- as.integer(nn)
-        acc_nw[[out]] <- res$n_weighted
-
-        if (is_latent) {
-          # Polychoric / polyserial: z-scale Wald statistic referred to a
-          # standard normal. df = NA_integer_ since the MLE is asymptotic.
-          # CI bounds were pre-computed on the Fisher-z scale by
-          # .corr_latent_pair() and truncated to [-1, 1].
-          acc_ci_low[[out]] <- res$ci_low %||% NA_real_
-          acc_ci_high[[out]] <- res$ci_high %||% NA_real_
-          rho_z <- res$rho_z %||% NA_real_
-          se_z <- res$se_z %||% NA_real_
-          if (
-            !is.na(rho_z) &&
-              !is.na(se_z) &&
-              is.finite(se_z) &&
-              se_z > 0
-          ) {
-            z_stat <- rho_z / se_z
-            acc_stat[[out]] <- z_stat
-            acc_df[[out]] <- NA_integer_
-            acc_pval[[out]] <- 2 * stats::pnorm(-abs(z_stat))
-          } else {
-            acc_stat[[out]] <- NA_real_
-            acc_df[[out]] <- NA_integer_
-            acc_pval[[out]] <- NA_real_
-          }
-        } else if (!is.na(r) && !is.na(nn) && nn >= 3L) {
-          df_t <- nn - 2L
-          if (abs(r) < 1) {
-            t_stat <- r * sqrt(df_t) / sqrt(1 - r^2)
-          } else {
-            t_stat <- if (r > 0) Inf else -Inf
-          }
-          acc_stat[[out]] <- t_stat
-          acc_df[[out]] <- df_t
-          acc_pval[[out]] <- 2 * stats::pt(-abs(t_stat), df = df_t)
-        } else {
-          acc_stat[[out]] <- NA_real_
-          acc_df[[out]] <- NA_integer_
-          acc_pval[[out]] <- NA_real_
-        }
-      }
-    }
-
-    if (length(group_vars) > 0L) {
-      grp_block <- all_grp_rows[[ci]][rep(1L, n_rows_per_combo), , drop = FALSE]
-      acc_grp_rows[[ci]] <- grp_block
-    }
-  }
-
-  # ── Step 17: Build groups_df ────────────────────────────────────────────────
-  if (length(group_vars) > 0L) {
-    groups_df <- do.call(rbind, acc_grp_rows)
-    rownames(groups_df) <- NULL
-    groups_df <- .apply_group_labels(
-      groups_df,
-      group_vars,
-      design,
-      label_values
-    )
-  } else {
-    groups_df <- data.frame()
-  }
-
-  # ── Step 18: Build variance columns ─────────────────────────────────────────
-  r_vec <- acc_r
-  se_vec <- acc_se
-  sesrs_vec <- acc_se_srs
-
-  var_col_list <- list()
-
-  if (!is.null(variance)) {
-    if ("se" %in% variance) {
-      var_col_list$se <- se_vec
-    }
-    if ("var" %in% variance) {
-      var_col_list$var <- se_vec^2
-    }
-    if ("cv" %in% variance) {
-      cv <- se_vec / r_vec
-      is_undef <- !is.na(r_vec) & r_vec <= 0
-      n_undef <- sum(is_undef)
-      if (n_undef > 0L) {
-        cv[is_undef] <- NA_real_
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              '{.arg variance = "cv"} is undefined for {n_undef} ',
-              "cell{?s} where the correlation is 0 or negative."
-            ),
-            "i" = "{.code cv} set to {.code NA} for those cells."
-          ),
-          class = "surveycore_warning_cv_undefined"
-        )
-      }
-      var_col_list$cv <- cv
-    }
-    if ("ci" %in% variance || "moe" %in% variance) {
-      if (is_latent) {
-        # CI bounds were pre-computed per-pair on the Fisher-z scale by
-        # .corr_latent_pair() and truncated to [-1, 1]. Reuse them to keep
-        # the z-scale / rho-scale transform in one place.
-        ci_low <- acc_ci_low
-        ci_high <- acc_ci_high
-      } else {
-        # Fisher-z interval from the SE of r (#450). confint() calls the
-        # same helper, so it returns these bounds (#458).
-        ci <- .corr_fisher_interval(r_vec, se_vec, conf_level)
-        ci_low <- ci$ci_low
-        ci_high <- ci$ci_high
-      }
-      if ("ci" %in% variance) {
-        var_col_list$ci_low <- ci_low
-        var_col_list$ci_high <- ci_high
-      }
-      if ("moe" %in% variance) {
-        var_col_list$moe <- (ci_high - ci_low) / 2
-      }
-    }
-    if ("deff" %in% variance) {
-      deff <- (se_vec / sesrs_vec)^2
-      deff[is.na(sesrs_vec) | sesrs_vec <= 0] <- NA_real_
-      var_col_list$deff <- deff
-    }
-  }
-
-  # ── Step 19: Assemble col_vecs in canonical order ───────────────────────────
-  col_vecs <- list(var1 = acc_var1, var2 = acc_var2, r = r_vec)
-  col_vecs <- c(col_vecs, var_col_list)
-  col_vecs$p_value <- acc_pval
-  col_vecs$statistic <- acc_stat
-  col_vecs$df <- acc_df
-  col_vecs$n <- acc_n
-  if (isTRUE(n_weighted)) {
-    col_vecs$n_weighted <- acc_nw
-  }
-
-  # ── Step 20: Build meta_args ────────────────────────────────────────────────
   meta_args <- list(
     conf_level = conf_level,
     call = match.call(),
     method = method,
-    group = group_meta,
+    group = .build_group_meta(design, group_vars),
     x = x_meta_list
   )
   if (is_latent) {
     meta_args$bivariate_normal_cdf <- "pbivnorm"
   }
-  if (is_latent && n_failed_replicates_total > 0L) {
-    meta_args$n_failed_replicates_total <- as.integer(
-      n_failed_replicates_total
-    )
+  if (is_latent && run$n_failed > 0L) {
+    meta_args$n_failed_replicates_total <- as.integer(run$n_failed)
   }
 
-  # ── Step 21: Assemble result ────────────────────────────────────────────────
+  # ── Step 11: Wide format ────────────────────────────────────────────────────
+  if (!is_long) {
+    return(.corr_wide_result(
+      run,
+      x_names,
+      display_names,
+      plan,
+      diagonal,
+      design,
+      meta_args
+    ))
+  }
+
+  # ── Step 12: Long format ────────────────────────────────────────────────────
+  cols <- .corr_long_cols(run, plan, display_names, is_latent)
+  # With groups but no cell left, the group columns have always been NULL
+  # here, which leaves the .survey_result group_cols NULL; keep that.
+  groups_df <- if (length(group_vars) > 0L && length(run$cell) == 0L) {
+    NULL
+  } else {
+    run$groups_df
+  }
+  var_col_list <- .corr_var_cols(cols, variance, conf_level, is_latent)
+
+  col_vecs <- list(var1 = cols$var1, var2 = cols$var2, r = cols$r)
+  col_vecs <- c(col_vecs, var_col_list)
+  col_vecs$p_value <- cols$p_value
+  col_vecs$statistic <- cols$statistic
+  col_vecs$df <- cols$df
+  col_vecs <- .add_count_cols(col_vecs, cols$n, cols$n_weighted, n_weighted)
+
   result <- .make_result_tibble(
     col_vecs,
     groups_df,
@@ -868,17 +463,16 @@ get_corr <- function(
   # confint() builds the Fisher-z interval from these, read by name: it then
   # does not depend on which `variance` columns show, on `decimals`, or on
   # the row order of a filtered result (#458).
-  result <- .store_confint_inputs(result, r_vec, se_vec)
+  result <- .store_confint_inputs(result, cols$r, cols$se)
 
-  # ── Step 22: Convert var1/var2 to factors (levels in variable supply order) ─
+  # ── Step 13: Convert var1/var2 to factors (levels in variable supply order) ─
   # Display strings determine the factor level values; supply order is
-  # preserved.
-  # Same uniq_display levels across all groups.
+  # preserved. Same uniq_display levels across all groups.
   uniq_display <- unique(display_names)
   result$var1 <- factor(result$var1, levels = uniq_display)
   result$var2 <- factor(result$var2, levels = uniq_display)
 
-  # ── Step 23: Attach method-neutral labels for `statistic`, `df`, `p_value` ─
+  # ── Step 14: Attach method-neutral labels for `statistic`, `df`, `p_value` ─
   # The spec requires these three columns carry method-neutral `label`
   # attributes (e.g., "statistic", not "t-statistic" / "z-statistic") so
   # downstream gt consumers render consistently across Pearson and the
@@ -887,11 +481,8 @@ get_corr <- function(
   # follow-up (see MEMORY.md project_column_labels).
   result <- .attach_corr_inference_labels(result, name_style)
 
-  # ── Step 24: Apply decimals and name style ──────────────────────────────────
-  if (!is.null(decimals)) {
-    result <- .apply_decimals(result, decimals)
-  }
-  .apply_name_style(result, name_style)
+  # ── Step 15: Apply decimals and name style ──────────────────────────────────
+  .apply_display(result, decimals, name_style)
 }
 
 

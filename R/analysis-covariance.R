@@ -204,25 +204,18 @@ get_covariance <- function(
   }
 
   # Drop non-numeric variables with one CV-3 warning listing all dropped cols.
-  is_numeric_col <- vapply(
+  x_names <- .drop_non_numeric(
     x_names_all,
-    function(nm) is.numeric(design@data[[nm]]),
-    logical(1L)
-  )
-  dropped <- x_names_all[!is_numeric_col]
-  if (length(dropped) > 0L) {
-    cli::cli_warn(
-      c(
-        "!" = paste0(
-          "Dropped non-numeric variable{?s} from {.arg x}: ",
-          "{.field {dropped}}."
-        ),
-        "i" = "{.fn get_covariance} requires numeric variables."
+    design@data,
+    c(
+      "!" = paste0(
+        "Dropped non-numeric variable{?s} from {.arg x}: ",
+        "{.field {dropped}}."
       ),
-      class = "surveycore_warning_covariance_non_numeric"
-    )
-  }
-  x_names <- x_names_all[is_numeric_col]
+      "i" = "{.fn get_covariance} requires numeric variables."
+    ),
+    "surveycore_warning_covariance_non_numeric"
+  )
 
   if (length(x_names) < 2L) {
     cli::cli_abort(
@@ -241,378 +234,68 @@ get_covariance <- function(
   domain_mask <- .apply_domain(design)
   degf <- Inf # Normal approximation; matches get_variance() / svyvar()
 
-  # ── Step 4: Variable metadata ───────────────────────────────────────────────
+  # ── Step 4: Variable metadata and display names ─────────────────────────────
   x_meta_list <- lapply(x_names, function(nm) .extract_var_meta(design, nm))
   names(x_meta_list) <- x_names
+  display_names <- .var_display_names(x_names, x_meta_list, label_vars)
 
-  # ── Step 5: Display names (labels or raw names) ─────────────────────────────
-  display_names <- if (isTRUE(label_vars)) {
-    vapply(
-      x_names,
-      function(nm) {
-        lbl <- x_meta_list[[nm]]$variable_label
-        if (!is.null(lbl) && nchar(as.character(lbl)) > 0L) {
-          as.character(lbl)
-        } else {
-          nm
-        }
-      },
-      character(1L)
-    )
-  } else {
-    x_names
-  }
-  names(display_names) <- x_names
-
-  # ── Step 6: Resolve groups ──────────────────────────────────────────────────
+  # ── Step 5: Resolve groups ──────────────────────────────────────────────────
   group_vars <- .resolve_groups(design, group_quo)
 
-  # ── Step 7: Single-level warning per group var ──────────────────────────────
-  if (length(group_vars) > 0L) {
-    for (gv in group_vars) {
-      gv_vals <- design@data[[gv]][domain_mask]
-      uniq_lvls <- unique(gv_vals[!is.na(gv_vals)])
-      if (length(uniq_lvls) < 2L) {
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              "Grouping variable {.field {gv}} has only one observed level ",
-              if (length(uniq_lvls) == 1L) {
-                "({.val {as.character(uniq_lvls[[1L]])}})."
-              } else {
-                "."
-              },
-              " Grouped estimates will have a single row."
-            )
-          ),
-          class = "surveycore_warning_single_level"
-        )
-      }
-    }
-  }
-
-  # ── Step 8: Build group combinations ────────────────────────────────────────
-  if (length(group_vars) > 0L) {
-    group_cells <- .build_group_cells(
-      design@data,
-      group_vars,
-      domain_mask,
-      na.rm
-    )
-    group_combos <- group_cells$combos
-    n_combos <- nrow(group_combos)
-  } else {
-    group_combos <- data.frame()
-    n_combos <- 1L
-  }
-
-  # ── Step 9: Pair generation rules ───────────────────────────────────────────
-  # Unique pair indices (i, j) with i < j (lower triangle), and self-pairs.
+  # ── Step 6: Pair plan ───────────────────────────────────────────────────────
+  # The needed pairs are the lower-triangle pairs (i < j), plus the
+  # self-pairs (i = i) when diagonal = TRUE. A redundant row (j, i) reads the
+  # (i, j) pair.
   p <- length(x_names)
-
-  pair_keys <- character(0)
-  pair_a <- integer(0)
-  pair_b <- integer(0)
-
-  # Lower-triangle off-diagonal pairs (i < j), supply order.
-  for (i in seq_len(p - 1L)) {
-    for (j in seq(i + 1L, p)) {
-      pair_keys <- c(pair_keys, paste0(i, "-", j))
-      pair_a <- c(pair_a, i)
-      pair_b <- c(pair_b, j)
-    }
-  }
-  # Self-pairs (i = j) — always available for diagonal expansion below.
-  for (i in seq_len(p)) {
-    pair_keys <- c(pair_keys, paste0(i, "-", i))
-    pair_a <- c(pair_a, i)
-    pair_b <- c(pair_b, i)
-  }
-  pair_lookup <- stats::setNames(seq_along(pair_keys), pair_keys)
-
-  # Row expansion: which (i, j) ordered rows appear, given redundant/diagonal.
-  row_i <- integer(0)
-  row_j <- integer(0)
-  for (i in seq_len(p - 1L)) {
-    for (j in seq(i + 1L, p)) {
-      row_i <- c(row_i, i)
-      row_j <- c(row_j, j)
-      if (isTRUE(redundant)) {
-        row_i <- c(row_i, j)
-        row_j <- c(row_j, i)
-      }
-    }
-  }
+  plan <- .pair_plan(p, redundant, diagonal)
+  pair_a <- plan$pairs_i
+  pair_b <- plan$pairs_j
   if (isTRUE(diagonal)) {
-    row_i <- c(row_i, seq_len(p))
-    row_j <- c(row_j, seq_len(p))
+    pair_a <- c(pair_a, seq_len(p))
+    pair_b <- c(pair_b, seq_len(p))
   }
-  n_rows_per_combo <- length(row_i)
+  pair_of <- matrix(NA_integer_, p, p)
+  pair_of[cbind(pair_a, pair_b)] <- seq_along(pair_a)
+  pair_of[cbind(pair_b, pair_a)] <- seq_along(pair_a)
+  row_pair <- pair_of[cbind(plan$row_i, plan$row_j)]
 
-  # Determine which unique pairs we actually need to compute, given the
-  # row expansion. This avoids computing self-pairs unless diagonal = TRUE.
-  needed_keys <- unique(vapply(
-    seq_along(row_i),
-    function(k) {
-      ii <- min(row_i[[k]], row_j[[k]])
-      jj <- max(row_i[[k]], row_j[[k]])
-      paste0(ii, "-", jj)
-    },
-    character(1L)
-  ))
-
-  # ── Step 10: Outer combo / inner pair compute loops ─────────────────────────
-  all_pair_results <- vector("list", n_combos)
-  all_grp_rows <- vector("list", n_combos)
-  small_cell_ns <- integer(0)
-  all_na_pairs <- list()
-  insuff_n_pairs <- list()
-
-  # Work that is the same for every pair, once per call.
-  ctx <- .cell_context(design)
-
-  # Taylor SE buffer. A Taylor pair that reaches its variance step returns its
-  # influence column; the column waits here with its locator (the group
-  # combination index and the pair key) and its na.rm = FALSE override flag.
-  # Each full block of TAYLOR_SE_BLOCK columns takes its SEs from stacked
-  # calls, so the call never holds more than one block of columns. A block
-  # can span two group combinations: a flush writes to pair_results_this for
-  # the current combination and to all_pair_results for an earlier one. The
-  # flush calls .variance_flush_se() (R/analysis-helpers.R), which
-  # holds the na.rm = FALSE override rule for both functions.
-  buf_infl <- list()
-  buf_ci <- integer(0)
-  buf_key <- character(0)
-  buf_override <- logical(0)
-
-  for (ci_idx in seq_len(n_combos)) {
-    if (length(group_vars) > 0L) {
-      combo_row <- group_combos[ci_idx, , drop = FALSE]
-      active_mask <- .cell_mask(
-        group_cells$rows[[ci_idx]],
-        nrow(design@data)
-      )
-      all_grp_rows[[ci_idx]] <- combo_row
-    } else {
-      active_mask <- domain_mask
-    }
-    active_domain <- as.numeric(active_mask)
-
-    pair_results_this <- vector("list", length(pair_keys))
-    names(pair_results_this) <- pair_keys
-
-    for (key in needed_keys) {
-      idx <- pair_lookup[[key]]
-      i <- pair_a[[idx]]
-      j <- pair_b[[idx]]
-      xnm <- x_names[[i]]
-      ynm <- x_names[[j]]
-      res <- .covariance_pair_result(
+  # ── Steps 7-15: Cells, pairs, warnings, groups_df ───────────────────────────
+  # .run_cells() (R/analysis-helpers.R) warns on a single-level group, builds
+  # the cells, runs .covariance_cells() and warns on small cells.
+  run <- .run_cells(
+    design,
+    group_vars,
+    domain_mask,
+    na.rm,
+    min_cell_n,
+    label_values,
+    function(cells, call) {
+      .covariance_cells(
+        cells,
         design,
-        xnm,
-        ynm,
-        active_domain,
+        x_names,
+        pair_a,
+        pair_b,
+        row_pair,
         na.rm,
-        ctx
-      )
-      infl <- res$infl
-      res$infl <- NULL
-
-      # Apply na.rm = FALSE semantics: when NAs are present in either
-      # variable on the active domain, NaN-out the estimates and use
-      # active-mask count (pre-NA filter) for n.
-      override <- FALSE
-      if (!isTRUE(na.rm)) {
-        n_active_rows <- as.integer(sum(active_mask))
-        any_na <- any(
-          is.na(design@data[[xnm]][active_mask]) |
-            is.na(design@data[[ynm]][active_mask])
-        )
-        res$n <- n_active_rows
-        if (any_na) {
-          override <- TRUE
-          res$covariance <- NaN
-          res$se <- NaN
-          res$se_srs <- NaN
-        }
-      }
-
-      pair_results_this[[key]] <- res
-
-      if (!is.null(infl)) {
-        buf_infl[[length(buf_infl) + 1L]] <- infl
-        buf_ci <- c(buf_ci, ci_idx)
-        buf_key <- c(buf_key, key)
-        buf_override <- c(buf_override, override)
-        if (length(buf_infl) == TAYLOR_SE_BLOCK) {
-          se_blk <- .variance_flush_se(buf_infl, buf_override, ctx)
-          for (b in seq_along(se_blk)) {
-            if (buf_ci[[b]] == ci_idx) {
-              pair_results_this[[buf_key[[b]]]]$se <- se_blk[[b]]
-            } else {
-              all_pair_results[[buf_ci[[b]]]][[buf_key[[b]]]]$se <- se_blk[[b]]
-            }
-          }
-          buf_infl <- list()
-          buf_ci <- integer(0)
-          buf_key <- character(0)
-          buf_override <- logical(0)
-        }
-      }
-
-      # Per-pair edge-case warning bookkeeping (only with na.rm = TRUE).
-      if (isTRUE(na.rm)) {
-        n_active_rows <- as.integer(sum(active_mask))
-        if (res$n == 0L && n_active_rows > 0L) {
-          all_na_pairs[[length(all_na_pairs) + 1L]] <- c(xnm, ynm)
-        } else if (res$n == 1L) {
-          insuff_n_pairs[[length(insuff_n_pairs) + 1L]] <- c(xnm, ynm)
-        }
-      }
-
-      if (!is.na(res$n) && res$n > 0L && res$n < min_cell_n) {
-        small_cell_ns <- c(small_cell_ns, res$n)
-      }
-    }
-
-    all_pair_results[[ci_idx]] <- pair_results_this
-  }
-
-  # Flush the last partial block, before any post-loop condition. Every
-  # combination is stored by now, so each SE goes to all_pair_results.
-  if (length(buf_infl) > 0L) {
-    se_blk <- .variance_flush_se(buf_infl, buf_override, ctx)
-    for (b in seq_along(se_blk)) {
-      all_pair_results[[buf_ci[[b]]]][[buf_key[[b]]]]$se <- se_blk[[b]]
-    }
-  }
-
-  # ── Step 11: Per-pair edge-case warnings (deduplicated) ─────────────────────
-  if (length(all_na_pairs) > 0L) {
-    seen <- character(0)
-    for (pp in all_na_pairs) {
-      key <- paste(pp, collapse = "\t")
-      if (key %in% seen) {
-        next
-      }
-      seen <- c(seen, key)
-      x_var <- pp[[1L]]
-      y_var <- pp[[2L]]
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Pair ({.field {x_var}}, {.field {y_var}}) is all-",
-            "{.code NA} on the active domain. Returning {.code NaN} ",
-            "with {.code n = 0}."
-          )
-        ),
-        class = "surveycore_warning_covariance_all_na"
+        call = call
       )
     }
-  }
-  if (length(insuff_n_pairs) > 0L) {
-    seen <- character(0)
-    for (pp in insuff_n_pairs) {
-      key <- paste(pp, collapse = "\t")
-      if (key %in% seen) {
-        next
-      }
-      seen <- c(seen, key)
-      x_var <- pp[[1L]]
-      y_var <- pp[[2L]]
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "Pair ({.field {x_var}}, {.field {y_var}}) has 1 ",
-            "pairwise-complete observation in the active domain; ",
-            "covariance requires at least 2. Returning {.code NaN}."
-          )
-        ),
-        class = "surveycore_warning_covariance_insufficient_n"
-      )
-    }
-  }
-
-  # ── Step 12: Small-cell warning ─────────────────────────────────────────────
-  n_small <- length(small_cell_ns)
-  if (n_small > 0L) {
-    cli::cli_warn(
-      c(
-        "!" = paste0(
-          "{n_small} cell{?s} {?has/have} fewer than {min_cell_n} ",
-          "unweighted observations. Estimates in these cells may be ",
-          "unreliable for public reporting (AAPOR guidance)."
-        )
-      ),
-      class = "surveycore_warning_small_cell"
-    )
-  }
-
-  # ── Step 13: Pre-allocate accumulator vectors ───────────────────────────────
-  total_rows <- n_combos * n_rows_per_combo
-  acc_var1 <- character(total_rows)
-  acc_var2 <- character(total_rows)
-  acc_cov <- numeric(total_rows)
-  acc_se <- numeric(total_rows)
-  acc_sesrs <- numeric(total_rows)
-  acc_n <- integer(total_rows)
-  acc_nw <- numeric(total_rows)
-  acc_grp_rows <- vector("list", n_combos)
-
-  # ── Step 14: Combo fill loop ────────────────────────────────────────────────
-  for (ci_idx in seq_len(n_combos)) {
-    offset <- (ci_idx - 1L) * n_rows_per_combo
-    pair_results <- all_pair_results[[ci_idx]]
-
-    for (ri in seq_len(n_rows_per_combo)) {
-      i <- row_i[[ri]]
-      j <- row_j[[ri]]
-      out <- offset + ri
-
-      acc_var1[[out]] <- display_names[[x_names[[i]]]]
-      acc_var2[[out]] <- display_names[[x_names[[j]]]]
-
-      ii <- min(i, j)
-      jj <- max(i, j)
-      key <- paste0(ii, "-", jj)
-      res <- pair_results[[key]]
-
-      acc_cov[[out]] <- res$covariance
-      acc_se[[out]] <- res$se
-      acc_sesrs[[out]] <- res$se_srs
-      acc_n[[out]] <- as.integer(res$n)
-      acc_nw[[out]] <- res$n_weighted
-    }
-
-    if (length(group_vars) > 0L) {
-      grp_block <- all_grp_rows[[ci_idx]][
-        rep(1L, n_rows_per_combo),
-        ,
-        drop = FALSE
-      ]
-      acc_grp_rows[[ci_idx]] <- grp_block
-    }
-  }
-
-  # ── Step 15: Build groups_df ────────────────────────────────────────────────
-  if (length(group_vars) > 0L) {
-    groups_df <- do.call(rbind, acc_grp_rows)
-    rownames(groups_df) <- NULL
-    groups_df <- .apply_group_labels(
-      groups_df,
-      group_vars,
-      design,
-      label_values
-    )
+  )
+  n_cells <- length(run$cell) %/% length(row_pair)
+  # With groups but no cell left, the group columns have always been NULL
+  # here, which leaves the .survey_result group_cols NULL; keep that.
+  groups_df <- if (length(group_vars) > 0L && length(run$cell) == 0L) {
+    NULL
   } else {
-    groups_df <- data.frame()
+    run$groups_df
   }
 
   # ── Step 16: Build variance columns ─────────────────────────────────────────
   var_cols <- .add_variance_cols(
-    se_vec = acc_se,
-    estimate_vec = acc_cov,
-    se_srs_vec = acc_sesrs,
+    se_vec = run$se,
+    estimate_vec = run$covariance,
+    se_srs_vec = run$se_srs,
     conf_level = conf_level,
     degf = degf,
     variance = variance
@@ -621,10 +304,10 @@ get_covariance <- function(
   # 0 / 0 deff guard: per-row override. Where both se and se_srs are exactly
   # 0 (constant-variable pairs), report deff = 0 (not NA).
   if (!is.null(variance) && "deff" %in% variance) {
-    is_zero_zero <- !is.na(acc_se) &
-      !is.na(acc_sesrs) &
-      acc_se == 0 &
-      acc_sesrs == 0
+    is_zero_zero <- !is.na(run$se) &
+      !is.na(run$se_srs) &
+      run$se == 0 &
+      run$se_srs == 0
     if (any(is_zero_zero)) {
       var_cols$deff[is_zero_zero] <- 0
     }
@@ -632,15 +315,12 @@ get_covariance <- function(
 
   # ── Step 17: Assemble col_vecs ──────────────────────────────────────────────
   col_vecs <- list(
-    var1 = acc_var1,
-    var2 = acc_var2,
-    covariance = acc_cov
+    var1 = rep(unname(display_names[plan$row_i]), times = n_cells),
+    var2 = rep(unname(display_names[plan$row_j]), times = n_cells),
+    covariance = run$covariance
   )
   col_vecs <- c(col_vecs, var_cols)
-  col_vecs$n <- acc_n
-  if (isTRUE(n_weighted)) {
-    col_vecs$n_weighted <- acc_nw
-  }
+  col_vecs <- .add_count_cols(col_vecs, run$n, run$n_weighted, n_weighted)
 
   # ── Step 18: Build meta_args ────────────────────────────────────────────────
   group_meta <- .build_group_meta(design, group_vars)
@@ -682,13 +362,10 @@ get_covariance <- function(
   result$var1 <- factor(result$var1, levels = uniq_display)
   result$var2 <- factor(result$var2, levels = uniq_display)
   # confint() reads the unrounded estimate and SE by name (#499).
-  result <- .store_confint_inputs(result, acc_cov, acc_se)
+  result <- .store_confint_inputs(result, run$covariance, run$se)
 
   # ── Step 21: Apply decimals and name style ──────────────────────────────────
-  if (!is.null(decimals)) {
-    result <- .apply_decimals(result, decimals)
-  }
-  result <- .apply_name_style(result, name_style)
+  result <- .apply_display(result, decimals, name_style)
 
   # ── Step 22: Attach column-level label attributes ───────────────────────────
   result <- .attach_covariance_labels(

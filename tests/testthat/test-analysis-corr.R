@@ -2306,6 +2306,8 @@ test_that("get_corr() returns 0 rows and no group column when no group cell is l
   )
   expect_s3_class(r, "survey_corr")
   expect_identical(nrow(r), 0L)
+  # The group columns of the result are NULL, not an empty data frame.
+  expect_null(attr(r, ".survey_result")$group_cols)
   expect_identical(
     names(r),
     c(

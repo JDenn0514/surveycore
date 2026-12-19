@@ -4,9 +4,17 @@
 #
 # Functions:
 #   .score_variance()         — build the score z_i = a_i * (y_i - ybar)^2 * n/(n-1)
+#   .variance_cell_early()    — the NaN result of a cell with n < 2
+#   .score_se_srs()           — the SRS SE of the score, for the design effect
 #   .taylor_variance_cell()   — Taylor domain-estimation variance of variance
 #   .replicate_variance_cell() — replicate-weight domain variance
+#   .twophase_variance_cell() — two-phase domain variance
+#   .nonprob_variance_cell()  — non-probability (SRS) domain variance
 #   .variance_cell()          — dispatcher
+#   .taylor_se_buffer()       — the block-wise Taylor SE buffer
+#   .variance_cells()         — the compute step of get_variance()
+#   .variance_row()           — one result row of get_variance()
+#   .warn_variance_vars()     — the per-variable warnings
 
 # ── .score_variance() ─────────────────────────────────────────────────────────
 #
@@ -103,6 +111,52 @@
 }
 
 
+# ── .variance_cell_early() ────────────────────────────────────────────────────
+#
+# The result of a cell that stops before its variance step: no active row or
+# no positive weight total (n = 0), or one active row (n = 1). Every
+# estimate is NaN.
+#
+# @param sc  The .score_variance() list.
+# @return The NaN result list, or NULL when the cell has n >= 2.
+.variance_cell_early <- function(sc) {
+  if (sc$n_d == 0L || !is.finite(sc$W) || sc$W <= 0) {
+    return(list(
+      variance = NaN,
+      se = NaN,
+      se_srs = NaN,
+      n = 0L,
+      n_weighted = 0
+    ))
+  }
+  if (sc$n_d < 2L) {
+    return(list(
+      variance = NaN,
+      se = NaN,
+      se_srs = NaN,
+      n = sc$n_d,
+      n_weighted = sc$W
+    ))
+  }
+  NULL
+}
+
+
+# ── .score_se_srs() ───────────────────────────────────────────────────────────
+#
+# SRS-equivalent SE for the design effect: the score taken as an ordinary
+# variable under SRS sampling of size n_d. The cells call it only when
+# n_d >= 2.
+#
+# @param score_active  The score on the active rows.
+# @param n_d           The number of active rows.
+.score_se_srs <- function(score_active, n_d) {
+  score_mean <- mean(score_active)
+  s2 <- sum((score_active - score_mean)^2) / (n_d - 1L)
+  sqrt(s2 / n_d)
+}
+
+
 # ── .taylor_variance_cell() ───────────────────────────────────────────────────
 #
 # Taylor-linearization domain variance of variance. The point estimate is
@@ -136,26 +190,9 @@
   y_all <- data[[y_col]]
 
   sc <- .score_variance(y_all, w, domain)
-  n_d <- sc$n_d
-
-  if (n_d == 0L || !is.finite(sc$W) || sc$W <= 0) {
-    return(list(
-      variance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      n = 0L,
-      n_weighted = 0
-    ))
-  }
-
-  if (n_d < 2L) {
-    return(list(
-      variance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      n = n_d,
-      n_weighted = sc$W
-    ))
+  early <- .variance_cell_early(sc)
+  if (!is.null(early)) {
+    return(early)
   }
 
   v_hat <- sc$v_hat
@@ -170,22 +207,11 @@
     1L
   ]
 
-  # SRS-equivalent SE for design effect: treat the score as an ordinary
-  # variable under SRS sampling of size n_d.
-  sc_active <- score[sc$active]
-  score_mean <- mean(sc_active)
-  se_srs <- if (n_d >= 2L) {
-    s2 <- sum((sc_active - score_mean)^2) / (n_d - 1L)
-    sqrt(s2 / n_d)
-  } else {
-    0
-  }
-
   list(
     variance = v_hat,
     se = NA_real_,
-    se_srs = se_srs,
-    n = n_d,
+    se_srs = .score_se_srs(score[sc$active], sc$n_d),
+    n = sc$n_d,
     n_weighted = W,
     infl = unname(u)
   )
@@ -217,31 +243,14 @@
   y_all <- data[[y_col]]
 
   sc <- .score_variance(y_all, w, domain)
+  early <- .variance_cell_early(sc)
+  if (!is.null(early)) {
+    return(early)
+  }
   n_d <- sc$n_d
-
-  if (n_d == 0L || !is.finite(sc$W) || sc$W <= 0) {
-    return(list(
-      variance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      n = 0L,
-      n_weighted = 0
-    ))
-  }
-
-  if (n_d < 2L) {
-    return(list(
-      variance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      n = n_d,
-      n_weighted = sc$W
-    ))
-  }
 
   v_hat <- sc$v_hat
   active <- sc$active
-  active_num <- as.numeric(active)
 
   # Per-replicate recomputation: use replicate weights to recompute ybar^{(r)}
   # and V^{(r)} on the same active rows (n is fixed across replicates).
@@ -278,13 +287,7 @@
     numeric(1L)
   )
 
-  na_dropped <- sum(is.na(rep_v))
-  na_frac <- na_dropped / n_rep
-  if (
-    isTRUE(
-      .nonprob_rep_na_warn(design, na_frac, na_dropped, n_rep, vars$scale)
-    )
-  ) {
+  if (.nonprob_rep_all_na(design, rep_v)) {
     return(list(
       variance = NA_real_,
       se = NA_real_,
@@ -294,31 +297,10 @@
     ))
   }
 
-  v <- .svy_rep_var(
-    rep_v,
-    scale = vars$scale,
-    rscales = if (!is.null(vars$rscales)) vars$rscales else rep(1L, n_rep),
-    mse = isTRUE(vars$mse),
-    coef = v_hat,
-    call = call
-  )
-
-  se <- sqrt(max(0, v))
-
-  # SRS-equivalent SE using the full-sample score vector
-  sc_active <- sc$score[active]
-  score_mean <- mean(sc_active)
-  se_srs <- if (n_d >= 2L) {
-    s2 <- sum((sc_active - score_mean)^2) / (n_d - 1L)
-    sqrt(s2 / n_d)
-  } else {
-    0
-  }
-
   list(
     variance = v_hat,
-    se = se,
-    se_srs = se_srs,
+    se = .design_rep_se(design, rep_v, v_hat, call = call),
+    se_srs = .score_se_srs(sc$score[active], n_d),
     n = n_d,
     n_weighted = sc$W
   )
@@ -346,12 +328,8 @@
   call = rlang::caller_env()
 ) {
   data <- design@data
-  ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]] # logical, full length
-
-  w_full <- data[[ph1_vars$weights]]
-  pi2_full <- .compute_phase2_probs(design, subset)
-  cal_wt_full <- w_full / pi2_full
+  cal_wt_full <- .twophase_cal_weights(design, subset)
 
   # Restrict to Phase 2 rows
   dom_ph2 <- domain[subset]
@@ -359,26 +337,9 @@
   y_ph2 <- data[[y_col]][subset]
 
   sc <- .score_variance(y_ph2, cal_ph2, dom_ph2)
-  n_d <- sc$n_d
-
-  if (n_d == 0L || !is.finite(sc$W) || sc$W <= 0) {
-    return(list(
-      variance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      n = 0L,
-      n_weighted = 0
-    ))
-  }
-
-  if (n_d < 2L) {
-    return(list(
-      variance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      n = n_d,
-      n_weighted = sc$W
-    ))
+  early <- .variance_cell_early(sc)
+  if (!is.null(early)) {
+    return(early)
   }
 
   v_hat <- sc$v_hat
@@ -395,30 +356,14 @@
   ph2_idx <- which(subset)
   influence[ph2_idx] <- infl_ph2
 
-  lonely.psu <- getOption("survey.lonely.psu", "remove")
   # NA outcomes leave the design as in survey's na.rm = TRUE (issue #485)
   dropped <- is.na(data[[y_col]])
-  v_raw <- .twophasevar(influence, design, lonely.psu, dropped, call = call)
-  v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L] else as.numeric(v_raw)
-
-  se <- sqrt(max(0, v_scalar))
-
-  # SRS-equivalent SE for design effect: treat the score as an ordinary
-  # variable under SRS sampling of size n_d.
-  sc_active <- score_ph2[sc$active]
-  score_mean <- mean(sc_active)
-  se_srs <- if (n_d >= 2L) {
-    s2 <- sum((sc_active - score_mean)^2) / (n_d - 1L)
-    sqrt(s2 / n_d)
-  } else {
-    0
-  }
 
   list(
     variance = v_hat,
-    se = se,
-    se_srs = se_srs,
-    n = n_d,
+    se = .twophase_scalar_se(influence, design, dropped, call = call),
+    se_srs = .score_se_srs(score_ph2[sc$active], sc$n_d),
+    n = sc$n_d,
     n_weighted = W
   )
 }
@@ -448,26 +393,9 @@
   y_all <- data[[y_col]]
 
   sc <- .score_variance(y_all, w, domain)
-  n_d <- sc$n_d
-
-  if (n_d == 0L || !is.finite(sc$W) || sc$W <= 0) {
-    return(list(
-      variance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      n = 0L,
-      n_weighted = 0
-    ))
-  }
-
-  if (n_d < 2L) {
-    return(list(
-      variance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      n = n_d,
-      n_weighted = sc$W
-    ))
+  early <- .variance_cell_early(sc)
+  if (!is.null(early)) {
+    return(early)
   }
 
   v_hat <- sc$v_hat
@@ -486,19 +414,11 @@
     W^2
   se <- sqrt(max(0, var_vhat))
 
-  score_mean <- mean(score_sub)
-  se_srs <- if (n_d >= 2L) {
-    s2 <- sum((score_sub - score_mean)^2) / (n_d - 1L)
-    sqrt(s2 / n_d)
-  } else {
-    0
-  }
-
   list(
     variance = v_hat,
     se = se,
-    se_srs = se_srs,
-    n = n_d,
+    se_srs = .score_se_srs(score_sub, sc$n_d),
+    n = sc$n_d,
     n_weighted = W
   )
 }
@@ -550,4 +470,234 @@
       class = "surveycore_error_unsupported_class"
     )
   }
+}
+
+
+# ── .taylor_se_buffer() ───────────────────────────────────────────────────────
+#
+# The Taylor SE buffer of get_variance() and get_covariance(). A Taylor cell
+# that reaches its variance step returns its influence column; push() keeps
+# the column with its locator (a position the caller chooses) and its
+# na.rm = FALSE override flag. Each full block of TAYLOR_SE_BLOCK columns
+# takes its SEs from stacked calls (.variance_flush_se()) at once, so the
+# call never holds more than one block of columns. finish() flushes the last
+# partial block; call it before any post-loop condition.
+#
+# @param ctx   The call context from .cell_context().
+# @param call  The get_*() frame, for the conditions of the variance step.
+# @return A list of two functions:
+#   push(column, at, override)  adds one column;
+#   finish()                     returns list(at, se): every locator and its
+#                                SE, in push order.
+.taylor_se_buffer <- function(ctx, call) {
+  columns <- list()
+  at_buf <- integer(0)
+  override_buf <- logical(0)
+  done_at <- integer(0)
+  done_se <- numeric(0)
+
+  flush <- function() {
+    if (length(columns) == 0L) {
+      return(invisible(NULL))
+    }
+    se <- .variance_flush_se(columns, override_buf, ctx, call = call)
+    done_at <<- c(done_at, at_buf)
+    done_se <<- c(done_se, se)
+    columns <<- list()
+    at_buf <<- integer(0)
+    override_buf <<- logical(0)
+    invisible(NULL)
+  }
+
+  list(
+    push = function(column, at, override) {
+      columns[[length(columns) + 1L]] <<- column
+      at_buf <<- c(at_buf, at)
+      override_buf <<- c(override_buf, override)
+      if (length(columns) == TAYLOR_SE_BLOCK) {
+        flush()
+      }
+      invisible(NULL)
+    },
+    finish = function() {
+      flush()
+      list(at = done_at, se = done_se)
+    }
+  )
+}
+
+
+# ── .variance_cells() ─────────────────────────────────────────────────────────
+#
+# The compute step of get_variance() for .run_cells(): one result row per
+# variable and cell, variable by variable. Conditions come in this order:
+# what each cell raises, the Taylor SE flushes, then the all-NA and
+# one-observation warnings, once per variable.
+#
+# @param cells        The .group_cells_or_all() list.
+# @param design       The survey design.
+# @param var_names    Character: the focal variables.
+# @param x_meta_list  Named list of .extract_var_meta() results.
+# @param na.rm        Logical.
+# @param na_handling  "pairwise" or "listwise".
+# @param label_vars   Logical: use the variable label in the name column.
+# @param call         The get_variance() frame.
+# @return Named list for .run_cells(): name, variance, se, se_srs, n,
+#   n_weighted, cell, small_ns.
+.variance_cells <- function(
+  cells,
+  design,
+  var_names,
+  x_meta_list,
+  # nolint next: object_name_linter.
+  na.rm,
+  na_handling,
+  label_vars,
+  call = rlang::caller_env()
+) {
+  # Rows with no NA in any selected variable, for na_handling = "listwise"
+  # with na.rm = TRUE; NULL otherwise.
+  listwise_nonna <- if (identical(na_handling, "listwise") && isTRUE(na.rm)) {
+    !Reduce(`|`, lapply(var_names, function(vn) is.na(design@data[[vn]])))
+  }
+
+  ctx <- .cell_context(design)
+  buf <- .taylor_se_buffer(ctx, call)
+  n_rows <- 0L
+  all_na_vars <- character(0)
+  insuff_n_vars <- character(0)
+
+  loop <- NULL
+  for (vn in var_names) {
+    vn_display <- if (
+      label_vars && !is.null(x_meta_list[[vn]]$variable_label)
+    ) {
+      x_meta_list[[vn]]$variable_label
+    } else {
+      vn
+    }
+
+    loop <- .cell_loop(
+      cells,
+      function(mask) {
+        cell <- .variance_row(
+          design,
+          vn,
+          mask,
+          ctx,
+          na.rm,
+          listwise_nonna,
+          call
+        )
+        # All-NA in the active domain: active rows exist but n is 0.
+        if (isTRUE(na.rm) && cell$n == 0L && sum(mask) > 0L) {
+          all_na_vars <<- c(all_na_vars, vn)
+        } else if (isTRUE(na.rm) && cell$n == 1L) {
+          insuff_n_vars <<- c(insuff_n_vars, vn)
+        }
+
+        n_rows <<- n_rows + 1L
+        if (!is.null(cell$infl)) {
+          buf$push(cell$infl, n_rows, cell$override)
+        }
+        cell$infl <- NULL
+        cell$override <- NULL
+        list(rows = list(c(list(name = vn_display), cell)), check_n = cell$n)
+      },
+      acc = loop
+    )
+  }
+
+  se <- .cell_col(loop, "se", numeric(0))
+  flushed <- buf$finish()
+  se[flushed$at] <- flushed$se
+  .warn_variance_vars(all_na_vars, insuff_n_vars)
+
+  list(
+    name = .cell_col(loop, "name", character(0)),
+    variance = .cell_col(loop, "variance", numeric(0)),
+    se = se,
+    se_srs = .cell_col(loop, "se_srs", numeric(0)),
+    n = .cell_col(loop, "n", integer(0)),
+    n_weighted = .cell_col(loop, "n_weighted", numeric(0)),
+    cell = loop$cell,
+    small_ns = loop$small_ns
+  )
+}
+
+
+# ── .variance_row() ───────────────────────────────────────────────────────────
+#
+# One result row of get_variance(): the .variance_cell() of variable `vn` on
+# the cell's rows. With na.rm = FALSE, n is the size of the active domain
+# (pre-NA filter), not the complete-case count, and every estimate is NaN
+# when the variable has an NA in the cell.
+#
+# @param mask            Logical: the cell's rows.
+# @param listwise_nonna  Logical, the rows with no NA in any selected
+#                        variable, or NULL for pairwise handling.
+# @return The .variance_cell() list plus override (TRUE when the NaN rule
+#   applied), and infl from a Taylor cell that reaches its variance step.
+.variance_row <- function(
+  design,
+  vn,
+  mask,
+  ctx,
+  # nolint next: object_name_linter.
+  na.rm,
+  listwise_nonna,
+  call
+) {
+  x_col <- design@data[[vn]]
+  domain_vec <- if (!isTRUE(na.rm)) {
+    as.numeric(mask)
+  } else if (!is.null(listwise_nonna)) {
+    as.numeric(mask & listwise_nonna)
+  } else {
+    as.numeric(mask & !is.na(x_col))
+  }
+  cell <- .variance_cell(design, vn, domain_vec, ctx, call = call)
+
+  cell$override <- FALSE
+  if (!isTRUE(na.rm)) {
+    cell$n <- as.integer(sum(mask))
+    if (any(is.na(x_col[mask]))) {
+      cell$override <- TRUE
+      cell$variance <- NaN
+      cell$se <- NaN
+      cell$se_srs <- NaN
+    }
+  }
+  cell
+}
+
+
+# ── .warn_variance_vars() ─────────────────────────────────────────────────────
+#
+# The per-variable warnings of get_variance(), once per variable: all values
+# NA in the active domain, then one non-NA observation.
+.warn_variance_vars <- function(all_na_vars, insuff_n_vars) {
+  for (vn in unique(all_na_vars)) {
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "All values of {.field {vn}} are {.code NA} in the active domain. ",
+          "Returning {.code NaN} with {.code n = 0}."
+        )
+      ),
+      class = "surveycore_warning_variance_all_na"
+    )
+  }
+  for (vn in unique(insuff_n_vars)) {
+    cli::cli_warn(
+      c(
+        "!" = paste0(
+          "{.field {vn}} has 1 non-{.code NA} observation in the active ",
+          "domain; variance requires at least 2. Returning {.code NaN}."
+        )
+      ),
+      class = "surveycore_warning_variance_insufficient_n"
+    )
+  }
+  invisible(NULL)
 }

@@ -183,266 +183,47 @@ get_variance <- function(
   domain_mask <- .apply_domain(design)
   degf <- Inf # Normal approximation; matches survey::svyvar() default
 
-  # ── Step 3: Single-level warning for group variables ────────────────────────
-  if (length(group_vars) > 0L) {
-    for (gv in group_vars) {
-      gv_vals <- design@data[[gv]][domain_mask]
-      uniq_lvls <- unique(gv_vals[!is.na(gv_vals)])
-      if (length(uniq_lvls) < 2L) {
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              "Grouping variable {.field {gv}} has only one observed level ",
-              if (length(uniq_lvls) == 1L) {
-                "({.val {as.character(uniq_lvls[[1L]])}})."
-              } else {
-                "."
-              },
-              " Grouped estimates will have a single row."
-            )
-          ),
-          class = "surveycore_warning_single_level"
-        )
-      }
-    }
-  }
-
-  # ── Step 4: Build group combinations ────────────────────────────────────────
-  if (length(group_vars) > 0L) {
-    group_cells <- .build_group_cells(
-      design@data,
-      group_vars,
-      domain_mask,
-      na.rm
-    )
-    group_combos <- group_cells$combos
-    n_combos <- nrow(group_combos)
-  } else {
-    group_combos <- data.frame()
-    n_combos <- 1L
-  }
-
-  # ── Step 5: Pre-collect variable metadata ───────────────────────────────────
   x_meta_list <- lapply(var_names, function(vn) .extract_var_meta(design, vn))
   names(x_meta_list) <- var_names
 
-  # ── Step 6: Main accumulation loop ──────────────────────────────────────────
-  acc_name <- character(0)
-  acc_variance <- numeric(0)
-  acc_se <- numeric(0)
-  acc_sesrs <- numeric(0)
-  acc_n <- integer(0)
-  acc_nw <- numeric(0)
-  acc_grp_rows <- vector("list", 0L)
-
-  small_cell_ns <- integer(0)
-  all_na_vars <- character(0)
-  insuff_n_vars <- character(0)
-
-  # Precompute listwise shared active mask (NA across any selected variable)
-  # when na_handling == "listwise" AND na.rm == TRUE
-  use_listwise <- identical(na_handling, "listwise") && isTRUE(na.rm)
-  if (use_listwise) {
-    any_na <- Reduce(
-      `|`,
-      lapply(var_names, function(vn) is.na(design@data[[vn]]))
-    )
-    listwise_nonna <- !any_na
-  } else {
-    listwise_nonna <- rep(TRUE, nrow(design@data))
-  }
-
-  # Work that is the same for every cell, once per call.
-  ctx <- .cell_context(design)
-
-  # Taylor SE buffer. A Taylor cell that reaches its variance step returns
-  # its influence column; the column waits here with the cell's row position
-  # in the acc_* vectors and its na.rm = FALSE override flag. Each full block
-  # of TAYLOR_SE_BLOCK columns takes its SEs from stacked calls, so the call
-  # never holds more than one block of columns.
-  buf_infl <- list()
-  buf_row <- integer(0)
-  buf_override <- logical(0)
-
-  for (vn in var_names) {
-    x_col <- design@data[[vn]]
-
-    # Display name for the "name" column
-    vn_display <- if (
-      label_vars && !is.null(x_meta_list[[vn]]$variable_label)
-    ) {
-      x_meta_list[[vn]]$variable_label
-    } else {
-      vn
-    }
-
-    for (ci_idx in seq_len(n_combos)) {
-      if (length(group_vars) > 0L) {
-        combo_row <- group_combos[ci_idx, , drop = FALSE]
-        active_mask <- .cell_mask(
-          group_cells$rows[[ci_idx]],
-          nrow(design@data)
-        )
-      } else {
-        active_mask <- domain_mask
-      }
-
-      # Apply na.rm / na_handling to build the 0/1 domain vector
-      if (isTRUE(na.rm)) {
-        if (use_listwise) {
-          domain_vec <- as.numeric(active_mask & listwise_nonna)
-        } else {
-          domain_vec <- as.numeric(active_mask & !is.na(x_col))
-        }
-      } else {
-        domain_vec <- as.numeric(active_mask)
-      }
-
-      cell <- .variance_cell(design, vn, domain_vec, ctx)
-      infl <- cell$infl
-      cell$infl <- NULL
-
-      # When na.rm = FALSE, n reports the size of the active domain
-      # (pre-NA filter), not the complete-case count. Estimate is NaN
-      # whenever any NA exists in the active domain because the weighted
-      # mean propagates NaN.
-      override <- FALSE
-      if (!isTRUE(na.rm)) {
-        cell$n <- as.integer(sum(active_mask))
-        if (any(is.na(design@data[[vn]][active_mask]))) {
-          override <- TRUE
-          cell$variance <- NaN
-          cell$se <- NaN
-          cell$se_srs <- NaN
-        }
-      }
-
-      # Emit per-variable warnings for edge-case n
-      # Detect "all-NA in active domain": active rows exist but post-domain
-      # n_d is 0.
-      n_active_rows <- sum(active_mask)
-      if (
-        isTRUE(na.rm) &&
-          cell$n == 0L &&
-          n_active_rows > 0L
-      ) {
-        all_na_vars <- c(all_na_vars, vn)
-      } else if (isTRUE(na.rm) && cell$n == 1L) {
-        insuff_n_vars <- c(insuff_n_vars, vn)
-      }
-
-      if (!is.na(cell$n) && cell$n > 0L && cell$n < min_cell_n) {
-        small_cell_ns <- c(small_cell_ns, cell$n)
-      }
-
-      acc_name <- c(acc_name, vn_display)
-      acc_variance <- c(acc_variance, cell$variance)
-      acc_se <- c(acc_se, cell$se)
-      acc_sesrs <- c(acc_sesrs, cell$se_srs)
-      acc_n <- c(acc_n, cell$n)
-      acc_nw <- c(acc_nw, cell$n_weighted)
-
-      if (length(group_vars) > 0L) {
-        acc_grp_rows <- c(acc_grp_rows, list(combo_row))
-      }
-
-      if (!is.null(infl)) {
-        buf_infl[[length(buf_infl) + 1L]] <- infl
-        buf_row <- c(buf_row, length(acc_se))
-        buf_override <- c(buf_override, override)
-        if (length(buf_infl) == TAYLOR_SE_BLOCK) {
-          acc_se[buf_row] <- .variance_flush_se(buf_infl, buf_override, ctx)
-          buf_infl <- list()
-          buf_row <- integer(0)
-          buf_override <- logical(0)
-        }
-      }
-    }
-  }
-
-  # Flush the last partial block, before any post-loop condition.
-  if (length(buf_infl) > 0L) {
-    acc_se[buf_row] <- .variance_flush_se(buf_infl, buf_override, ctx)
-  }
-
-  # ── Step 7: Variance-specific warnings ──────────────────────────────────────
-  all_na_vars <- unique(all_na_vars)
-  if (length(all_na_vars) > 0L) {
-    for (vn in all_na_vars) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "All values of {.field {vn}} are {.code NA} in the active domain. ",
-            "Returning {.code NaN} with {.code n = 0}."
-          )
-        ),
-        class = "surveycore_warning_variance_all_na"
+  # ── Steps 3-10: Cells, variance step, warnings, groups_df ───────────────────
+  # .run_cells() (R/analysis-helpers.R) warns on a single-level group, builds
+  # the cells, runs .variance_cells() and warns on small cells.
+  run <- .run_cells(
+    design,
+    group_vars,
+    domain_mask,
+    na.rm,
+    min_cell_n,
+    label_values,
+    function(cells, call) {
+      .variance_cells(
+        cells,
+        design,
+        var_names,
+        x_meta_list,
+        na.rm,
+        na_handling,
+        label_vars,
+        call = call
       )
     }
-  }
-  insuff_n_vars <- unique(insuff_n_vars)
-  if (length(insuff_n_vars) > 0L) {
-    for (vn in insuff_n_vars) {
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{.field {vn}} has 1 non-{.code NA} observation in the active ",
-            "domain; variance requires at least 2. Returning {.code NaN}."
-          )
-        ),
-        class = "surveycore_warning_variance_insufficient_n"
-      )
-    }
-  }
+  )
 
-  # ── Step 8: Small-cell warning ──────────────────────────────────────────────
-  n_small <- length(small_cell_ns)
-  if (n_small > 0L) {
-    cli::cli_warn(
-      c(
-        "!" = paste0(
-          "{n_small} cell{?s} {?has/have} fewer than {min_cell_n} unweighted ",
-          "observations. Estimates in these cells may be unreliable for ",
-          "public reporting (AAPOR guidance)."
-        )
-      ),
-      class = "surveycore_warning_small_cell"
-    )
-  }
-
-  # ── Step 9: Build column vectors ────────────────────────────────────────────
   var_cols <- .add_variance_cols(
-    se_vec = acc_se,
-    estimate_vec = acc_variance,
-    se_srs_vec = acc_sesrs,
+    se_vec = run$se,
+    estimate_vec = run$variance,
+    se_srs_vec = run$se_srs,
     conf_level = conf_level,
     degf = degf,
     variance = variance
   )
 
   col_vecs <- list()
-  col_vecs$name <- acc_name
-  col_vecs$variance <- acc_variance
+  col_vecs$name <- run$name
+  col_vecs$variance <- run$variance
   col_vecs <- c(col_vecs, var_cols)
-  col_vecs$n <- acc_n
-
-  if (isTRUE(n_weighted)) {
-    col_vecs$n_weighted <- acc_nw
-  }
-
-  # ── Step 10: Build groups_df ────────────────────────────────────────────────
-  if (length(group_vars) > 0L && length(acc_grp_rows) > 0L) {
-    groups_df <- do.call(rbind, acc_grp_rows)
-    rownames(groups_df) <- NULL
-    groups_df <- .apply_group_labels(
-      groups_df,
-      group_vars,
-      design,
-      label_values
-    )
-  } else {
-    groups_df <- data.frame()
-  }
+  col_vecs <- .add_count_cols(col_vecs, run$n, run$n_weighted, n_weighted)
 
   # ── Step 11: Build meta_args ────────────────────────────────────────────────
   group_meta <- .build_group_meta(design, group_vars)
@@ -463,7 +244,7 @@ get_variance <- function(
   # ── Step 12: Assemble result ────────────────────────────────────────────────
   result <- .make_result_tibble(
     col_vecs,
-    groups_df,
+    run$groups_df,
     "survey_variance",
     design,
     meta_args,
@@ -471,10 +252,7 @@ get_variance <- function(
   )
 
   # ── Step 13: Apply decimals and name style ──────────────────────────────────
-  if (!is.null(decimals)) {
-    result <- .apply_decimals(result, decimals)
-  }
-  result <- .apply_name_style(result, name_style)
+  result <- .apply_display(result, decimals, name_style)
 
   # ── Step 14: Attach column-level label attributes ───────────────────────────
   result <- .attach_variance_labels(
