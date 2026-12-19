@@ -19,20 +19,22 @@ No release note: users see no change.
 - `R/analysis-variance.R` — `get_variance()` runs `.run_cells()` with the
   new compute step `.variance_cells()`
 - `R/analysis-variance-helpers.R` — `.variance_cells()`, `.variance_row()`,
-  `.warn_variance_vars()`, `.taylor_se_buffer()`, `.variance_cell_early()`
-  and `.score_se_srs()`; the four cells use the shared two-phase and
+  `.warn_variance_vars()` and `.score_se_srs()`; the four cells use the shared two-phase and
   replicate helpers
 - `R/analysis-covariance.R` — `get_covariance()` runs `.run_cells()` with
   `.covariance_cells()` and uses the shared pair plan
-- `R/analysis-covariance-helpers.R` — `.covariance_cells()`,
-  `.warn_pairs_once()` and `.covariance_pair_early()`; the four pair
+- `R/analysis-covariance-helpers.R` — `.covariance_cells()` and
+  `.warn_pairs_once()`; the four pair
   functions use the shared two-phase and replicate helpers
 - `R/analysis-corr.R` — `get_corr()` runs `.run_cells()` with
   `.corr_cells()`, then one of two builders
-- `R/analysis-corr-helpers.R` — `.drop_non_numeric()`,
-  `.var_display_names()`, `.pair_plan()` (also called by
-  `get_covariance()`), `.corr_cells()`, `.corr_wide_result()`,
+- `R/analysis-corr-helpers.R` — `.corr_cells()`, `.corr_wide_result()`,
   `.corr_long_cols()`, `.corr_row_inference()` and `.corr_var_cols()`
+- `R/analysis-helpers.R` — five new helpers at the end of the file, each
+  with two callers: `.score_cell_early()` (the variance and covariance
+  cells), `.drop_non_numeric()`, `.var_display_names()` and `.pair_plan()`
+  (`get_corr()` and `get_covariance()`), and `.taylor_se_buffer()`
+  (`.variance_cells()` and `.covariance_cells()`)
 - `R/analysis-effective-n.R` — the Kish branch moves to
   `.effective_n_kish()` on `.cell_loop()`; the single-level warning, the
   group cells and the small-cell warning use the shared helpers
@@ -52,8 +54,8 @@ From `plans/code-health-round-2.md` (branch `chore/code-health-review`):
   and covariance two-phase cells and in `.get_analysis_weights()`.
 - I9 and I10: `.design_rep_se()` and `.nonprob_rep_all_na()` in the
   variance and covariance replicate cells.
-- A6: one early-return helper per file, in place of two blocks in each of
-  eight cell functions.
+- A6: `.score_cell_early()`, in place of two blocks in each of eight cell
+  functions.
 - A7: `.score_se_srs()`. Its `n_d >= 2` test was dead and is gone.
 - A11: `.var_display_names()` and `.pair_plan()`, shared by `get_corr()`
   and `get_covariance()`. The wide builder reads the pair results by cell.

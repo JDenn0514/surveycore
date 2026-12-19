@@ -4,17 +4,18 @@
 #
 # Functions:
 #   .score_variance()         — build the score z_i = a_i * (y_i - ybar)^2 * n/(n-1)
-#   .variance_cell_early()    — the NaN result of a cell with n < 2
 #   .score_se_srs()           — the SRS SE of the score, for the design effect
 #   .taylor_variance_cell()   — Taylor domain-estimation variance of variance
 #   .replicate_variance_cell() — replicate-weight domain variance
 #   .twophase_variance_cell() — two-phase domain variance
 #   .nonprob_variance_cell()  — non-probability (SRS) domain variance
 #   .variance_cell()          — dispatcher
-#   .taylor_se_buffer()       — the block-wise Taylor SE buffer
 #   .variance_cells()         — the compute step of get_variance()
 #   .variance_row()           — one result row of get_variance()
 #   .warn_variance_vars()     — the per-variable warnings
+#
+# The cells also call .score_cell_early() and .taylor_se_buffer() from
+# R/analysis-helpers.R.
 
 # ── .score_variance() ─────────────────────────────────────────────────────────
 #
@@ -111,37 +112,6 @@
 }
 
 
-# ── .variance_cell_early() ────────────────────────────────────────────────────
-#
-# The result of a cell that stops before its variance step: no active row or
-# no positive weight total (n = 0), or one active row (n = 1). Every
-# estimate is NaN.
-#
-# @param sc  The .score_variance() list.
-# @return The NaN result list, or NULL when the cell has n >= 2.
-.variance_cell_early <- function(sc) {
-  if (sc$n_d == 0L || !is.finite(sc$W) || sc$W <= 0) {
-    return(list(
-      variance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      n = 0L,
-      n_weighted = 0
-    ))
-  }
-  if (sc$n_d < 2L) {
-    return(list(
-      variance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      n = sc$n_d,
-      n_weighted = sc$W
-    ))
-  }
-  NULL
-}
-
-
 # ── .score_se_srs() ───────────────────────────────────────────────────────────
 #
 # SRS-equivalent SE for the design effect: the score taken as an ordinary
@@ -190,7 +160,7 @@
   y_all <- data[[y_col]]
 
   sc <- .score_variance(y_all, w, domain)
-  early <- .variance_cell_early(sc)
+  early <- .score_cell_early(sc, c("variance", "se", "se_srs"))
   if (!is.null(early)) {
     return(early)
   }
@@ -243,7 +213,7 @@
   y_all <- data[[y_col]]
 
   sc <- .score_variance(y_all, w, domain)
-  early <- .variance_cell_early(sc)
+  early <- .score_cell_early(sc, c("variance", "se", "se_srs"))
   if (!is.null(early)) {
     return(early)
   }
@@ -337,7 +307,7 @@
   y_ph2 <- data[[y_col]][subset]
 
   sc <- .score_variance(y_ph2, cal_ph2, dom_ph2)
-  early <- .variance_cell_early(sc)
+  early <- .score_cell_early(sc, c("variance", "se", "se_srs"))
   if (!is.null(early)) {
     return(early)
   }
@@ -393,7 +363,7 @@
   y_all <- data[[y_col]]
 
   sc <- .score_variance(y_all, w, domain)
-  early <- .variance_cell_early(sc)
+  early <- .score_cell_early(sc, c("variance", "se", "se_srs"))
   if (!is.null(early)) {
     return(early)
   }
@@ -470,63 +440,6 @@
       class = "surveycore_error_unsupported_class"
     )
   }
-}
-
-
-# ── .taylor_se_buffer() ───────────────────────────────────────────────────────
-#
-# The Taylor SE buffer of get_variance() and get_covariance(). A Taylor cell
-# that reaches its variance step returns its influence column; push() keeps
-# the column with its locator (a position the caller chooses) and its
-# na.rm = FALSE override flag. Each full block of TAYLOR_SE_BLOCK columns
-# takes its SEs from stacked calls (.variance_flush_se()) at once, so the
-# call never holds more than one block of columns. finish() flushes the last
-# partial block; call it before any post-loop condition.
-#
-# @param ctx   The call context from .cell_context().
-# @param call  The get_*() frame, for the conditions of the variance step.
-# @return A list of two functions:
-#   push(column, at, override)  adds one column;
-#   finish()                     returns list(at, se): every locator and its
-#                                SE, in push order.
-.taylor_se_buffer <- function(ctx, call) {
-  # The buffer state lives in one environment that push() and finish()
-  # both change.
-  st <- new.env(parent = emptyenv())
-  st$columns <- list()
-  st$at <- integer(0)
-  st$override <- logical(0)
-  st$done_at <- integer(0)
-  st$done_se <- numeric(0)
-
-  flush <- function() {
-    if (length(st$columns) == 0L) {
-      return(invisible(NULL))
-    }
-    se <- .variance_flush_se(st$columns, st$override, ctx, call = call)
-    st$done_at <- c(st$done_at, st$at)
-    st$done_se <- c(st$done_se, se)
-    st$columns <- list()
-    st$at <- integer(0)
-    st$override <- logical(0)
-    invisible(NULL)
-  }
-
-  list(
-    push = function(column, at, override) {
-      st$columns[[length(st$columns) + 1L]] <- column
-      st$at <- c(st$at, at)
-      st$override <- c(st$override, override)
-      if (length(st$columns) == TAYLOR_SE_BLOCK) {
-        flush()
-      }
-      invisible(NULL)
-    },
-    finish = function() {
-      flush()
-      list(at = st$done_at, se = st$done_se)
-    }
-  )
 }
 
 

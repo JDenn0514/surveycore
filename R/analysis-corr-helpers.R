@@ -3,9 +3,6 @@
 # Internal helpers for get_corr().
 #
 # Functions:
-#   .drop_non_numeric()            — drop non-numeric columns with a warning
-#   .var_display_names()           — the var1 / var2 display name of each x
-#   .pair_plan()                   — the pairs and the result rows
 #   .corr_vcov_pair()              — dispatcher: vcov pair by design class
 #   .corr_pair_result()            — compute r, SE, CI, t, p from vcov output
 #   .corr_build_matrix_col_vecs()  — build r-matrix column vectors (wide helper)
@@ -15,88 +12,8 @@
 #   .corr_long_cols()              — the long-format columns of get_corr()
 #   .corr_var_cols()               — the variance columns of the long format
 #
-# get_covariance() also calls .drop_non_numeric(), .var_display_names() and
-# .pair_plan().
-
-# ── .drop_non_numeric() ───────────────────────────────────────────────────────
-#
-# The columns of `x_names` that are numeric in `data`. When any is not, one
-# warning lists them all: `message` is the cli bullet vector, which names
-# the dropped columns as {dropped}, and `class` is the warning class.
-#
-# @return Character: the numeric columns, in supply order.
-.drop_non_numeric <- function(x_names, data, message, class) {
-  is_numeric_col <- vapply(
-    x_names,
-    function(nm) is.numeric(data[[nm]]),
-    logical(1L)
-  )
-  dropped <- x_names[!is_numeric_col]
-  if (length(dropped) > 0L) {
-    cli::cli_warn(message, class = class)
-  }
-  x_names[is_numeric_col]
-}
-
-# ── .var_display_names() ──────────────────────────────────────────────────────
-#
-# The display name of each variable in the var1 and var2 columns: its
-# variable label when label_vars is TRUE and the label is not empty, else
-# its name.
-#
-# @return Character, named by x_names.
-.var_display_names <- function(x_names, x_meta_list, label_vars) {
-  display_names <- if (isTRUE(label_vars)) {
-    vapply(
-      x_names,
-      function(nm) {
-        lbl <- x_meta_list[[nm]]$variable_label
-        if (!is.null(lbl) && nchar(as.character(lbl)) > 0L) {
-          as.character(lbl)
-        } else {
-          nm
-        }
-      },
-      character(1L)
-    )
-  } else {
-    x_names
-  }
-  names(display_names) <- x_names
-  display_names
-}
-
-# ── .pair_plan() ──────────────────────────────────────────────────────────────
-#
-# The pairs of p variables and the result rows of one cell.
-#
-# @param p          The number of variables (>= 2).
-# @param redundant  Logical: also give the (j, i) row after each (i, j) row.
-# @param diagonal   Logical: add the rows (1, 1) to (p, p) at the end.
-# @return Named list:
-#   pairs_i, pairs_j  the lower-triangle pairs, i < j, in supply order:
-#                     (1, 2), (1, 3), ..., (1, p), (2, 3), ...;
-#   row_i, row_j      the variable indexes of each result row.
-.pair_plan <- function(p, redundant, diagonal) {
-  pairs_i <- integer(0)
-  pairs_j <- integer(0)
-  for (i in seq_len(p - 1L)) {
-    pairs_i <- c(pairs_i, rep(i, p - i))
-    pairs_j <- c(pairs_j, seq(i + 1L, p))
-  }
-  if (isTRUE(redundant)) {
-    row_i <- as.vector(rbind(pairs_i, pairs_j))
-    row_j <- as.vector(rbind(pairs_j, pairs_i))
-  } else {
-    row_i <- pairs_i
-    row_j <- pairs_j
-  }
-  if (isTRUE(diagonal)) {
-    row_i <- c(row_i, seq_len(p))
-    row_j <- c(row_j, seq_len(p))
-  }
-  list(pairs_i = pairs_i, pairs_j = pairs_j, row_i = row_i, row_j = row_j)
-}
+# get_corr() also calls .drop_non_numeric(), .var_display_names() and
+# .pair_plan() from R/analysis-helpers.R.
 
 # ── .corr_vcov_pair() ─────────────────────────────────────────────────────────
 #

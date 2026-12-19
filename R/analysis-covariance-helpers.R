@@ -8,7 +8,6 @@
 #                                                                 * n/(n-1)
 #                                  on the pairwise-complete active domain.
 #   .se_srs_cov()                 — SRS-reference SE of a covariance.
-#   .covariance_pair_early()      — the NaN result of a pair with n < 2.
 #   .covariance_pair_taylor()     — Taylor pair covariance.
 #   .covariance_pair_replicate()  — replicate-weight pair covariance.
 #   .covariance_pair_twophase()   — two-phase pair covariance.
@@ -17,6 +16,9 @@
 #   .warn_pairs_once()            — one warning per distinct pair.
 #   .covariance_cells()           — the compute step of get_covariance().
 #   .attach_covariance_labels()   — column-level label attacher.
+#
+# The pairs also call .score_cell_early() and .taylor_se_buffer() from
+# R/analysis-helpers.R.
 
 # ── .score_covariance() ───────────────────────────────────────────────────────
 #
@@ -171,41 +173,6 @@
 }
 
 
-# ── .covariance_pair_early() ──────────────────────────────────────────────────
-#
-# The result of a pair that stops before its variance step: no active row or
-# no positive weight total (n = 0), or one active row (n = 1). Every
-# estimate is NaN.
-#
-# @param sc  The .score_covariance() list.
-# @return The NaN result list, or NULL when the pair has n >= 2.
-.covariance_pair_early <- function(sc) {
-  if (sc$n_d == 0L || !is.finite(sc$W) || sc$W <= 0) {
-    return(list(
-      covariance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      var_x = NaN,
-      var_y = NaN,
-      n = 0L,
-      n_weighted = 0
-    ))
-  }
-  if (sc$n_d < 2L) {
-    return(list(
-      covariance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      var_x = NaN,
-      var_y = NaN,
-      n = sc$n_d,
-      n_weighted = sc$W
-    ))
-  }
-  NULL
-}
-
-
 # ── .covariance_pair_taylor() ─────────────────────────────────────────────────
 #
 # Taylor-linearization domain covariance. The point estimate is the weighted
@@ -245,7 +212,10 @@
   y_all <- data[[y_col]]
 
   sc <- .score_covariance(x_all, y_all, w, domain)
-  early <- .covariance_pair_early(sc)
+  early <- .score_cell_early(
+    sc,
+    c("covariance", "se", "se_srs", "var_x", "var_y")
+  )
   if (!is.null(early)) {
     return(early)
   }
@@ -308,7 +278,10 @@
   y_all <- data[[y_col]]
 
   sc <- .score_covariance(x_all, y_all, w, domain)
-  early <- .covariance_pair_early(sc)
+  early <- .score_cell_early(
+    sc,
+    c("covariance", "se", "se_srs", "var_x", "var_y")
+  )
   if (!is.null(early)) {
     return(early)
   }
@@ -412,7 +385,10 @@
   y_ph2 <- data[[y_col]][subset]
 
   sc <- .score_covariance(x_ph2, y_ph2, cal_ph2, dom_ph2)
-  early <- .covariance_pair_early(sc)
+  early <- .score_cell_early(
+    sc,
+    c("covariance", "se", "se_srs", "var_x", "var_y")
+  )
   if (!is.null(early)) {
     return(early)
   }
@@ -468,7 +444,10 @@
   y_all <- data[[y_col]]
 
   sc <- .score_covariance(x_all, y_all, w, domain)
-  early <- .covariance_pair_early(sc)
+  early <- .score_cell_early(
+    sc,
+    c("covariance", "se", "se_srs", "var_x", "var_y")
+  )
   if (!is.null(early)) {
     return(early)
   }

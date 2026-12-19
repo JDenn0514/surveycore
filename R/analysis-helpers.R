@@ -34,6 +34,13 @@
 #   .variance_flush_se()    — SEs of one block of buffered Taylor cells
 #   .taylor_se_step()       — post-loop Taylor SEs and .vcov (freqs, means,
 #                             totals)
+#   .score_cell_early()     — the NaN result of a variance or covariance
+#                             cell with n < 2
+#   .drop_non_numeric()     — drop non-numeric columns with a warning
+#   .var_display_names()    — the var1 / var2 display name of each x
+#   .pair_plan()            — the pairs and the result rows (corr, covariance)
+#   .taylor_se_buffer()     — the block-wise Taylor SE buffer (variance,
+#                             covariance)
 
 # ── haven availability ────────────────────────────────────────────────────────
 
@@ -2882,4 +2889,170 @@ ENGINE_PSU_BLOCK <- 32L
     )
   }
   cv
+}
+
+
+# ── .score_cell_early() ───────────────────────────────────────────────────────
+#
+# The result of a variance or covariance cell that stops before its variance
+# step: no active row or no positive weight total (n = 0), or one active row
+# (n = 1). Every estimate is NaN.
+#
+# @param sc          The .score_variance() or .score_covariance() list.
+# @param nan_fields  Character: the names of the NaN estimates, in result
+#   order. `n` and `n_weighted` follow them.
+# @return The NaN result list, or NULL when the cell has n >= 2.
+.score_cell_early <- function(sc, nan_fields) {
+  if (sc$n_d == 0L || !is.finite(sc$W) || sc$W <= 0) {
+    n <- 0L
+    n_weighted <- 0
+  } else if (sc$n_d < 2L) {
+    n <- sc$n_d
+    n_weighted <- sc$W
+  } else {
+    return(NULL)
+  }
+  nan <- rep(list(NaN), length(nan_fields))
+  names(nan) <- nan_fields
+  c(nan, list(n = n, n_weighted = n_weighted))
+}
+
+
+# ── .drop_non_numeric() ───────────────────────────────────────────────────────
+#
+# The columns of `x_names` that are numeric in `data`. When any is not, one
+# warning lists them all: `message` is the cli bullet vector, which names
+# the dropped columns as {dropped}, and `class` is the warning class.
+#
+# @return Character: the numeric columns, in supply order.
+.drop_non_numeric <- function(x_names, data, message, class) {
+  is_numeric_col <- vapply(
+    x_names,
+    function(nm) is.numeric(data[[nm]]),
+    logical(1L)
+  )
+  dropped <- x_names[!is_numeric_col]
+  if (length(dropped) > 0L) {
+    cli::cli_warn(message, class = class)
+  }
+  x_names[is_numeric_col]
+}
+
+
+# ── .var_display_names() ──────────────────────────────────────────────────────
+#
+# The display name of each variable in the var1 and var2 columns: its
+# variable label when label_vars is TRUE and the label is not empty, else
+# its name.
+#
+# @return Character, named by x_names.
+.var_display_names <- function(x_names, x_meta_list, label_vars) {
+  display_names <- if (isTRUE(label_vars)) {
+    vapply(
+      x_names,
+      function(nm) {
+        lbl <- x_meta_list[[nm]]$variable_label
+        if (!is.null(lbl) && nchar(as.character(lbl)) > 0L) {
+          as.character(lbl)
+        } else {
+          nm
+        }
+      },
+      character(1L)
+    )
+  } else {
+    x_names
+  }
+  names(display_names) <- x_names
+  display_names
+}
+
+
+# ── .pair_plan() ──────────────────────────────────────────────────────────────
+#
+# The pairs of p variables and the result rows of one cell.
+#
+# @param p          The number of variables (>= 2).
+# @param redundant  Logical: also give the (j, i) row after each (i, j) row.
+# @param diagonal   Logical: add the rows (1, 1) to (p, p) at the end.
+# @return Named list:
+#   pairs_i, pairs_j  the lower-triangle pairs, i < j, in supply order:
+#                     (1, 2), (1, 3), ..., (1, p), (2, 3), ...;
+#   row_i, row_j      the variable indexes of each result row.
+.pair_plan <- function(p, redundant, diagonal) {
+  pairs_i <- integer(0)
+  pairs_j <- integer(0)
+  for (i in seq_len(p - 1L)) {
+    pairs_i <- c(pairs_i, rep(i, p - i))
+    pairs_j <- c(pairs_j, seq(i + 1L, p))
+  }
+  if (isTRUE(redundant)) {
+    row_i <- as.vector(rbind(pairs_i, pairs_j))
+    row_j <- as.vector(rbind(pairs_j, pairs_i))
+  } else {
+    row_i <- pairs_i
+    row_j <- pairs_j
+  }
+  if (isTRUE(diagonal)) {
+    row_i <- c(row_i, seq_len(p))
+    row_j <- c(row_j, seq_len(p))
+  }
+  list(pairs_i = pairs_i, pairs_j = pairs_j, row_i = row_i, row_j = row_j)
+}
+
+
+# ── .taylor_se_buffer() ───────────────────────────────────────────────────────
+#
+# The Taylor SE buffer of get_variance() and get_covariance(). A Taylor cell
+# that reaches its variance step returns its influence column; push() keeps
+# the column with its locator (a position the caller chooses) and its
+# na.rm = FALSE override flag. Each full block of TAYLOR_SE_BLOCK columns
+# takes its SEs from stacked calls (.variance_flush_se()) at once, so the
+# call never holds more than one block of columns. finish() flushes the last
+# partial block; call it before any post-loop condition.
+#
+# @param ctx   The call context from .cell_context().
+# @param call  The get_*() frame, for the conditions of the variance step.
+# @return A list of two functions:
+#   push(column, at, override)  adds one column;
+#   finish()                     returns list(at, se): every locator and its
+#                                SE, in push order.
+.taylor_se_buffer <- function(ctx, call) {
+  # The buffer state lives in one environment that push() and finish()
+  # both change.
+  st <- new.env(parent = emptyenv())
+  st$columns <- list()
+  st$at <- integer(0)
+  st$override <- logical(0)
+  st$done_at <- integer(0)
+  st$done_se <- numeric(0)
+
+  flush <- function() {
+    if (length(st$columns) == 0L) {
+      return(invisible(NULL))
+    }
+    se <- .variance_flush_se(st$columns, st$override, ctx, call = call)
+    st$done_at <- c(st$done_at, st$at)
+    st$done_se <- c(st$done_se, se)
+    st$columns <- list()
+    st$at <- integer(0)
+    st$override <- logical(0)
+    invisible(NULL)
+  }
+
+  list(
+    push = function(column, at, override) {
+      st$columns[[length(st$columns) + 1L]] <- column
+      st$at <- c(st$at, at)
+      st$override <- c(st$override, override)
+      if (length(st$columns) == TAYLOR_SE_BLOCK) {
+        flush()
+      }
+      invisible(NULL)
+    },
+    finish = function() {
+      flush()
+      list(at = st$done_at, se = st$done_se)
+    }
+  )
 }
