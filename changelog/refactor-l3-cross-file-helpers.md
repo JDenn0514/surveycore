@@ -16,6 +16,24 @@ the exported API. No release note.
 `R/glm-clean.R`, `R/glm-methods.R`, `R/variance-twophase.R`,
 `R/analysis-diffs.R`, `R/analysis-diffs-helpers.R`.
 
+## Changes
+
+- `refactor(glm): share the cross-file GLM, two-phase and diffs helpers`
+
+## Files Modified
+
+- `R/utils.R`
+- `R/glm.R`
+- `R/glm-anova-dispatch.R`
+- `R/glm-clean.R`
+- `R/glm-methods.R`
+- `R/variance-twophase.R`
+- `R/analysis-diffs.R`
+- `R/analysis-diffs-helpers.R`
+- `tests/testthat/test-analysis-diffs-helpers.R`
+- `tests/testthat/test-glm-methods.R`
+- `changelog/refactor-l3-cross-file-helpers.md`
+
 ## Findings done
 
 - **B4, the two-phase 3 × 3 covariance.** `.vcov_pair_twophase()` builds a
