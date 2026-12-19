@@ -244,11 +244,8 @@ survey_glm_fit <- S7::new_class(
 #' @noRd
 .get_glm_weights <- function(design) {
   if (S7::S7_inherits(design, survey_twophase)) {
-    data <- design@data
-    subset <- data[[design@variables$subset]]
-    w_ph1 <- data[[design@variables$phase1$weights]]
-    pi2 <- .compute_phase2_probs(design, subset)
-    cal_wt <- w_ph1 / pi2
+    subset <- design@data[[design@variables$subset]]
+    cal_wt <- .twophase_cal_weights(design, subset)
     cal_wt[!subset] <- 0 # non-phase-2 rows contribute zero to scores
     cal_wt
   } else {
@@ -373,63 +370,6 @@ survey_glm_fit <- S7::new_class(
 }
 
 
-# ── .twophase_var_score_matrix() ──────────────────────────────────────────────
-#
-# Compute the p × p meat matrix for a twophase design by calling
-# .twophasevar() for each pair of score columns using the polarization
-# identity: Cov(A,B) = (Var(A+B) - Var(A) - Var(B)) / 2.
-#
-# @param score_matrix n × p matrix from .glm_score().
-# @param design       A survey_twophase object.
-# @param dropped      Logical full-length: rows dropped as NA, which leave
-#                     the design as in survey's na.rm = TRUE (issue #485).
-# @return p × p meat matrix.
-#' @noRd
-.twophase_var_score_matrix <- function(
-  score_matrix,
-  design,
-  dropped = NULL,
-  call = rlang::caller_env()
-) {
-  lonely_psu <- getOption("survey.lonely.psu", "remove")
-  p <- ncol(score_matrix)
-  meat <- matrix(0.0, p, p)
-
-  # Diagonal: Var(col j)
-  for (j in seq_len(p)) {
-    meat[j, j] <- .twophasevar(
-      score_matrix[, j],
-      design,
-      lonely_psu,
-      dropped,
-      call = call
-    )
-  }
-
-  # Off-diagonal: use polarization identity
-  if (p > 1L) {
-    for (j in seq_len(p - 1L)) {
-      for (k in (j + 1L):p) {
-        sum_jk <- score_matrix[, j] + score_matrix[, k]
-        cov_jk <- (.twophasevar(
-          sum_jk,
-          design,
-          lonely_psu,
-          dropped,
-          call = call
-        ) -
-          meat[j, j] -
-          meat[k, k]) /
-          2
-        meat[j, k] <- cov_jk
-        meat[k, j] <- cov_jk
-      }
-    }
-  }
-  meat
-}
-
-
 # ── .glm_vcov_dispatch() ──────────────────────────────────────────────────────
 #
 # Dispatch to the correct variance estimation path based on design class.
@@ -527,7 +467,7 @@ survey_glm_fit <- S7::new_class(
   p <- length(coef_0)
 
   scale <- vars$scale
-  rscales <- if (!is.null(vars$rscales)) vars$rscales else rep(1.0, n_rep)
+  rscales <- .rep_rscales(vars, n_rep)
   mse <- isTRUE(vars$mse)
 
   # Fitting rows: row_mask within the domain (already applied for the main
@@ -1207,7 +1147,7 @@ survey_glm_fit <- S7::new_class(
 #                   get_anova() passes the full model's value for a reduced
 #                   model fitted on the same rows; the check below still runs.
 # @return Numeric(1): max(1, .degf(design, rows)); the residual df
-#   .degf(design, rows) - (p - 1) is clamped in .glm_confint().
+#   .degf(design, rows) - (p - 1) is clamped in .glm_resid_df().
 #' @noRd
 .glm_degrees_of_freedom <- function(design, n_coef, rows, degf_raw = NULL) {
   if (is.null(degf_raw)) {
@@ -1231,7 +1171,7 @@ survey_glm_fit <- S7::new_class(
       class = "surveycore_warning_insufficient_df"
     )
   }
-  degf_raw # store the raw degf; clamping happens in .glm_confint()
+  degf_raw # store the raw degf; clamping happens in .glm_resid_df()
 }
 
 
@@ -1667,19 +1607,7 @@ survey_glm <- function(
   control = list(),
   quiet = FALSE
 ) {
-  if (S7::S7_inherits(design, survey_collection)) {
-    fn_name <- "survey_glm"
-    cli::cli_abort(
-      c(
-        "x" = "{.fn {fn_name}} does not yet support {.cls survey_collection} inputs.",
-        "i" = paste0(
-          "Run {.fn {fn_name}} on each survey individually, or see ",
-          "{.topic survey_collection} for the current dispatch coverage."
-        )
-      ),
-      class = "surveycore_error_collection_not_supported_by_fn"
-    )
-  }
+  .check_not_collection(design, "survey_glm")
   # Errors below name survey_glm()'s own frame, as cli_abort() does when it
   # is called from survey_glm() itself.
   err_call <- rlang::current_env()

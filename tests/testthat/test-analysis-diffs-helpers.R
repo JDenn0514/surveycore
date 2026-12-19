@@ -648,20 +648,24 @@ test_that(".build_diffs_output() no-group clean path: col_vecs has correct struc
 
   out <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = TRUE,
-    use_marginaleffects = FALSE,
-    pval_adj = NULL,
-    show_pct_change = FALSE,
-    suppress_mean = FALSE,
-    min_cell_n = 30L,
-    variance = "ci",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = TRUE,
+      use_marginaleffects = FALSE,
+      pval_adj = NULL,
+      show_pct_change = FALSE,
+      suppress_mean = FALSE,
+      min_cell_n = 30L,
+      variance = "ci",
+      n_weighted = FALSE
+    )
   )
 
   expect_true(is.list(out))
@@ -704,20 +708,24 @@ test_that(".build_diffs_output() no-group ME path: col_vecs has correct structur
 
   out <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = TRUE,
-    use_marginaleffects = TRUE,
-    pval_adj = NULL,
-    show_pct_change = FALSE,
-    suppress_mean = FALSE,
-    min_cell_n = 30L,
-    variance = "ci",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = TRUE,
+      use_marginaleffects = TRUE,
+      pval_adj = NULL,
+      show_pct_change = FALSE,
+      suppress_mean = FALSE,
+      min_cell_n = 30L,
+      variance = "ci",
+      n_weighted = FALSE
+    )
   )
 
   expect_true("treats" %in% names(out$col_vecs))
@@ -749,20 +757,24 @@ test_that(".build_diffs_output() grouped path: groups_df has correct columns and
   out <- suppressWarnings(
     .build_diffs_output(
       result = result,
-      design = design,
-      treats_name = "treats",
-      group_names = "gender",
-      ref_level = "Control",
-      used_rows = domain_mask,
-      wt_all = wt_all,
-      show_means = TRUE,
-      use_marginaleffects = TRUE,
-      pval_adj = NULL,
-      show_pct_change = FALSE,
-      suppress_mean = FALSE,
-      min_cell_n = 30L,
-      variance = "ci",
-      n_weighted = FALSE
+      ctx = list(
+        design = design,
+        treats_name = "treats",
+        group_names = "gender",
+        ref_level = "Control",
+        used_rows = domain_mask,
+        wt_all = wt_all
+      ),
+      opts = list(
+        show_means = TRUE,
+        use_marginaleffects = TRUE,
+        pval_adj = NULL,
+        show_pct_change = FALSE,
+        suppress_mean = FALSE,
+        min_cell_n = 30L,
+        variance = "ci",
+        n_weighted = FALSE
+      )
     )
   )
 
@@ -804,20 +816,24 @@ test_that(".build_diffs_output() small-cell warning fires for rows with 0 < n < 
       expect_warning(
         .build_diffs_output(
           result = result,
-          design = d_tiny,
-          treats_name = "treats",
-          group_names = character(0),
-          ref_level = "Control",
-          used_rows = domain_mask,
-          wt_all = wt_all,
-          show_means = TRUE,
-          use_marginaleffects = FALSE,
-          pval_adj = NULL,
-          show_pct_change = FALSE,
-          suppress_mean = FALSE,
-          min_cell_n = 30L,
-          variance = "ci",
-          n_weighted = FALSE
+          ctx = list(
+            design = d_tiny,
+            treats_name = "treats",
+            group_names = character(0),
+            ref_level = "Control",
+            used_rows = domain_mask,
+            wt_all = wt_all
+          ),
+          opts = list(
+            show_means = TRUE,
+            use_marginaleffects = FALSE,
+            pval_adj = NULL,
+            show_pct_change = FALSE,
+            suppress_mean = FALSE,
+            min_cell_n = 30L,
+            variance = "ci",
+            n_weighted = FALSE
+          )
         ),
         class = "surveycore_warning_small_cell",
         regexp = 'Treatment level "Control" has only 3'
@@ -869,20 +885,24 @@ test_that(".build_diffs_output() no small-cell warning when n == 0", {
   withCallingHandlers(
     .build_diffs_output(
       result = result,
-      design = d_zero,
-      treats_name = "treats",
-      group_names = character(0),
-      ref_level = "Control",
-      used_rows = domain_mask,
-      wt_all = wt_all,
-      show_means = TRUE,
-      use_marginaleffects = FALSE,
-      pval_adj = NULL,
-      show_pct_change = FALSE,
-      suppress_mean = FALSE,
-      min_cell_n = 5L,
-      variance = "ci",
-      n_weighted = FALSE
+      ctx = list(
+        design = d_zero,
+        treats_name = "treats",
+        group_names = character(0),
+        ref_level = "Control",
+        used_rows = domain_mask,
+        wt_all = wt_all
+      ),
+      opts = list(
+        show_means = TRUE,
+        use_marginaleffects = FALSE,
+        pval_adj = NULL,
+        show_pct_change = FALSE,
+        suppress_mean = FALSE,
+        min_cell_n = 5L,
+        variance = "ci",
+        n_weighted = FALSE
+      )
     ),
     surveycore_warning_small_cell = function(w) {
       warnings_issued <<- c(warnings_issued, conditionMessage(w))
@@ -907,38 +927,46 @@ test_that(".build_diffs_output() p-value adjustment: no-group adjusts globally",
 
   out_unadj <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = TRUE,
-    use_marginaleffects = FALSE,
-    pval_adj = NULL,
-    show_pct_change = FALSE,
-    suppress_mean = FALSE,
-    min_cell_n = 30L,
-    variance = "ci",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = TRUE,
+      use_marginaleffects = FALSE,
+      pval_adj = NULL,
+      show_pct_change = FALSE,
+      suppress_mean = FALSE,
+      min_cell_n = 30L,
+      variance = "ci",
+      n_weighted = FALSE
+    )
   )
 
   out_adj <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = TRUE,
-    use_marginaleffects = FALSE,
-    pval_adj = "BH",
-    show_pct_change = FALSE,
-    suppress_mean = FALSE,
-    min_cell_n = 30L,
-    variance = "ci",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = TRUE,
+      use_marginaleffects = FALSE,
+      pval_adj = "BH",
+      show_pct_change = FALSE,
+      suppress_mean = FALSE,
+      min_cell_n = 30L,
+      variance = "ci",
+      n_weighted = FALSE
+    )
   )
 
   # Reference row (estimate = 0) p_value stays NA after adjustment
@@ -977,20 +1005,24 @@ test_that(".build_diffs_output() p-value adjustment with groups: adjusts within 
   out_adj <- suppressWarnings(
     .build_diffs_output(
       result = result,
-      design = design,
-      treats_name = "treats",
-      group_names = "gender",
-      ref_level = "Control",
-      used_rows = domain_mask,
-      wt_all = wt_all,
-      show_means = TRUE,
-      use_marginaleffects = TRUE,
-      pval_adj = "bonferroni",
-      show_pct_change = FALSE,
-      suppress_mean = FALSE,
-      min_cell_n = 30L,
-      variance = "ci",
-      n_weighted = FALSE
+      ctx = list(
+        design = design,
+        treats_name = "treats",
+        group_names = "gender",
+        ref_level = "Control",
+        used_rows = domain_mask,
+        wt_all = wt_all
+      ),
+      opts = list(
+        show_means = TRUE,
+        use_marginaleffects = TRUE,
+        pval_adj = "bonferroni",
+        show_pct_change = FALSE,
+        suppress_mean = FALSE,
+        min_cell_n = 30L,
+        variance = "ci",
+        n_weighted = FALSE
+      )
     )
   )
 
@@ -1011,20 +1043,24 @@ test_that(".build_diffs_output() pct_change: correct value for each treatment ro
 
   out <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = TRUE,
-    use_marginaleffects = FALSE,
-    pval_adj = NULL,
-    show_pct_change = TRUE,
-    suppress_mean = FALSE,
-    min_cell_n = 30L,
-    variance = "ci",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = TRUE,
+      use_marginaleffects = FALSE,
+      pval_adj = NULL,
+      show_pct_change = TRUE,
+      suppress_mean = FALSE,
+      min_cell_n = 30L,
+      variance = "ci",
+      n_weighted = FALSE
+    )
   )
 
   expect_true("pct_change" %in% names(out$col_vecs))
@@ -1053,38 +1089,46 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE: uses fallba
 
   out_show <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = TRUE,
-    use_marginaleffects = FALSE,
-    pval_adj = NULL,
-    show_pct_change = TRUE,
-    suppress_mean = FALSE,
-    min_cell_n = 30L,
-    variance = "ci",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = TRUE,
+      use_marginaleffects = FALSE,
+      pval_adj = NULL,
+      show_pct_change = TRUE,
+      suppress_mean = FALSE,
+      min_cell_n = 30L,
+      variance = "ci",
+      n_weighted = FALSE
+    )
   )
 
   out_hide <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = FALSE,
-    use_marginaleffects = FALSE,
-    pval_adj = NULL,
-    show_pct_change = TRUE,
-    suppress_mean = FALSE,
-    min_cell_n = 30L,
-    variance = "ci",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = FALSE,
+      use_marginaleffects = FALSE,
+      pval_adj = NULL,
+      show_pct_change = TRUE,
+      suppress_mean = FALSE,
+      min_cell_n = 30L,
+      variance = "ci",
+      n_weighted = FALSE
+    )
   )
 
   # show_means = FALSE: no reference row, no mean column
@@ -1123,20 +1167,24 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE: correct on 
 
   out_hide <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = FALSE,
-    use_marginaleffects = TRUE,
-    pval_adj = NULL,
-    show_pct_change = TRUE,
-    suppress_mean = FALSE,
-    min_cell_n = 30L,
-    variance = "ci",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = FALSE,
+      use_marginaleffects = TRUE,
+      pval_adj = NULL,
+      show_pct_change = TRUE,
+      suppress_mean = FALSE,
+      min_cell_n = 30L,
+      variance = "ci",
+      n_weighted = FALSE
+    )
   )
 
   # pct_change computed despite show_means = FALSE
@@ -1169,20 +1217,24 @@ test_that(".build_diffs_output() pct_change with show_means = FALSE + grouped ME
   out <- suppressWarnings(
     .build_diffs_output(
       result = result,
-      design = design,
-      treats_name = "treats",
-      group_names = "gender",
-      ref_level = "Control",
-      used_rows = domain_mask,
-      wt_all = wt_all,
-      show_means = FALSE,
-      use_marginaleffects = TRUE,
-      pval_adj = NULL,
-      show_pct_change = TRUE,
-      suppress_mean = FALSE,
-      min_cell_n = 30L,
-      variance = "ci",
-      n_weighted = FALSE
+      ctx = list(
+        design = design,
+        treats_name = "treats",
+        group_names = "gender",
+        ref_level = "Control",
+        used_rows = domain_mask,
+        wt_all = wt_all
+      ),
+      opts = list(
+        show_means = FALSE,
+        use_marginaleffects = TRUE,
+        pval_adj = NULL,
+        show_pct_change = TRUE,
+        suppress_mean = FALSE,
+        min_cell_n = 30L,
+        variance = "ci",
+        n_weighted = FALSE
+      )
     )
   )
 
@@ -1218,20 +1270,24 @@ test_that(".build_diffs_output() pct_change zero-ref warning fires once per grou
   expect_warning(
     .build_diffs_output(
       result = result_zm,
-      design = d_zm,
-      treats_name = "treats",
-      group_names = character(0),
-      ref_level = "Control",
-      used_rows = domain_mask_zm,
-      wt_all = .get_glm_weights(d_zm),
-      show_means = TRUE,
-      use_marginaleffects = FALSE,
-      pval_adj = NULL,
-      show_pct_change = TRUE,
-      suppress_mean = FALSE,
-      min_cell_n = 30L,
-      variance = "ci",
-      n_weighted = FALSE
+      ctx = list(
+        design = d_zm,
+        treats_name = "treats",
+        group_names = character(0),
+        ref_level = "Control",
+        used_rows = domain_mask_zm,
+        wt_all = .get_glm_weights(d_zm)
+      ),
+      opts = list(
+        show_means = TRUE,
+        use_marginaleffects = FALSE,
+        pval_adj = NULL,
+        show_pct_change = TRUE,
+        suppress_mean = FALSE,
+        min_cell_n = 30L,
+        variance = "ci",
+        n_weighted = FALSE
+      )
     ),
     class = "surveycore_warning_pct_change_zero_ref"
   )
@@ -1247,20 +1303,24 @@ test_that(".build_diffs_output() suppress_mean: mean and pct_change columns abse
 
   out <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = TRUE,
-    use_marginaleffects = FALSE,
-    pval_adj = NULL,
-    show_pct_change = TRUE,
-    suppress_mean = TRUE,
-    min_cell_n = 30L,
-    variance = "ci",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = TRUE,
+      use_marginaleffects = FALSE,
+      pval_adj = NULL,
+      show_pct_change = TRUE,
+      suppress_mean = TRUE,
+      min_cell_n = 30L,
+      variance = "ci",
+      n_weighted = FALSE
+    )
   )
 
   expect_false("mean" %in% names(out$col_vecs))
@@ -1277,20 +1337,24 @@ test_that(".build_diffs_output() conditional columns: variance = NULL excludes s
 
   out <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = TRUE,
-    use_marginaleffects = FALSE,
-    pval_adj = NULL,
-    show_pct_change = FALSE,
-    suppress_mean = FALSE,
-    min_cell_n = 30L,
-    variance = NULL,
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = TRUE,
+      use_marginaleffects = FALSE,
+      pval_adj = NULL,
+      show_pct_change = FALSE,
+      suppress_mean = FALSE,
+      min_cell_n = 30L,
+      variance = NULL,
+      n_weighted = FALSE
+    )
   )
 
   expect_false("se" %in% names(out$col_vecs))
@@ -1308,20 +1372,24 @@ test_that(".build_diffs_output() conditional columns: variance = 'se' includes s
 
   out <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = TRUE,
-    use_marginaleffects = FALSE,
-    pval_adj = NULL,
-    show_pct_change = FALSE,
-    suppress_mean = FALSE,
-    min_cell_n = 30L,
-    variance = "se",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = TRUE,
+      use_marginaleffects = FALSE,
+      pval_adj = NULL,
+      show_pct_change = FALSE,
+      suppress_mean = FALSE,
+      min_cell_n = 30L,
+      variance = "se",
+      n_weighted = FALSE
+    )
   )
 
   expect_true("se" %in% names(out$col_vecs))
@@ -1339,38 +1407,46 @@ test_that(".build_diffs_output() conditional columns: n_weighted = TRUE adds n_w
 
   out_with <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = TRUE,
-    use_marginaleffects = FALSE,
-    pval_adj = NULL,
-    show_pct_change = FALSE,
-    suppress_mean = FALSE,
-    min_cell_n = 30L,
-    variance = "ci",
-    n_weighted = TRUE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = TRUE,
+      use_marginaleffects = FALSE,
+      pval_adj = NULL,
+      show_pct_change = FALSE,
+      suppress_mean = FALSE,
+      min_cell_n = 30L,
+      variance = "ci",
+      n_weighted = TRUE
+    )
   )
 
   out_without <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = TRUE,
-    use_marginaleffects = FALSE,
-    pval_adj = NULL,
-    show_pct_change = FALSE,
-    suppress_mean = FALSE,
-    min_cell_n = 30L,
-    variance = "ci",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = TRUE,
+      use_marginaleffects = FALSE,
+      pval_adj = NULL,
+      show_pct_change = FALSE,
+      suppress_mean = FALSE,
+      min_cell_n = 30L,
+      variance = "ci",
+      n_weighted = FALSE
+    )
   )
 
   expect_true("n_weighted" %in% names(out_with$col_vecs))
@@ -1387,20 +1463,24 @@ test_that(".build_diffs_output() show_means = FALSE excludes reference row", {
 
   out <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = FALSE,
-    use_marginaleffects = FALSE,
-    pval_adj = NULL,
-    show_pct_change = FALSE,
-    suppress_mean = FALSE,
-    min_cell_n = 30L,
-    variance = "ci",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = FALSE,
+      use_marginaleffects = FALSE,
+      pval_adj = NULL,
+      show_pct_change = FALSE,
+      suppress_mean = FALSE,
+      min_cell_n = 30L,
+      variance = "ci",
+      n_weighted = FALSE
+    )
   )
 
   # 2 treatment rows (no reference)
@@ -1432,20 +1512,24 @@ test_that(".build_diffs_output() ME path with show_means = TRUE and suppress_mea
 
   out <- .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = character(0),
-    ref_level = "Control",
-    used_rows = domain_mask,
-    wt_all = wt_all,
-    show_means = TRUE,
-    use_marginaleffects = TRUE,
-    pval_adj = NULL,
-    show_pct_change = FALSE,
-    suppress_mean = TRUE,
-    min_cell_n = 30L,
-    variance = "ci",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = character(0),
+      ref_level = "Control",
+      used_rows = domain_mask,
+      wt_all = wt_all
+    ),
+    opts = list(
+      show_means = TRUE,
+      use_marginaleffects = TRUE,
+      pval_adj = NULL,
+      show_pct_change = FALSE,
+      suppress_mean = TRUE,
+      min_cell_n = 30L,
+      variance = "ci",
+      n_weighted = FALSE
+    )
   )
 
   # suppress_mean = TRUE: no mean or pct_change columns
@@ -1478,20 +1562,24 @@ test_that(".build_diffs_output() grouped path with pct_change: group combo loop 
   out <- suppressWarnings(
     .build_diffs_output(
       result = result,
-      design = design,
-      treats_name = "treats",
-      group_names = "gender",
-      ref_level = "Control",
-      used_rows = domain_mask,
-      wt_all = wt_all,
-      show_means = TRUE,
-      use_marginaleffects = TRUE,
-      pval_adj = NULL,
-      show_pct_change = TRUE,
-      suppress_mean = FALSE,
-      min_cell_n = 30L,
-      variance = "ci",
-      n_weighted = FALSE
+      ctx = list(
+        design = design,
+        treats_name = "treats",
+        group_names = "gender",
+        ref_level = "Control",
+        used_rows = domain_mask,
+        wt_all = wt_all
+      ),
+      opts = list(
+        show_means = TRUE,
+        use_marginaleffects = TRUE,
+        pval_adj = NULL,
+        show_pct_change = TRUE,
+        suppress_mean = FALSE,
+        min_cell_n = 30L,
+        variance = "ci",
+        n_weighted = FALSE
+      )
     )
   )
 
@@ -1535,20 +1623,24 @@ test_that(".build_diffs_output() grouped path with pct_change: group combo loop 
 .call_na_build <- function(design, result, group_names, show_means) {
   .build_diffs_output(
     result = result,
-    design = design,
-    treats_name = "treats",
-    group_names = group_names,
-    ref_level = "Control",
-    used_rows = .apply_domain(design),
-    wt_all = .get_glm_weights(design),
-    show_means = show_means,
-    use_marginaleffects = FALSE,
-    pval_adj = "bonferroni",
-    show_pct_change = TRUE,
-    suppress_mean = FALSE,
-    min_cell_n = 0L,
-    variance = "ci",
-    n_weighted = FALSE
+    ctx = list(
+      design = design,
+      treats_name = "treats",
+      group_names = group_names,
+      ref_level = "Control",
+      used_rows = .apply_domain(design),
+      wt_all = .get_glm_weights(design)
+    ),
+    opts = list(
+      show_means = show_means,
+      use_marginaleffects = FALSE,
+      pval_adj = "bonferroni",
+      show_pct_change = TRUE,
+      suppress_mean = FALSE,
+      min_cell_n = 0L,
+      variance = "ci",
+      n_weighted = FALSE
+    )
   )
 }
 
