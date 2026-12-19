@@ -433,14 +433,15 @@ get_diffs <- function(
   # weight over the phase 2 probability, as get_means() and get_freqs()
   # sum for n_weighted (#500).
   wt_all <- .get_glm_weights(design)
-  out <- .build_diffs_output(
-    result = result,
+  ctx <- list(
     design = design,
     treats_name = treats_name,
     group_names = group_names,
     ref_level = ref_level,
     used_rows = used_rows,
-    wt_all = wt_all,
+    wt_all = wt_all
+  )
+  opts <- list(
     show_means = show_means,
     use_marginaleffects = use_marginaleffects,
     pval_adj = pval_adj,
@@ -450,6 +451,7 @@ get_diffs <- function(
     variance = variance,
     n_weighted = n_weighted
   )
+  out <- .build_diffs_output(result, ctx, opts)
   col_vecs <- out$col_vecs
   groups_df <- out$groups_df
 

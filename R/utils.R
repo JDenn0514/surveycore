@@ -107,6 +107,33 @@
   invisible(NULL)
 }
 
+# ── .check_not_collection() ───────────────────────────────────────────────────
+#
+# Raises surveycore_error_collection_not_supported_by_fn when x is a
+# survey_collection. survey_glm() and get_anova() call it first. `fn_name` is
+# the exported function the message names; `call` is that function's frame,
+# so the error names it and not this helper. .check_collection_arg() in
+# R/survey-collection.R is the opposite check: it aborts unless x is one.
+.check_not_collection <- function(x, fn_name, call = rlang::caller_env()) {
+  if (S7::S7_inherits(x, survey_collection)) {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "{.fn {fn_name}} does not yet support ",
+          "{.cls survey_collection} inputs."
+        ),
+        "i" = paste0(
+          "Run {.fn {fn_name}} on each survey individually, or see ",
+          "{.topic survey_collection} for the current dispatch coverage."
+        )
+      ),
+      call = call,
+      class = "surveycore_error_collection_not_supported_by_fn"
+    )
+  }
+  invisible(NULL)
+}
+
 # ── .check_numeric_variable() ─────────────────────────────────────────────────
 #
 # Raises surveycore_error_non_numeric_variable when col is not numeric.
@@ -165,7 +192,7 @@
     estimates <- estimates[parm]
     se <- se[parm]
   }
-  df_res <- max(1, degf_design - (n_coef - 1L))
+  df_res <- .glm_resid_df(degf_design, n_coef)
   half_w <- stats::qt((1 + level) / 2, df = df_res) * se
   matrix(
     c(estimates - half_w, estimates + half_w),
@@ -174,6 +201,15 @@
   )
 }
 
+# ── .glm_resid_df() ───────────────────────────────────────────────────────────
+#
+# The design residual df of a survey_glm_fit, degf - (p - 1), clamped at 1,
+# as survey::svyglm() stores it (#455). `degf` is the fit's @degf and
+# `n_coef` the number of coefficients p. .glm_confint(), clean(), summary(),
+# df.residual() and get_diffs()' marginal-effects route use it.
+.glm_resid_df <- function(degf, n_coef) {
+  max(1, degf - (n_coef - 1L))
+}
 
 # ── haven labelled class strip ────────────────────────────────────────────────
 #
@@ -1829,6 +1865,66 @@ SURVEYCORE_DOMAIN_COL <- "..surveycore_domain.."
   sigma = matrix(NA_real_, 3L, 3L)
 ) {
   list(a = a, b = b, c = c, sigma = sigma, n = n, n_weighted = n_weighted)
+}
+
+# ── .twophase_var_score_matrix() ──────────────────────────────────────────────
+#
+# The p × p covariance of the columns of a score or influence matrix on a
+# two-phase design: .twophasevar() of each column for the diagonal, then of
+# each pair of columns through the polarization identity
+# Cov(A,B) = (Var(A+B) - Var(A) - Var(B)) / 2. survey_glm() uses it for the
+# meat of the sandwich and .vcov_pair_twophase() for the 3 × 3 covariance of
+# (Var(X), Cov(X,Y), Var(Y)). The calls run in a fixed order: the diagonal
+# from column 1 to p, then the pairs (1,2), (1,3), ..., (p-1,p).
+#
+# @param score_matrix n × p matrix, full length (0 for phase-1-only rows).
+# @param design       A survey_twophase object.
+# @param dropped      Logical full-length: rows dropped as NA, which leave
+#                     the design as in survey's na.rm = TRUE (issue #485).
+# @return p × p matrix.
+#' @noRd
+.twophase_var_score_matrix <- function(
+  score_matrix,
+  design,
+  dropped = NULL,
+  call = rlang::caller_env()
+) {
+  lonely_psu <- getOption("survey.lonely.psu", "remove")
+  p <- ncol(score_matrix)
+  meat <- matrix(0.0, p, p)
+
+  # Diagonal: Var(col j)
+  for (j in seq_len(p)) {
+    meat[j, j] <- .twophasevar(
+      score_matrix[, j],
+      design,
+      lonely_psu,
+      dropped,
+      call = call
+    )
+  }
+
+  # Off-diagonal: use polarization identity
+  if (p > 1L) {
+    for (j in seq_len(p - 1L)) {
+      for (k in (j + 1L):p) {
+        sum_jk <- score_matrix[, j] + score_matrix[, k]
+        cov_jk <- (.twophasevar(
+          sum_jk,
+          design,
+          lonely_psu,
+          dropped,
+          call = call
+        ) -
+          meat[j, j] -
+          meat[k, k]) /
+          2
+        meat[j, k] <- cov_jk
+        meat[k, j] <- cov_jk
+      }
+    }
+  }
+  meat
 }
 
 

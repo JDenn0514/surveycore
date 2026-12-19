@@ -393,7 +393,7 @@ clean <- function(
   ci_mat <- .glm_confint(estimates, se_vec, model@degf, p, conf_level)
 
   # t-statistics and p-values (log scale, unaffected by exponentiate)
-  df_t <- max(1, model@degf - (p - 1L))
+  df_t <- .glm_resid_df(model@degf, p)
   tstat <- estimates / se_vec
   pval <- 2 * stats::pt(-abs(tstat), df = df_t)
 

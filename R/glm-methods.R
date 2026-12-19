@@ -195,7 +195,7 @@ summary.survey_glm_fit <- function(object, ...) {
   p <- length(object@coefficients)
   se <- .glm_se(object@vcov)
 
-  df_design_resid <- max(1, object@degf - (p - 1L))
+  df_design_resid <- .glm_resid_df(object@degf, p)
   tval <- object@coefficients / se
   pval <- 2 * stats::pt(-abs(tval), df = df_design_resid)
 
@@ -623,7 +623,7 @@ deviance.survey_glm_fit <- function(object, ...) {
 # time. @df_residual keeps the classical n - p for the deviance display.
 #' @exportS3Method
 df.residual.survey_glm_fit <- function(object, ...) {
-  max(1, object@degf - (length(object@coefficients) - 1L))
+  .glm_resid_df(object@degf, length(object@coefficients))
 }
 
 

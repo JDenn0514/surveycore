@@ -699,6 +699,40 @@ test_that("df.residual() is clamped at 1 when degf - p + 1 <= 0", {
   expect_identical(df.residual(fit), 1)
 })
 
+test_that("summary(), confint() and clean() use the clamped residual df of 1", {
+  # The fixture above: degf = 2 and four coefficients, so degf - p + 1 = -1.
+  df <- data.frame(
+    psu = rep(1:4, each = 5L),
+    strata = rep(1:2, each = 10L),
+    wt = rep(c(1, 2), 10L),
+    y1 = seq_len(20L) + rep(c(0.3, -0.2, 0.7, 0.1), 5L),
+    x1 = rep(c(1, 4, 2, 8, 3), 4L),
+    x2 = rep(c(5, 1, 3), length.out = 20L),
+    x3 = (1:20)^2
+  )
+  d <- as_survey(df, ids = psu, strata = strata, weights = wt, nest = TRUE)
+  expect_warning(
+    fit <- survey_glm(d, y1 ~ x1 + x2 + x3),
+    class = "surveycore_warning_insufficient_df"
+  )
+  est <- coef(fit)
+  se <- sqrt(diag(vcov(fit)))
+  p_df1 <- 2 * stats::pt(-abs(est / se), df = 1)
+  half_df1 <- stats::qt(0.975, df = 1) * se
+
+  ct <- summary(fit)$coefficients
+  expect_equal(unname(ct[, "Pr(>|t|)"]), unname(p_df1), tolerance = 1e-12)
+  expect_equal(
+    unname(confint(fit)[, 2L]),
+    unname(est + half_df1),
+    tolerance = 1e-12
+  )
+  cl <- clean(fit)
+  rows <- match(names(est), cl$term)
+  expect_equal(cl$p_value[rows], unname(p_df1), tolerance = 1e-12)
+  expect_equal(cl$conf_high[rows], unname(est + half_df1), tolerance = 1e-12)
+})
+
 # ---------------------------------------------------------------------------
 # Item 29: nobs()
 # ---------------------------------------------------------------------------

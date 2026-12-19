@@ -149,7 +149,7 @@
   conf_level
 ) {
   p <- length(stats::coef(fit))
-  res_df <- max(1, fit@degf - (p - 1L))
+  res_df <- .glm_resid_df(fit@degf, p)
   me_type <- if (scale == "link") "link" else "response"
 
   # marginaleffects cannot find the training data of a survey_glm_fit, so it
@@ -314,67 +314,36 @@
 # cell sizes, adjusts p-values, computes stars and pct_change, and assembles
 # the final col_vecs + groups_df. Each step is one helper below; the helpers
 # take the data inputs as one list (`ctx`) and the display options as another
-# (`opts`).
+# (`opts`). get_diffs() builds both lists.
 #
 # @param result Named list from .extract_clean_estimates() or
 #   .extract_me_estimates().
-# @param design survey_base. The survey design object.
-# @param treats_name character(1). Treatment variable column name.
-# @param group_names character. Group variable names; character(0) for none.
-# @param ref_level character(1). Reference level name.
-# @param used_rows logical. The rows the fit used, from .glm_used_rows(fit):
-#   in-domain, phase 2 of a two-phase design, and no NA in the model. The
-#   `n` and `n_weighted` columns count these rows (#459).
-# @param wt_all numeric. The fit's weight for every row of design@data,
-#   from .get_glm_weights(). `n_weighted` sums it over the rows `n`
-#   counts (#500).
-# @param show_means logical(1). Include reference row and mean column.
-# @param use_marginaleffects logical(1). Which estimation path was used.
-# @param pval_adj character(1) or NULL. P-value adjustment method.
-# @param show_pct_change logical(1). Include pct_change column.
-# @param suppress_mean logical(1). Omit mean-related columns.
-# @param min_cell_n integer(1). Small-cell warning threshold.
-# @param variance character or NULL. Which uncertainty columns to include.
-# @param n_weighted logical(1). Include n_weighted column.
+# @param ctx Named list of the data inputs:
+#   - design: survey_base. The survey design object.
+#   - treats_name: character(1). Treatment variable column name.
+#   - group_names: character. Group variable names; character(0) for none.
+#   - ref_level: character(1). Reference level name.
+#   - used_rows: logical. The rows the fit used, from .glm_used_rows(fit):
+#     in-domain, phase 2 of a two-phase design, and no NA in the model. The
+#     `n` and `n_weighted` columns count these rows (#459).
+#   - wt_all: numeric. The fit's weight for every row of design@data, from
+#     .get_glm_weights(). `n_weighted` sums it over the rows `n` counts
+#     (#500).
+# @param opts Named list of the display options:
+#   - show_means: logical(1). Include reference row and mean column.
+#   - use_marginaleffects: logical(1). Which estimation path was used.
+#   - pval_adj: character(1) or NULL. P-value adjustment method.
+#   - show_pct_change: logical(1). Include pct_change column.
+#   - suppress_mean: logical(1). Omit mean-related columns.
+#   - min_cell_n: integer(1). Small-cell warning threshold.
+#   - variance: character or NULL. Which uncertainty columns to include.
+#   - n_weighted: logical(1). Include n_weighted column.
 #
 # @return Named list: list(col_vecs = list, groups_df = data.frame,
 #   se = numeric). `se` holds every row's SE, whatever `variance` shows,
 #   for confint() (#499).
-.build_diffs_output <- function(
-  result,
-  design,
-  treats_name,
-  group_names,
-  ref_level,
-  used_rows,
-  wt_all,
-  show_means,
-  use_marginaleffects,
-  pval_adj,
-  show_pct_change,
-  suppress_mean,
-  min_cell_n,
-  variance,
-  n_weighted
-) {
-  ctx <- list(
-    design = design,
-    treats_name = treats_name,
-    group_names = group_names,
-    ref_level = ref_level,
-    used_rows = used_rows,
-    wt_all = wt_all
-  )
-  opts <- list(
-    show_means = show_means,
-    use_marginaleffects = use_marginaleffects,
-    pval_adj = pval_adj,
-    show_pct_change = show_pct_change,
-    suppress_mean = suppress_mean,
-    min_cell_n = min_cell_n,
-    variance = variance,
-    n_weighted = n_weighted
-  )
+.build_diffs_output <- function(result, ctx, opts) {
+  group_names <- ctx$group_names
   has_group <- length(group_names) > 0L
 
   # The unique group combinations to iterate over. NULL when there is no
@@ -385,12 +354,12 @@
   }
 
   rows <- .diffs_collect_rows(result, ctx, combos, opts)
-  .diffs_warn_rows(rows$all_rows, min_cell_n)
-  if (!is.null(pval_adj)) {
+  .diffs_warn_rows(rows$all_rows, opts$min_cell_n)
+  if (!is.null(opts$pval_adj)) {
     rows$all_rows <- .diffs_adjust_rows(rows, combos, ctx, opts)
   }
   ref_means <- NULL
-  if (show_pct_change && !suppress_mean) {
+  if (opts$show_pct_change && !opts$suppress_mean) {
     ref_means <- .diffs_ref_means(result, rows, combos, ctx, opts)
   }
   all_rows <- .diffs_stars_pct(rows, combos, ctx, ref_means)
@@ -402,7 +371,7 @@
   }
 
   list(
-    col_vecs = .diffs_col_vecs(all_rows, treats_name, opts),
+    col_vecs = .diffs_col_vecs(all_rows, ctx$treats_name, opts),
     groups_df = groups_df,
     se = .diffs_pluck(all_rows, "se", double(1L))
   )
@@ -410,7 +379,7 @@
 
 # -- .build_diffs_output() helpers --------------------------------------------
 #
-# `ctx` is the list .build_diffs_output() builds from its data inputs:
+# `ctx` is the list get_diffs() builds from its data inputs:
 # design, treats_name, group_names, ref_level, used_rows, wt_all. `opts` is
 # the list it builds from its display options. `combos` is the data frame of
 # unique group combinations, or NULL when there is no group. `gc` is one
