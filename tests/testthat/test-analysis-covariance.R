@@ -1516,7 +1516,7 @@ test_that("get_covariance() raked SE matches svyvar() [oracle]", {
   .cal_covariance_oracle("raking")
 })
 
-test_that("get_covariance() returns 0 rows and no group column when no group cell is left", {
+test_that("get_covariance() returns 0 rows when no group cell is left", {
   # Every group value is NA and na.rm = TRUE drops those rows, so the group
   # step builds no cell at all.
   d <- make_all_na_group_design()

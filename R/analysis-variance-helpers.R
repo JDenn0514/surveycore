@@ -490,38 +490,41 @@
 #   finish()                     returns list(at, se): every locator and its
 #                                SE, in push order.
 .taylor_se_buffer <- function(ctx, call) {
-  columns <- list()
-  at_buf <- integer(0)
-  override_buf <- logical(0)
-  done_at <- integer(0)
-  done_se <- numeric(0)
+  # The buffer state lives in one environment that push() and finish()
+  # both change.
+  st <- new.env(parent = emptyenv())
+  st$columns <- list()
+  st$at <- integer(0)
+  st$override <- logical(0)
+  st$done_at <- integer(0)
+  st$done_se <- numeric(0)
 
   flush <- function() {
-    if (length(columns) == 0L) {
+    if (length(st$columns) == 0L) {
       return(invisible(NULL))
     }
-    se <- .variance_flush_se(columns, override_buf, ctx, call = call)
-    done_at <<- c(done_at, at_buf)
-    done_se <<- c(done_se, se)
-    columns <<- list()
-    at_buf <<- integer(0)
-    override_buf <<- logical(0)
+    se <- .variance_flush_se(st$columns, st$override, ctx, call = call)
+    st$done_at <- c(st$done_at, st$at)
+    st$done_se <- c(st$done_se, se)
+    st$columns <- list()
+    st$at <- integer(0)
+    st$override <- logical(0)
     invisible(NULL)
   }
 
   list(
     push = function(column, at, override) {
-      columns[[length(columns) + 1L]] <<- column
-      at_buf <<- c(at_buf, at)
-      override_buf <<- c(override_buf, override)
-      if (length(columns) == TAYLOR_SE_BLOCK) {
+      st$columns[[length(st$columns) + 1L]] <- column
+      st$at <- c(st$at, at)
+      st$override <- c(st$override, override)
+      if (length(st$columns) == TAYLOR_SE_BLOCK) {
         flush()
       }
       invisible(NULL)
     },
     finish = function() {
       flush()
-      list(at = done_at, se = done_se)
+      list(at = st$done_at, se = st$done_se)
     }
   )
 }

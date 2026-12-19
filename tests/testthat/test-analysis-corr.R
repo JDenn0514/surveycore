@@ -2296,7 +2296,7 @@ test_that("get_corr() bootstrap domain SEs match svrepdesign()", {
   .expect_corr_oracle(sc_est, sv, "bootstrap")
 })
 
-test_that("get_corr() returns 0 rows and no group column when no group cell is left", {
+test_that("get_corr() returns 0 rows when no group cell is left", {
   # Every group value is NA and na.rm = TRUE drops those rows, so the group
   # step builds no cell at all.
   d <- make_all_na_group_design()

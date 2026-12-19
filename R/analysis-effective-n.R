@@ -31,7 +31,12 @@
 # @param na.rm   Logical.
 # @return Named list: n, n_eff (one per cell), cell, small_ns.
 
-.effective_n_kish <- function(design, cells, na.rm) {
+.effective_n_kish <- function(
+  design,
+  cells,
+  # nolint next: object_name_linter.
+  na.rm
+) {
   all_weights <- .get_analysis_weights(design)
   loop <- .cell_loop(cells, function(mask) {
     w <- all_weights[mask]
