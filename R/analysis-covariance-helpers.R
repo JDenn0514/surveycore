@@ -7,12 +7,18 @@
 #                                     z_i = a_i * (x_i - xbar)(y_i - ybar)
 #                                                                 * n/(n-1)
 #                                  on the pairwise-complete active domain.
+#   .se_srs_cov()                 — SRS-reference SE of a covariance.
 #   .covariance_pair_taylor()     — Taylor pair covariance.
 #   .covariance_pair_replicate()  — replicate-weight pair covariance.
 #   .covariance_pair_twophase()   — two-phase pair covariance.
 #   .covariance_pair_nonprob()    — HT (nonprob) pair covariance.
 #   .covariance_pair_result()     — dispatcher.
+#   .warn_pairs_once()            — one warning per distinct pair.
+#   .covariance_cells()           — the compute step of get_covariance().
 #   .attach_covariance_labels()   — column-level label attacher.
+#
+# The pairs also call .score_cell_early() and .taylor_se_buffer() from
+# R/analysis-helpers.R.
 
 # ── .score_covariance() ───────────────────────────────────────────────────────
 #
@@ -206,31 +212,14 @@
   y_all <- data[[y_col]]
 
   sc <- .score_covariance(x_all, y_all, w, domain)
+  early <- .score_cell_early(
+    sc,
+    c("covariance", "se", "se_srs", "var_x", "var_y")
+  )
+  if (!is.null(early)) {
+    return(early)
+  }
   n_d <- sc$n_d
-
-  if (n_d == 0L || !is.finite(sc$W) || sc$W <= 0) {
-    return(list(
-      covariance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      var_x = NaN,
-      var_y = NaN,
-      n = 0L,
-      n_weighted = 0
-    ))
-  }
-
-  if (n_d < 2L) {
-    return(list(
-      covariance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      var_x = NaN,
-      var_y = NaN,
-      n = n_d,
-      n_weighted = sc$W
-    ))
-  }
 
   c_hat <- sc$c_hat
   W <- sc$W
@@ -289,31 +278,14 @@
   y_all <- data[[y_col]]
 
   sc <- .score_covariance(x_all, y_all, w, domain)
+  early <- .score_cell_early(
+    sc,
+    c("covariance", "se", "se_srs", "var_x", "var_y")
+  )
+  if (!is.null(early)) {
+    return(early)
+  }
   n_d <- sc$n_d
-
-  if (n_d == 0L || !is.finite(sc$W) || sc$W <= 0) {
-    return(list(
-      covariance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      var_x = NaN,
-      var_y = NaN,
-      n = 0L,
-      n_weighted = 0
-    ))
-  }
-
-  if (n_d < 2L) {
-    return(list(
-      covariance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      var_x = NaN,
-      var_y = NaN,
-      n = n_d,
-      n_weighted = sc$W
-    ))
-  }
 
   c_hat <- sc$c_hat
   active <- sc$active
@@ -355,13 +327,7 @@
     numeric(1L)
   )
 
-  na_dropped <- sum(is.na(rep_c))
-  na_frac <- na_dropped / n_rep
-  if (
-    isTRUE(
-      .nonprob_rep_na_warn(design, na_frac, na_dropped, n_rep, vars$scale)
-    )
-  ) {
+  if (.nonprob_rep_all_na(design, rep_c)) {
     return(list(
       covariance = NA_real_,
       se = NA_real_,
@@ -373,16 +339,7 @@
     ))
   }
 
-  v <- .svy_rep_var(
-    rep_c,
-    scale = vars$scale,
-    rscales = if (!is.null(vars$rscales)) vars$rscales else rep(1L, n_rep),
-    mse = isTRUE(vars$mse),
-    coef = c_hat,
-    call = call
-  )
-
-  se <- sqrt(max(0, v))
+  se <- .design_rep_se(design, rep_c, c_hat, call = call)
   se_srs <- .se_srs_cov(c_hat, sc$var_x, sc$var_y, n_d)
 
   list(
@@ -419,12 +376,8 @@
   call = rlang::caller_env()
 ) {
   data <- design@data
-  ph1_vars <- design@variables$phase1
   subset <- data[[design@variables$subset]] # logical, full length
-
-  w_full <- data[[ph1_vars$weights]]
-  pi2_full <- .compute_phase2_probs(design, subset)
-  cal_wt_full <- w_full / pi2_full
+  cal_wt_full <- .twophase_cal_weights(design, subset)
 
   dom_ph2 <- domain[subset]
   cal_ph2 <- cal_wt_full[subset]
@@ -432,31 +385,14 @@
   y_ph2 <- data[[y_col]][subset]
 
   sc <- .score_covariance(x_ph2, y_ph2, cal_ph2, dom_ph2)
+  early <- .score_cell_early(
+    sc,
+    c("covariance", "se", "se_srs", "var_x", "var_y")
+  )
+  if (!is.null(early)) {
+    return(early)
+  }
   n_d <- sc$n_d
-
-  if (n_d == 0L || !is.finite(sc$W) || sc$W <= 0) {
-    return(list(
-      covariance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      var_x = NaN,
-      var_y = NaN,
-      n = 0L,
-      n_weighted = 0
-    ))
-  }
-
-  if (n_d < 2L) {
-    return(list(
-      covariance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      var_x = NaN,
-      var_y = NaN,
-      n = n_d,
-      n_weighted = sc$W
-    ))
-  }
 
   c_hat <- sc$c_hat
   W <- sc$W
@@ -469,13 +405,9 @@
   ph2_idx <- which(subset)
   influence[ph2_idx] <- infl_ph2
 
-  lonely.psu <- getOption("survey.lonely.psu", "remove")
   # NA outcomes leave the design as in survey's na.rm = TRUE (issue #485)
   dropped <- is.na(data[[x_col]]) | is.na(data[[y_col]])
-  v_raw <- .twophasevar(influence, design, lonely.psu, dropped, call = call)
-  v_scalar <- if (is.matrix(v_raw)) drop(v_raw)[1L] else as.numeric(v_raw)
-
-  se <- sqrt(max(0, v_scalar))
+  se <- .twophase_scalar_se(influence, design, dropped, call = call)
   se_srs <- .se_srs_cov(c_hat, sc$var_x, sc$var_y, n_d)
 
   list(
@@ -512,31 +444,14 @@
   y_all <- data[[y_col]]
 
   sc <- .score_covariance(x_all, y_all, w, domain)
+  early <- .score_cell_early(
+    sc,
+    c("covariance", "se", "se_srs", "var_x", "var_y")
+  )
+  if (!is.null(early)) {
+    return(early)
+  }
   n_d <- sc$n_d
-
-  if (n_d == 0L || !is.finite(sc$W) || sc$W <= 0) {
-    return(list(
-      covariance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      var_x = NaN,
-      var_y = NaN,
-      n = 0L,
-      n_weighted = 0
-    ))
-  }
-
-  if (n_d < 2L) {
-    return(list(
-      covariance = NaN,
-      se = NaN,
-      se_srs = NaN,
-      var_x = NaN,
-      var_y = NaN,
-      n = n_d,
-      n_weighted = sc$W
-    ))
-  }
 
   c_hat <- sc$c_hat
   W <- sc$W
@@ -640,6 +555,154 @@
       class = "surveycore_error_unsupported_class"
     )
   }
+}
+
+
+# ── .warn_pairs_once() ────────────────────────────────────────────────────────
+#
+# One warning per distinct (x, y) pair in `pairs`, in first-seen order.
+# `message` is a cli string that names the pair as {x_var} and {y_var}.
+#
+# @param pairs    List of character(2) vectors, c(x, y).
+# @param message  The "!" bullet text.
+# @param class    The warning class.
+# @return NULL, invisibly.
+.warn_pairs_once <- function(pairs, message, class) {
+  keys <- vapply(pairs, paste, character(1L), collapse = "\t")
+  for (pp in pairs[!duplicated(keys)]) {
+    x_var <- pp[[1L]]
+    y_var <- pp[[2L]]
+    cli::cli_warn(c("!" = message), class = class)
+  }
+  invisible(NULL)
+}
+
+
+# ── .covariance_cells() ───────────────────────────────────────────────────────
+#
+# The compute step of get_covariance() for .run_cells(). In each cell it
+# computes every needed pair once (pair_a[k], pair_b[k]), then lays the
+# pairs out as result rows: row r of a cell is the pair row_pair[r]. Rows of
+# a redundant pair (j, i) repeat the (i, j) pair. Conditions come in this
+# order: what each pair raises, the Taylor SE flushes, the all-NA pair
+# warnings, then the one-observation pair warnings.
+#
+# @param cells     The .group_cells_or_all() list.
+# @param design    The survey design.
+# @param x_names   Character: the focal variables.
+# @param pair_a,pair_b  Integer: the variable indexes of each needed pair.
+# @param row_pair  Integer: the pair of each result row of one cell.
+# @param na.rm     Logical.
+# @param call      The get_covariance() frame.
+# @return Named list for .run_cells(): covariance, se, se_srs, n,
+#   n_weighted (one per result row), cell, small_ns.
+.covariance_cells <- function(
+  cells,
+  design,
+  x_names,
+  pair_a,
+  pair_b,
+  row_pair,
+  # nolint next: object_name_linter.
+  na.rm,
+  call = rlang::caller_env()
+) {
+  ctx <- .cell_context(design)
+  buf <- .taylor_se_buffer(ctx, call)
+  n_recs <- 0L
+  all_na_pairs <- list()
+  insuff_n_pairs <- list()
+
+  loop <- .cell_loop(cells, function(mask) {
+    active_domain <- as.numeric(mask)
+    recs <- vector("list", length(pair_a))
+    for (k in seq_along(pair_a)) {
+      xnm <- x_names[[pair_a[[k]]]]
+      ynm <- x_names[[pair_b[[k]]]]
+      res <- .covariance_pair_result(
+        design,
+        xnm,
+        ynm,
+        active_domain,
+        na.rm,
+        ctx,
+        call = call
+      )
+      infl <- res$infl
+      res$infl <- NULL
+
+      # na.rm = FALSE: when either variable has an NA on the active domain,
+      # NaN-out the estimates; n is the active-mask count (pre-NA filter).
+      override <- FALSE
+      n_active_rows <- as.integer(sum(mask))
+      if (!isTRUE(na.rm)) {
+        res$n <- n_active_rows
+        if (
+          any(is.na(design@data[[xnm]][mask]) | is.na(design@data[[ynm]][mask]))
+        ) {
+          override <- TRUE
+          res$covariance <- NaN
+          res$se <- NaN
+          res$se_srs <- NaN
+        }
+      }
+
+      n_recs <<- n_recs + 1L
+      if (!is.null(infl)) {
+        buf$push(infl, n_recs, override)
+      }
+
+      if (isTRUE(na.rm)) {
+        if (res$n == 0L && n_active_rows > 0L) {
+          all_na_pairs[[length(all_na_pairs) + 1L]] <<- c(xnm, ynm)
+        } else if (res$n == 1L) {
+          insuff_n_pairs[[length(insuff_n_pairs) + 1L]] <<- c(xnm, ynm)
+        }
+      }
+      recs[[k]] <- res
+    }
+    list(
+      rows = recs,
+      check_n = vapply(recs, function(r) as.integer(r$n), integer(1L))
+    )
+  })
+
+  se <- .cell_col(loop, "se", numeric(0))
+  flushed <- buf$finish()
+  se[flushed$at] <- flushed$se
+
+  .warn_pairs_once(
+    all_na_pairs,
+    paste0(
+      "Pair ({.field {x_var}}, {.field {y_var}}) is all-",
+      "{.code NA} on the active domain. Returning {.code NaN} ",
+      "with {.code n = 0}."
+    ),
+    "surveycore_warning_covariance_all_na"
+  )
+  .warn_pairs_once(
+    insuff_n_pairs,
+    paste0(
+      "Pair ({.field {x_var}}, {.field {y_var}}) has 1 ",
+      "pairwise-complete observation in the active domain; ",
+      "covariance requires at least 2. Returning {.code NaN}."
+    ),
+    "surveycore_warning_covariance_insufficient_n"
+  )
+
+  # Result rows: cell by cell, row_pair within each cell.
+  n_pairs <- length(pair_a)
+  cell <- rep(seq_len(cells$n), each = length(row_pair))
+  rec <- (cell - 1L) * n_pairs + rep(row_pair, times = cells$n)
+  list(
+    covariance = .cell_col(loop, "covariance", numeric(0))[rec],
+    se = se[rec],
+    se_srs = .cell_col(loop, "se_srs", numeric(0))[rec],
+    n = as.integer(.cell_col(loop, "n", integer(0))[rec]),
+    n_weighted = .cell_col(loop, "n_weighted", numeric(0))[rec],
+    cell = cell,
+    small_ns = loop$small_ns
+  )
 }
 
 

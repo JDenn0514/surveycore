@@ -16,13 +16,45 @@
 
 .get_analysis_weights <- function(design) {
   if (S7::S7_inherits(design, survey_twophase)) {
-    subset_col <- design@data[[design@variables$subset]]
-    pi2_full <- .compute_phase2_probs(design, subset_col)
-    w_full <- design@data[[design@variables$phase1$weights]]
-    w_full / pi2_full
+    .twophase_cal_weights(design)
   } else {
     design@data[[design@variables$weights]]
   }
+}
+
+# ── .effective_n_kish() [internal] ────────────────────────────────────────────
+# The Kish effective N of each cell. With na.rm = TRUE an NA weight leaves
+# the cell; with na.rm = FALSE it makes n_eff NA.
+#
+# @param design  The survey design.
+# @param cells   The .group_cells_or_all() list.
+# @param na.rm   Logical.
+# @return Named list: n, n_eff (one per cell), cell, small_ns.
+
+.effective_n_kish <- function(
+  design,
+  cells,
+  # nolint next: object_name_linter.
+  na.rm
+) {
+  all_weights <- .get_analysis_weights(design)
+  loop <- .cell_loop(cells, function(mask) {
+    w <- all_weights[mask]
+    if (isTRUE(na.rm)) {
+      w <- w[!is.na(w)]
+    }
+    n_cell <- length(w)
+    list(
+      rows = list(list(n = as.integer(n_cell), n_eff = .kish_effective_n(w))),
+      check_n = n_cell
+    )
+  })
+  list(
+    n = .cell_col(loop, "n", integer(0)),
+    n_eff = .cell_col(loop, "n_eff", numeric(0)),
+    cell = loop$cell,
+    small_ns = loop$small_ns
+  )
 }
 
 # ── get_effective_n() ─────────────────────────────────────────────────────────
@@ -217,115 +249,30 @@ get_effective_n <- function(
     domain_mask <- domain_mask & subset_col
   }
 
-  # ── Step 4: Single-level warning ───────────────────────────────────────────
-  if (length(group_vars) > 0L) {
-    for (gv in group_vars) {
-      gv_vals <- design@data[[gv]][domain_mask]
-      uniq_lvls <- unique(gv_vals[!is.na(gv_vals)])
-      if (length(uniq_lvls) < 2L) {
-        cli::cli_warn(
-          c(
-            "!" = paste0(
-              "Grouping variable {.field {gv}} has only one observed level ",
-              if (length(uniq_lvls) == 1L) {
-                "({.val {as.character(uniq_lvls[[1L]])}})."
-              } else {
-                "."
-              },
-              " Grouped estimates will have a single row."
-            )
-          ),
-          class = "surveycore_warning_single_level"
-        )
-      }
-    }
-  }
-
-  # ── Step 5: Build group combos ─────────────────────────────────────────────
-  if (length(group_vars) > 0L) {
-    group_cells <- .build_group_cells(
-      design@data,
-      group_vars,
-      domain_mask,
-      na.rm
-    )
-    group_combos <- group_cells$combos
-    n_combos <- nrow(group_combos)
-  } else {
-    group_combos <- data.frame()
-    n_combos <- 1L
-  }
+  # ── Steps 4-5: Single-level warning and group cells ────────────────────────
+  # Both methods warn and build the cells here; the deff method then leaves
+  # its cells to get_means().
+  .warn_single_level_groups(design, group_vars, domain_mask)
+  cells <- .group_cells_or_all(
+    design,
+    group_vars,
+    domain_mask,
+    na.rm,
+    min_cell_n
+  )
 
   # ── Step 6: Branch on method ───────────────────────────────────────────────
   if (method == "kish") {
-    all_weights <- .get_analysis_weights(design)
-
-    acc_n <- integer(0)
-    acc_n_eff <- numeric(0)
-    acc_grp_rows <- vector("list", 0L)
-    small_cell_ns <- integer(0)
-
-    for (ci in seq_len(n_combos)) {
-      if (length(group_vars) > 0L) {
-        combo_row <- group_combos[ci, , drop = FALSE]
-        active_mask <- .cell_mask(
-          group_cells$rows[[ci]],
-          nrow(design@data)
-        )
-      } else {
-        active_mask <- domain_mask
-        combo_row <- NULL
-      }
-
-      w <- all_weights[active_mask]
-      if (isTRUE(na.rm)) {
-        w <- w[!is.na(w)]
-      }
-
-      n_cell <- length(w)
-      n_eff_cell <- .kish_effective_n(w)
-
-      if (n_cell > 0L && n_cell < min_cell_n) {
-        small_cell_ns <- c(small_cell_ns, n_cell)
-      }
-
-      acc_n <- c(acc_n, as.integer(n_cell))
-      acc_n_eff <- c(acc_n_eff, n_eff_cell)
-
-      if (length(group_vars) > 0L) {
-        acc_grp_rows <- c(acc_grp_rows, list(combo_row))
-      }
-    }
-
-    if (length(small_cell_ns) > 0L) {
-      n_small <- length(small_cell_ns)
-      cli::cli_warn(
-        c(
-          "!" = paste0(
-            "{n_small} cell{?s} {?has/have} fewer than {min_cell_n} ",
-            "unweighted observations. Estimates in these cells may be ",
-            "unreliable for public reporting (AAPOR guidance)."
-          )
-        ),
-        class = "surveycore_warning_small_cell"
-      )
-    }
+    kish <- .effective_n_kish(design, cells, na.rm)
+    .warn_small_cells(kish$small_ns, min_cell_n)
 
     col_vecs <- list(
-      n = acc_n,
-      n_eff = acc_n_eff,
-      deff_kish = acc_n / acc_n_eff
+      n = kish$n,
+      n_eff = kish$n_eff,
+      deff_kish = kish$n / kish$n_eff
     )
     meta_x <- NULL
-
-    # Build groups_df
-    if (length(group_vars) > 0L && length(acc_grp_rows) > 0L) {
-      groups_df <- do.call(rbind, acc_grp_rows)
-      rownames(groups_df) <- NULL
-      groups_df <- .apply_group_labels(groups_df, group_vars, design, TRUE)
-    } else {
-      groups_df <- data.frame()
-    }
+    groups_df <- .cell_groups_df(cells, kish$cell, design, TRUE)
   } else {
     # method = "deff" — delegate to get_means(variance = "deff")
     means_result <- rlang::inject(get_means(

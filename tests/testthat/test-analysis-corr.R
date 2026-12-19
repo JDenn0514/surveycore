@@ -2295,3 +2295,31 @@ test_that("get_corr() bootstrap domain SEs match svrepdesign()", {
   )
   .expect_corr_oracle(sc_est, sv, "bootstrap")
 })
+
+test_that("get_corr() returns 0 rows when no group cell is left", {
+  # Every group value is NA and na.rm = TRUE drops those rows, so the group
+  # step builds no cell at all.
+  d <- make_all_na_group_design()
+  expect_warning(
+    r <- get_corr(d, x = c(y1, y2), group = grp),
+    class = "surveycore_warning_single_level"
+  )
+  expect_s3_class(r, "survey_corr")
+  expect_identical(nrow(r), 0L)
+  # The group columns of the result are NULL, not an empty data frame.
+  expect_null(attr(r, ".survey_result")$group_cols)
+  expect_identical(
+    names(r),
+    c(
+      "var1",
+      "var2",
+      "r",
+      "ci_low",
+      "ci_high",
+      "p_value",
+      "statistic",
+      "df",
+      "n"
+    )
+  )
+})
