@@ -1,8 +1,8 @@
 # Speed round 2 and code health: the plan
 
-**Status on 2026-12-19:** all 20 steps are merged, in 23 PRs (#570 to #592,
-after the guard #569). `develop` is at `afc8745f`. The final bench rerun is not in this
-file yet. Read "Hand-over" first.
+**Status on 2026-12-19:** round 2 is complete. All 20 steps are merged, in 23
+PRs (#570 to #592, after the guard #569), and the final bench rerun is in
+"Final results". Read "Hand-over" first.
 
 ## Hand-over
 
@@ -16,23 +16,8 @@ What is done:
 - The step log below has one row per step, with the worker's own timings
   and complexity scores. The leader did not run those numbers again.
 
-What is left of round 2:
-
-1. The final bench rerun. `bench/01-real-data.R` and `bench/02-scaling.R`
-   run on two builds, 25 runs per case: `eaab325b` ("before") and `develop`
-   at or after `afc8745f` ("after"). Build each into a scratch library with
-   `R CMD INSTALL --no-docs --library=<dir> .` and name the library in
-   `SURVEYCORE_BENCH_LIB`. `plans/speed-profile.md` has the method of
-   round 1. A worker session started this on 2026-12-19. If it finished, the
-   branch `docs/speed-round-2-results` on GitHub holds
-   `bench/results/round2-final-real-data.csv` and
-   `bench/results/round2-final-scaling.csv`. If that branch is not there,
-   run the rerun again; `02-scaling.R` takes 1.5 to 2 hours per build.
-2. Add the results to this file as a section "Final results", and ship it as
-   one `docs(plans): ...` PR into `develop`.
-3. The closing report of the brief: for each main function, the before and
-   after time, the before and after memory, the floor ("Expected result"
-   below), and the complexity before and after (the step log).
+What is left of round 2: nothing. The final bench rerun ran on 2026-12-19;
+"Final results" has the numbers and the method.
 
 What is open for the user after round 2:
 
@@ -80,6 +65,129 @@ Sources:
 
 Neither report branch has a PR. The leader read the numbers; it did not run
 them again. A copy of each report is in `plans/speed-round-2/`.
+
+## Final results
+
+Measured on 2026-12-19 by one worker session, with no other R job running.
+
+- "Before" is `eaab325b`, the end of round 1. "After" is `develop` at
+  `ef30c286`, which holds all 23 PRs of round 2.
+- Each build was installed into its own scratch library with
+  `R CMD INSTALL --no-docs`. `bench/01-real-data.R` and `bench/02-scaling.R`
+  ran unchanged, 25 runs per case. Times are medians. Memory is `mem_alloc`
+  from `bench::mark()`.
+- All cases are in `bench/results/round2-final-real-data.csv` and
+  `bench/results/round2-final-scaling.csv`. The `survey` columns there come
+  from the "before" run.
+- Noise: `survey` runs the same code in both runs. Its time moved by 1.7% at
+  the median on real data and 2.2% on the scaling script, and by 19.5% at
+  most.
+- Agreement with `survey` on the "after" build: the largest estimate
+  difference is 1.4e-14 and the largest SE difference is 3.6e-14, the same
+  as on the "before" build.
+
+### The 1e5-row design
+
+300 strata, 3,000 PSUs, and 80 replicates for the replicate cases. The floor
+is from "Expected result of the planned steps" below, where that table has
+the same case.
+
+| function | case | before ms | after ms | speed-up | before MB | after MB | floor ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `get_means()` | Taylor | 36.7 | 28.1 | 1.31 | 43.9 | 37.7 | 4.5 |
+| `get_means()` | Taylor, 4 groups | 97.7 | 46.4 | 2.11 | 105.9 | 63.5 | |
+| `get_means()` | Taylor, 24 groups | 466.7 | 64.7 | 7.21 | 432.9 | 86.4 | 8 |
+| `get_means()` | replicate | 84.9 | 87.3 | 0.97 | 78.2 | 75.4 | 12 |
+| `get_means()` | replicate, 4 groups | 223.9 | 126.7 | 1.77 | 130.9 | 160.3 | |
+| `get_totals()` | Taylor | 33.6 | 26.3 | 1.28 | 43.2 | 34.6 | 4.5 |
+| `get_freqs()` | Taylor, 5 levels | 68.9 | 45.7 | 1.51 | 106.4 | 57.2 | 5.5 |
+| `get_freqs()` | replicate, 5 levels | 202.7 | 107.9 | 1.88 | 244.1 | 96.0 | 12 |
+| `get_quantiles()` | Taylor | 159.8 | 50.7 | 3.15 | 164.6 | 57.8 | 10 |
+| `get_quantiles()` | replicate | 570.1 | 178.3 | 3.20 | 408.6 | 157.5 | 17 |
+| `get_corr()` | Taylor, 3 variables | 103.8 | 67.7 | 1.53 | 144.3 | 108.4 | 11 |
+| `survey_glm()` | Taylor, gaussian | 440.4 | 149.6 | 2.94 | 260.1 | 153.4 | 30 |
+| `survey_glm()` | replicate, gaussian | 3,209.9 | 1,229.5 | 2.61 | 2,528.3 | 553.0 | 300 |
+
+The scaling script has no case for `get_ratios()`, `get_diffs()` or
+`get_anova()`. Their rows are in the next table, and the workers' timings on
+the 1e5-row design are in the step log.
+
+### Functions timed on `nhanes_2017` only (9,254 rows)
+
+| function | case | before ms | after ms | speed-up | before MB | after MB |
+|---|---|---:|---:|---:|---:|---:|
+| `get_ratios()` | Taylor | 16.4 | 6.2 | 2.63 | 11.6 | 3.7 |
+| `get_diffs()` | by gender | 32.3 | 27.3 | 1.18 | 20.9 | 13.1 |
+| `get_diffs()` | by race (6) | 38.6 | 29.8 | 1.30 | 21.5 | 13.0 |
+| `get_anova()` | LRT, 3 terms | 118.1 | 59.8 | 1.98 | 74.2 | 21.6 |
+| `get_anova()` | Wald, 3 terms | 49.7 | 26.9 | 1.85 | 29.4 | 12.0 |
+| `get_corr()` | 3 variables | 19.7 | 12.5 | 1.57 | 15.6 | 8.9 |
+| `survey_glm()` | replicate, gaussian | 199.3 | 104.0 | 1.92 | 162.5 | 63.1 |
+
+The floors of these functions are for the 1e5-row design: `get_ratios()`
+Taylor 6 ms, `get_diffs()` Taylor with 6 groups 25 ms, `get_anova()` Taylor
+LRT 70 ms.
+
+### What did not get faster
+
+- The constructors, the two-phase `get_means()` and the ungrouped replicate
+  `get_means()` are within noise. No step targeted them.
+- `get_corr()` Taylor at 10,000 rows reads 16.5 to 19.1 ms (0.86). `survey`
+  moved by 16% on that case, so the rule calls it noise. At 1e5 and 1e6
+  rows the same call is 1.53 and 1.60 times faster.
+- Two cases are 5% slower, and both are under 13 ms: `as_survey()` on
+  `gss_2024` (4.8 to 5.1 ms) and replicate `get_means()` at 10,000 rows
+  (11.8 to 12.4 ms).
+- Replicate `get_means()` with 4 groups uses 22 to 23% more memory: 13.3 to
+  16.2 MB at 10,000 rows, 130.9 to 160.3 MB at 1e5, 325.4 to 399.0 MB at
+  2.5e5. Its time is 1.70 to 1.88 times better. Memory does not vary
+  between runs, so this is a real increase.
+- No function is at its floor. The nearest is `get_quantiles()` Taylor, at
+  5 times its floor. The Phase C steps cover part of the rest.
+
+### Complexity
+
+Cyclomatic complexity from `cyclocomp`. "Before" is the Phase 1 report
+(`plans/speed-round-2/code-health-report.md`). "After" is one run on the
+tree of `ef30c286`.
+
+| function | before | after |
+|---|---:|---:|
+| `.build_diffs_output()` | 122 | 7 |
+| `get_corr()` | 113 | 19 |
+| `get_covariance()` | 87 | 13 |
+| `survey_glm()` | 65 | 5 |
+| `.get_anova_single()` | 64 | 3 |
+| `get_variance()` | 63 | 6 |
+| `get_freqs()` | 62 | 6 |
+| `get_totals()` | 61 | 10 |
+| `as_survey()` | 59 | 24 |
+| `confint()` for a result | 54 | 36 |
+| `get_quantiles()` | 53 | 4 |
+| `get_t_test()` | 52 | 17 |
+| `.corr_latent_pair()` | 51 | 16 |
+| `get_ratios()` | 43 | 5 |
+| `classify_question_type()` | 40 | 22 |
+| `as_survey_nonprob()` | 39 | 3 |
+| `get_means()` | 35 | 9 |
+| `set_var_extra()` | 35 | 6 |
+| `get_effective_n()` | 33 | 13 |
+| `update_design()` | 31 | 10 |
+| `get_pairwise()` | 31 | 12 |
+| `as_survey_replicate()` | 31 | 26 |
+| `.glm_replicate_vcov()` | 31 | 9 |
+| `set_var_label()` | 29 | 5 |
+| `set_val_labels()` | 27 | 7 |
+| `set_missing_codes()` | 25 | 4 |
+| `.warn_on_meta_divergence()` | 24 | 13 |
+| `as_survey_collection()` | 22 | 3 |
+
+The highest score in the package was 122 and is now 67. That function is
+`get_diffs()`; the plan did not split it. Eight functions score over 30:
+`get_diffs()` 67, `.extract_haven_metadata()` 45,
+`.as_transformation_record()` 43, `.parse_setter_input()` 42,
+`.svy_onestage()` 39, `infer_question_prefaces()` 39, `confint()` for a
+result 36 and `.apply_group_labels()` 33.
 
 ## What the exploration found
 
@@ -320,8 +428,8 @@ design, before and after on the worker's machine.
 
 `develop` passed on all four platforms at `177fdfc0` (through S4) and at
 `62d67e04` (through S5 and L1), macOS included. It passed on all four at
-`5dd14565` (through L2) on 2026-12-19. The run at `afc8745f` (through L3)
-had not ended when this was written.
+`5dd14565` (through L2) on 2026-12-19. It passed on all four at
+`afc8745f` (through L3) and at `ef30c286`.
 
 L2 found one defect that `develop` had before: wide `get_corr()` with groups
 and no cell left stops with a base "subscript out of bounds" error. L2 did
