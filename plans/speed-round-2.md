@@ -23,8 +23,8 @@ What is open for the user after round 2:
 
 - D1 and D2 in "Decisions for the user", which gate the Phase C steps.
 - V2 and the other items in "Notes for later steps".
-- "Findings that change output (D4)" and the defects named in the step log
-  have no GitHub issue yet.
+- The defects that the round found and left out are issues #595 to #609.
+  "Issues filed" at the end of this file has the list.
 - The `assertion-count` check is not a required check in branch protection,
   so auto-merge does not wait for it. #580 merged with it red.
 
@@ -525,3 +525,38 @@ None of these is a step here. Each needs an issue:
 - PR #569 removed three rows of `plans/error-messages.md` for classes that
   surveytidy raises: `surveycore_warning_empty_domain`, `_weight_modified`
   and `_physical_subset`.
+
+## Issues filed
+
+Filed on 2026-12-19. The leader ran each one on `develop` at `f0600064`
+before it filed it, except #606, which comes from reading the code.
+
+| issue | defect | source |
+|---|---|---|
+| #595 | `get_anova()` LRT stops with a base error after the negative-deviance warning | #569, G2 |
+| #596 | Sequential LRT on a model with no intercept stops with an S7 validation error | G2 |
+| #597 | The BRR Wald/F oracle test of `get_anova()` always skips | G2 |
+| #598 | `confint()` stops with a base error for `parm = 0` or a negative `parm` | CH-9 |
+| #599 | `survey_glm()` with a character or factor design variable as the response stops with a base error | CH-5 |
+| #600 | `survey_glm()` stops with "object 'fit' not found" when no domain row is left for the fit | G1 |
+| #601 | `min_cell_n` has no input check in `get_corr()` and `get_covariance()` | S1 |
+| #602 | The single-level group warning is wrong for a group with no observed level | A1 |
+| #603 | The metadata rename and delete helpers skip some per-column slots | C7 |
+| #604 | `as_survey()` stops with a base error for a zero-length preface, note or universe attribute | C6 |
+| #605 | A repeated variable name keeps the first value in six setters and the last in `set_var_extra()` | C3 |
+| #606 | The GLM replicate covariance and `.svy_rep_vcov()` treat `NA` replicates differently | B5 |
+| #607 | `plans/error-messages.md` no longer lists three `surveycore_` classes that surveytidy raises | #569 |
+| #608 | `get_freqs()` shows the levels of a Date variable as numbers | S4 |
+| #609 | `get_corr(format = "wide")` stops with a base error when a grouped call has no cell left | L2 |
+
+Not filed:
+
+- CH-6, the `add_survey()` error that names `.propagate_or_match()`: not
+  reproduced. A member whose groups differ from the collection gives
+  `surveycore_error_collection_group_conflict` with the call
+  `add_survey()`.
+- #587, an `Inf` main weight: `as_survey()` refuses it with
+  `surveycore_error_weights_nonfinite`, so only a design object changed by
+  hand can hold one.
+- The message-text differences (A20, B19, B20, C17, I7) and the third copy
+  of B8: repeated code, not defects.
